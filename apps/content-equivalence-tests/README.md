@@ -162,7 +162,10 @@ invalidates the affected property grid captures.
 The legacy provider uses the default property grid ruleset, extended with the
 same supplemental rules as other legacy captures. Its favorites category is
 disabled. Like the content suite's legacy normalization, it hides properties
-declared on hidden classes, which the new pipeline doesn't show. Before
+declared on hidden classes, which the new pipeline doesn't show. Like the
+content suite's new normalization, the new capture sets kinds of quantity that
+properties inherit from their base properties, which the new pipeline misses
+([itwinjs-core#9801](https://github.com/iTwin/itwinjs-core/issues/9801)). Before
 comparing, property grid data is normalized:
 
 - categories, records and struct members are matched by label, because their

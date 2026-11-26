@@ -88,6 +88,7 @@ export function getImplementationFingerprints(): Fingerprints {
           ...newPackages,
           hashSourceFile("property-grid/Capture.ts"),
           hashSourceFile("property-grid/new/Adapter.ts"),
+          hashSourceFile("InheritedProperties.ts"),
           hashString(
             fs.readFileSync(
               path.join(

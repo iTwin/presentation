@@ -3,8 +3,12 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ECClass } from "@itwin/ecschema-metadata";
-import { createDefaultValueFormatter, formatConcatenatedValue, getClass } from "@itwin/presentation-shared";
+import { createDefaultValueFormatter, formatConcatenatedValue } from "@itwin/presentation-shared";
+import {
+  getInheritedPropertiesMetadata,
+  getPropertyKey,
+  withInheritedKindOfQuantity,
+} from "../../InheritedProperties.js";
 import {
   createCanonicalEnumeration,
   createCanonicalRelationshipPath,
@@ -18,6 +22,7 @@ import { createRelationshipNamesResolver } from "./DeclaredRelationships.js";
 import type { SchemaContext } from "@itwin/ecschema-metadata";
 import type { CategoryDefinition, ReadonlyContentDescriptor, ReadonlyPropertyField } from "@itwin/presentation-content";
 import type { EC, ECSchemaProvider, ECSqlQueryExecutor, NavigationValue } from "@itwin/presentation-shared";
+import type { InheritedPropertiesMetadata } from "../../InheritedProperties.js";
 import type {
   CanonicalCapture,
   CanonicalDescriptor,
@@ -59,15 +64,6 @@ function getCategoryPath(
 /** Normalized relationship names per `pathFromTarget` step, keyed by field id. */
 type NormalizedRelationshipNames = Record<string, EC.FullClassNameDotNotation[]>;
 
-interface InheritedPropertyMetadata {
-  categoryLabel?: string;
-  kindOfQuantity?: string;
-  hidden: boolean;
-}
-
-/** Metadata resolved through the property's class hierarchy, keyed by `getPropertyKey`. */
-type InheritedPropertiesMetadata = Record<string, InheritedPropertyMetadata | undefined>;
-
 interface NormalizationContext {
   relationshipNames: NormalizedRelationshipNames;
   constraints: RelationshipConstraints;
@@ -77,64 +73,6 @@ interface NormalizationContext {
 /** Only direct fields qualify: related fields are always anchored to a class category. */
 function needsInheritedCategory(field: ReadonlyPropertyField) {
   return field.category.type === "target" && field.pathFromTarget.length === 0;
-}
-
-function getPropertyKey(field: ReadonlyPropertyField) {
-  return `${field.propertyClassName}#${field.propertyName}`;
-}
-
-function hasPrimitiveValueType(type: NewFieldType): boolean {
-  return type.kind === "primitive" || (type.kind === "array" && hasPrimitiveValueType(type.elementType));
-}
-
-/** Matches native `ECProperty` semantics, where the nearest `HiddenProperty` attribute in the hierarchy wins. */
-async function isPropertyHidden(schemaContext: SchemaContext, field: ReadonlyPropertyField): Promise<boolean> {
-  const ecClass = await schemaContext.getSchemaItem(field.propertyClassName, ECClass);
-  const property = await ecClass?.getProperty(field.propertyName);
-  const attribute = (await property?.getCustomAttributes())?.get("CoreCustomAttributes.HiddenProperty");
-  return attribute !== undefined && attribute.Show !== true;
-}
-
-/**
- * TODO: Workaround for https://github.com/iTwin/itwinjs-core/issues/9801: `SchemaView` doesn't inherit a property's
- * category, kind of quantity or hidden flag from its base properties, while native `ECProperty` does.
- * Remove once that is fixed.
- */
-async function getInheritedPropertiesMetadata(
-  descriptors: ReadonlyContentDescriptor[],
-  imodelAccess: ECSchemaProvider,
-  schemaContext: SchemaContext,
-): Promise<InheritedPropertiesMetadata> {
-  const fields = new Map<string, ReadonlyPropertyField>();
-  for (const descriptor of descriptors) {
-    for (const field of Object.values(descriptor.fields)) {
-      if (field.kind === "property" && !field.hidden) {
-        fields.set(getPropertyKey(field), field);
-      }
-    }
-  }
-  // Sequential on purpose: concurrent `SchemaContext` misses each re-serialize the whole schema natively and exhaust the heap.
-  const result: InheritedPropertiesMetadata = {};
-  for (const [key, field] of fields) {
-    const property = (await getClass(imodelAccess, field.propertyClassName)).getProperty(field.propertyName);
-    if (!property) {
-      continue;
-    }
-    const metadata: InheritedPropertyMetadata = { hidden: await isPropertyHidden(schemaContext, field) };
-    let currentClass: EC.Class | undefined = property.class;
-    while (currentClass) {
-      const classProperty = currentClass.getProperty(field.propertyName);
-      if (classProperty) {
-        if (metadata.categoryLabel === undefined && classProperty.category) {
-          metadata.categoryLabel = classProperty.category.label ?? classProperty.category.name;
-        }
-        metadata.kindOfQuantity ??= classProperty.kindOfQuantity?.fullName;
-      }
-      currentClass = currentClass.baseClass;
-    }
-    result[key] = metadata;
-  }
-  return result;
 }
 
 function createCanonicalPath(
@@ -161,22 +99,17 @@ function createCanonicalPath(
  * property context to recover enumeration and extended type metadata: legacy substitutes the type name
  * with the `"enum"` sentinel or the extended type name instead.
  */
-function createCanonicalType(
-  type: NewFieldType,
-  isStructMember = false,
-  inheritedKindOfQuantity?: string,
-): CanonicalFieldType {
+function createCanonicalType(type: NewFieldType, isStructMember = false): CanonicalFieldType {
   switch (type.kind) {
     case "primitive":
       if (isStructMember) {
         return { kind: "primitive", name: type.enumeration !== undefined ? "enum" : (type.extendedType ?? type.type) };
       }
-      const kindOfQuantity = type.kindOfQuantity ?? inheritedKindOfQuantity;
       return {
         kind: "primitive",
         name: type.type,
         ...(type.extendedType !== undefined ? { extendedType: type.extendedType } : undefined),
-        ...(kindOfQuantity !== undefined ? { kindOfQuantity } : undefined),
+        ...(type.kindOfQuantity !== undefined ? { kindOfQuantity: type.kindOfQuantity } : undefined),
         ...(type.enumeration !== undefined
           ? { enumeration: createCanonicalEnumeration(type.enumeration.isStrict, type.enumeration.enumerators) }
           : undefined),
@@ -184,7 +117,7 @@ function createCanonicalType(
     case "navigation":
       return { kind: "navigation" };
     case "array":
-      return { kind: "array", member: createCanonicalType(type.elementType, isStructMember, inheritedKindOfQuantity) };
+      return { kind: "array", member: createCanonicalType(type.elementType, isStructMember) };
     case "struct":
       return {
         kind: "struct",
@@ -203,12 +136,11 @@ function createCanonicalField(
 ): CanonicalField {
   const inherited = context.inheritedProperties[getPropertyKey(field)];
   const inheritedCategoryLabel = needsInheritedCategory(field) ? inherited?.categoryLabel : undefined;
-  const inheritedKindOfQuantity = hasPrimitiveValueType(field.type) ? inherited?.kindOfQuantity : undefined;
   const canonicalField = {
     category:
       inheritedCategoryLabel !== undefined ? [inheritedCategoryLabel] : getCategoryPath(field.category, categories),
     label: field.label,
-    type: createCanonicalType(field.type, false, inheritedKindOfQuantity),
+    type: createCanonicalType(withInheritedKindOfQuantity(field.type, inherited?.kindOfQuantity)),
     propertyNames: [field.propertyName],
     propertyClassNames: [field.propertyClassName],
     kind: "property",
