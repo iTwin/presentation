@@ -36,7 +36,7 @@ export async function createPropertyData(content: {
   const records: PropertyData["records"] = {};
   for (const entry of entries) {
     const category = tree.get(getCategory(entry));
-    (records[category.name] ??= []).push(await createEntryRecord(entry, categories));
+    (records[category.name] ??= []).push(...(await createEntryRecords(entry, categories)));
   }
   for (const categoryRecords of Object.values(records)) {
     categoryRecords.sort((lhs, rhs) => labelCollator.compare(lhs.property.displayLabel, rhs.property.displayLabel));
@@ -74,55 +74,76 @@ function getCategory(entry: PropertyGridEntry): DeepReadonly<Field["category"]> 
   return entry.kind === "field" ? entry.field.category : entry.fields[0].category;
 }
 
-async function createEntryRecord(entry: PropertyGridEntry, categories: CategoryDefinitions): Promise<PropertyRecord> {
-  const props = getEntryRecordProps(entry, categories);
-  if (entry.varies) {
-    const record = new PropertyRecord({ valueFormat: PropertyValueFormat.Primitive }, createDescription(props));
-    record.isMerged = true;
-    record.isReadonly = props.isReadonly;
-    return record;
-  }
-  return createRecord(props);
+async function createEntryRecords(
+  entry: PropertyGridEntry,
+  categories: CategoryDefinitions,
+): Promise<PropertyRecord[]> {
+  return Promise.all(
+    getEntryRecordProps(entry, categories).map(async (props) => {
+      if (entry.varies) {
+        const record = new PropertyRecord({ valueFormat: PropertyValueFormat.Primitive }, createDescription(props));
+        record.isMerged = true;
+        record.isReadonly = props.isReadonly;
+        return record;
+      }
+      return createRecord(props);
+    }),
+  );
 }
 
-function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefinitions): RecordProps {
+function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefinitions): RecordProps[] {
   // Unless the entry varies, all items it applies to have equal values, and the rest have no values. So the first
   // available value represents all of them.
   if (entry.kind === "field") {
     const value = entry.values.find((itemValue) => itemValue !== undefined);
-    return {
-      name: entry.field.id,
-      label: entry.field.label,
-      type: entry.field.type,
-      value,
-      isReadonly: !!entry.field.readOnly,
-    };
+    return [
+      {
+        name: entry.field.id,
+        label: entry.field.label,
+        type: entry.field.type,
+        value,
+        isReadonly: !!entry.field.readOnly,
+      },
+    ];
   }
-  // Related instances are shown as an array of structs, one struct per related instance. The array and its structs
-  // are read-only, while struct members take read-only status from their fields.
   const { fields } = entry;
   const { pathFromTarget, category } = fields[0];
-  const readonlyFieldIds = new Set(fields.filter((field) => field.readOnly).map((field) => field.id));
   const instances = entry.values.find((itemInstances) => itemInstances.length > 0) ?? [];
+  const categoryDefinition = category.type === "category" ? categories[category.id] : undefined;
+  if (!categoryDefinition || categoryDefinition.parent) {
+    return fields.map((field) => ({
+      name: field.id,
+      label: field.label,
+      type: { kind: "array", elementType: field.type },
+      value: instances.map((instance) => instance.getValue(field)),
+      isReadonly: !!field.readOnly,
+    }));
+  }
+  // The array and its structs are read-only, while struct members take read-only status from their fields.
+  const readonlyFieldIds = new Set(fields.filter((field) => field.readOnly).map((field) => field.id));
   const targetClassName = pathFromTarget[pathFromTarget.length - 1].targetClassName;
-  const label = (category.type === "category" ? categories[category.id]?.label : undefined) ?? targetClassName;
-  return {
-    name: `related(${fields[0].id})`,
-    label,
-    // Like the legacy property grid, related instance structs are named by their label.
-    structTypeName: label,
-    type: {
-      kind: "array",
-      elementType: {
-        kind: "struct",
-        className: targetClassName,
-        members: fields.map((field) => ({ name: field.id, label: field.label, type: field.type })),
+  const label = categoryDefinition.label;
+  return [
+    {
+      name: `related(${fields[0].id})`,
+      label,
+      // Like the legacy property grid, related instance structs are named by their label.
+      structTypeName: label,
+      type: {
+        kind: "array",
+        elementType: {
+          kind: "struct",
+          className: targetClassName,
+          members: fields.map((field) => ({ name: field.id, label: field.label, type: field.type })),
+        },
       },
+      value: instances.map((instance) =>
+        Object.fromEntries(fields.map((field) => [field.id, instance.getValue(field)])),
+      ),
+      isReadonly: true,
+      isMemberReadonly: (memberName) => readonlyFieldIds.has(memberName),
     },
-    value: instances.map((instance) => Object.fromEntries(fields.map((field) => [field.id, instance.getValue(field)]))),
-    isReadonly: true,
-    isMemberReadonly: (memberName) => readonlyFieldIds.has(memberName),
-  };
+  ];
 }
 
 async function createRecord(props: RecordProps): Promise<PropertyRecord> {
