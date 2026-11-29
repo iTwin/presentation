@@ -41,7 +41,7 @@
     "benchmark:unified-selection": "pnpm run -C ./apps/performance-tests benchmark:unified-selection"
   },
   "dependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@changesets/get-github-info": "^1.0.1",
     "@itwin/eslint-plugin": "catalog:build-tools",
     "cpx2": "catalog:build-tools",
@@ -49,7 +49,7 @@
     "eslint": "catalog:build-tools",
     "husky": "^9.1.7",
     "lage": "^2.17.1",
-    "lint-staged": "^17.6.1",
+    "lint-staged": "^17.6.2",
     "markdown-link-check": "^3.15.0",
     "oxfmt": "^0.72.0",
     "oxlint": "catalog:build-tools",
