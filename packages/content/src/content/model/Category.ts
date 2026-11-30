@@ -63,7 +63,7 @@ export interface CategoryDefinition {
 /** @public */
 export namespace CategoryDefinition {
   /**
-   * Computes a deterministic category ID from a relationship path.
+   * Computes a deterministic category ID from a non-empty relationship path.
    * Two providers using the same path will produce the same ID, allowing their fields
    * to merge under one category.
    *
@@ -71,8 +71,6 @@ export namespace CategoryDefinition {
    * target class). Pass `omitTargetClass: true` to get the **relationship** category ID instead: the
    * same ID with the final target class removed, so it is independent of which concrete target class
    * the relationship reaches.
-   *
-   * @throws Error if the path is empty.
    */
   export function computeId(props: {
     path: NonEmptyRelationshipPath;

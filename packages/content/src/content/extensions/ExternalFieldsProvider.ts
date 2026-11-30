@@ -99,7 +99,7 @@ export interface InputPropertyDeclaration {
     path: NonEmptyRelationshipPath;
     /**
      * Hint about how many related instances `path` reaches per target instance, with the same semantics as
-     * `PropertyField.pathCardinality`. Declaring `"many"` narrows this input's `getValues` value to
+     * `PropertyField.related.pathCardinality`. Declaring `"many"` narrows this input's `getValues` value to
      * `Value[]`; without a hint the value stays typed as `Value`, even though the effective cardinality
      * may still resolve to many at runtime (schema multiplicity is consulted as a fallback), so an
      * unhinted input must be handled as either shape.
