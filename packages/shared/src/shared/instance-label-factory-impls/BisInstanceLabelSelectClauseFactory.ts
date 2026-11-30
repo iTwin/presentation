@@ -3,9 +3,14 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { createRawPropertyValueSelector } from "../ecsql-snippets/ECSqlValueSelectorSnippets.js";
 import { createClassBasedInstanceLabelSelectClauseFactory } from "./ClassBasedInstanceLabelSelectClauseFactory.js";
-import { ALIAS_PREFIX, concatenate, createECInstanceIdSuffixSelectors } from "./Utils.js";
+import {
+  ALIAS_PREFIX,
+  concatenate,
+  createECInstanceIdSuffixSelectors,
+  createInstanceNavigationPropertyIdSelector,
+  createInstancePropertyValueSelector,
+} from "./Utils.js";
 
 import type { IInstanceLabelSelectClauseFactory } from "../InstanceLabelSelectClauseFactory.js";
 import type { ECSchemaProvider } from "../Metadata.js";
@@ -34,14 +39,14 @@ export function createBisInstanceLabelSelectClauseFactory(
       className: "BisCore.GeometricElement",
       clause: async ({ classAlias, ...rest }) => `
         COALESCE(
-          ${createRawPropertyValueSelector(classAlias, "CodeValue")},
+          ${createInstancePropertyValueSelector(classAlias, "CodeValue")},
           ${concatenate(
             rest,
             [
-              { selector: createRawPropertyValueSelector(classAlias, "UserLabel") },
+              { selector: createInstancePropertyValueSelector(classAlias, "UserLabel") },
               ...createECInstanceIdSuffixSelectors(classAlias),
             ],
-            `${createRawPropertyValueSelector(classAlias, "UserLabel")} IS NOT NULL`,
+            `${createInstancePropertyValueSelector(classAlias, "UserLabel")} IS NOT NULL`,
           )}
         )
       `,
@@ -50,8 +55,8 @@ export function createBisInstanceLabelSelectClauseFactory(
       className: "BisCore.Element",
       clause: async ({ classAlias }) => `
         COALESCE(
-          ${createRawPropertyValueSelector(classAlias, "UserLabel")},
-          ${createRawPropertyValueSelector(classAlias, "CodeValue")}
+          ${createInstancePropertyValueSelector(classAlias, "UserLabel")},
+          ${createInstancePropertyValueSelector(classAlias, "CodeValue")}
         )
       `,
     },
@@ -62,7 +67,7 @@ export function createBisInstanceLabelSelectClauseFactory(
         return `(
         SELECT ${await factory.createSelectClause({ ...rest, classAlias: elementAlias, className: "BisCore.Element" })}
         FROM [bis].[Element] AS ${elementAlias}
-        WHERE ${elementAlias}.[ECInstanceId] = ${createRawPropertyValueSelector(classAlias, "ModeledElement", "Id")}
+        WHERE ${elementAlias}.[ECInstanceId] = ${createInstanceNavigationPropertyIdSelector(classAlias, "ModeledElement")}
       )`;
       },
     },

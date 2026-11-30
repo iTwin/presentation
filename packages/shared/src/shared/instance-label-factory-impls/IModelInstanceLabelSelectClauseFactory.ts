@@ -14,7 +14,7 @@ import { getClass } from "../Metadata.js";
 import { parseFullClassName } from "../Utils.js";
 import { createBisInstanceLabelSelectClauseFactory } from "./BisInstanceLabelSelectClauseFactory.js";
 import { createClassBasedInstanceLabelSelectClauseFactory } from "./ClassBasedInstanceLabelSelectClauseFactory.js";
-import { ALIAS_PREFIX } from "./Utils.js";
+import { ALIAS_PREFIX, createInstancePropertyValueSelector } from "./Utils.js";
 
 import type { CreateRelationshipPathJoinClauseProps } from "../ecsql-snippets/ECSqlJoinSnippets.js";
 import type { TypedValueSelectClauseProps } from "../ecsql-snippets/ECSqlValueSelectorSnippets.js";
@@ -236,13 +236,13 @@ async function compileValueSpec(spec: InstanceLabelOverrideValueSpecification, c
           steps,
           ruleClassName: ctx.ruleClassName,
           classAlias: ctx.classAlias,
-          selectExpression: createRawPropertyValueSelector(finalTargetAlias, spec.propertyName),
+          selectExpression: createInstancePropertyValueSelector(finalTargetAlias, spec.propertyName),
           finalTargetAlias,
           depth: ctx.depth,
         });
         return subquery;
       }
-      return createRawPropertyValueSelector(ctx.classAlias, spec.propertyName);
+      return createInstancePropertyValueSelector(ctx.classAlias, spec.propertyName);
     }
     case "ClassName": {
       return `ec_classname(${createRawPropertyValueSelector(ctx.classAlias, "ECClassId")}, '${spec.full ? "s.c" : "c"}')`;

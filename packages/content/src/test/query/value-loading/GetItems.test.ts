@@ -320,7 +320,10 @@ function createIModelAccess(handler: (query: ECSqlQueryDef) => ECSqlQueryRow[]) 
   });
   const classA = createEntityClass({ fullName: "Schema.A", properties: [codeProperty], derivedClasses: [classB] });
   classB.baseClass = classA;
-  const imodelAccess = { ...createSchemaAccess([classA, classB]), createQueryReader };
+  const imodelAccess = {
+    ...createSchemaAccess([classA, classB, createEntityClass({ fullName: "Schema.Target" })]),
+    createQueryReader,
+  };
   return {
     imodelAccess,
     queries,
