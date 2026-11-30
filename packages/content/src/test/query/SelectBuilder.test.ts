@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { describe, expect, it } from "vitest";
-import { type EC, type ECSchemaProvider, type RelationshipPath, trimWhitespace } from "@itwin/presentation-shared";
+import { type EC, type ECSchemaProvider, trimWhitespace } from "@itwin/presentation-shared";
 import { ECSQL_PREFIX } from "../../content/InternalUtils.js";
 import { serializeRelationshipPath } from "../../content/model/Utils.js";
 import { SOURCE_CLASS_ALIAS_PREFIX } from "../../content/query/CalculatedFieldSources.js";
@@ -12,11 +12,11 @@ import { buildSelectProjection } from "../../content/query/SelectBuilder.js";
 import { createPrimitiveProperty } from "../MetadataStubs.js";
 
 import type { ValueSelector } from "../../content/definition-building/ValueSelector.js";
-import type { CalculatedField, PropertyField } from "../../content/model/Field.js";
+import type { CalculatedField, PropertyField, RelatedPropertyFieldAttributes } from "../../content/model/Field.js";
 import type { BaseQueryGroup } from "../../content/query/BaseQuery.js";
 
 const primaryClass: EC.FullClassNameDotNotation = "TestSchema.Primary";
-const relatedPath: RelationshipPath = [
+const relatedPath: RelatedPropertyFieldAttributes["pathFromTarget"] = [
   { sourceClassName: primaryClass, relationshipName: "TestSchema.Rel", targetClassName: "TestSchema.Target" },
 ];
 const relatedPathKey = serializeRelationshipPath({ path: relatedPath });
@@ -24,7 +24,7 @@ const primaryClassColumn = `${ECSQL_PREFIX}primary_class`;
 const primaryIdColumn = `${ECSQL_PREFIX}primary_id`;
 const targetAlias = `${ECSQL_PREFIX}t0`;
 const relationshipAlias = `${ECSQL_PREFIX}r0`;
-// "" is the direct-property / calculated-selector ownership key (an empty `pathFromTarget` serializes to it).
+// "" is the direct-property / calculated-selector ownership key (an omitted `pathFromTarget` serializes to it).
 const ownsDirectAndRelated = new Set(["", relatedPathKey]);
 const ownsDirect = new Set([""]);
 const ownsRelated = new Set([relatedPathKey]);
@@ -122,13 +122,7 @@ describe("buildSelectProjection", () => {
     const projection = await buildSelectProjection({
       schemaProvider,
       selectors: createSelectors([
-        {
-          kind: "property",
-          id: "TestSchema.Primary.Code",
-          propertyClassName: primaryClass,
-          propertyName: "Code",
-          pathFromTarget: [],
-        },
+        { kind: "property", id: "TestSchema.Primary.Code", propertyClassName: primaryClass, propertyName: "Code" },
         {
           kind: "property",
           id: "TestSchema.Target.Name",
@@ -241,7 +235,9 @@ describe("buildSelectProjection", () => {
   });
 
   it("projects a related property whose path carries a step instance filter", async () => {
-    const filteredPath: RelationshipPath = [{ ...relatedPath[0], instanceFilter: { expression: "this.Prop > 0" } }];
+    const filteredPath: RelatedPropertyFieldAttributes["pathFromTarget"] = [
+      { ...relatedPath[0], instanceFilter: { expression: "this.Prop > 0" } },
+    ];
     const group: BaseQueryGroup = {
       paths: [],
       cardinality: "one",
@@ -338,20 +334,8 @@ describe("buildSelectProjection", () => {
     const projection = await buildSelectProjection({
       schemaProvider,
       selectors: createSelectors([
-        {
-          kind: "property",
-          id: "TestSchema.Primary.Code",
-          propertyClassName: primaryClass,
-          propertyName: "Code",
-          pathFromTarget: [],
-        },
-        {
-          kind: "property",
-          id: "TestSchema.Primary.Label",
-          propertyClassName: primaryClass,
-          propertyName: "Label",
-          pathFromTarget: [],
-        },
+        { kind: "property", id: "TestSchema.Primary.Code", propertyClassName: primaryClass, propertyName: "Code" },
+        { kind: "property", id: "TestSchema.Primary.Label", propertyClassName: primaryClass, propertyName: "Label" },
       ]),
       group: createBaseQueryGroup(),
       ownedPathKeys: ownsDirect,
@@ -369,10 +353,8 @@ describe("buildSelectProjection", () => {
       type: { kind: "primitive", type: "String" },
       propertyClassName: primaryClass,
       propertyName: "Code",
-      pathFromTarget: [],
       valueClassNames: [primaryClass],
       primaryClassNames: [primaryClass],
-      pathCardinality: "one",
     };
     const scoreField: CalculatedField = {
       category: { type: "target" },
@@ -424,10 +406,9 @@ describe("buildSelectProjection", () => {
       type: { kind: "primitive", type: "String" },
       propertyClassName: "TestSchema.Target",
       propertyName: "Name",
-      pathFromTarget: relatedPath,
+      related: { pathFromTarget: relatedPath, pathCardinality: "one", propertyClassKind: "target" },
       valueClassNames: ["TestSchema.Target"],
       primaryClassNames: [primaryClass],
-      pathCardinality: "one",
     };
 
     await expect(
@@ -439,6 +420,31 @@ describe("buildSelectProjection", () => {
         sorting: [{ field, direction: "asc" }],
       }),
     ).rejects.toThrow(`Cannot sort by field "${field.id}"`);
+  });
+
+  it("uses the relationship alias when sorting by a relationship-class property", async () => {
+    const field: PropertyField = {
+      category: { type: "target" },
+      kind: "property",
+      id: "TestSchema.Rel.Weight",
+      label: "Weight",
+      type: { kind: "primitive", type: "Integer" },
+      propertyClassName: "TestSchema.Rel",
+      propertyName: "Weight",
+      related: { pathFromTarget: relatedPath, pathCardinality: "one", propertyClassKind: "relationship" },
+      valueClassNames: ["TestSchema.Rel"],
+      primaryClassNames: [primaryClass],
+    };
+
+    const projection = await buildSelectProjection({
+      schemaProvider,
+      selectors: {},
+      group: createBaseQueryGroup(),
+      ownedPathKeys: ownsDirectAndRelated,
+      sorting: [{ field, direction: "asc" }],
+    });
+
+    expect(projection.clauses.select).to.contain(`[${relationshipAlias}].$->[Weight] AS [${ECSQL_PREFIX}sort_0]`);
   });
 
   it("aliases calculated selectors with generated column names", async () => {
