@@ -24,7 +24,7 @@ const primaryClassColumn = `${ECSQL_PREFIX}primary_class`;
 const primaryIdColumn = `${ECSQL_PREFIX}primary_id`;
 const targetAlias = `${ECSQL_PREFIX}t0`;
 const relationshipAlias = `${ECSQL_PREFIX}r0`;
-// "" is the direct-property / calculated-selector ownership key (an empty `pathFromTarget` serializes to it).
+// "" is the direct-property / calculated-selector ownership key (an omitted `pathFromTarget` serializes to it).
 const ownsDirectAndRelated = new Set(["", relatedPathKey]);
 const ownsDirect = new Set([""]);
 const ownsRelated = new Set([relatedPathKey]);
@@ -420,6 +420,31 @@ describe("buildSelectProjection", () => {
         sorting: [{ field, direction: "asc" }],
       }),
     ).rejects.toThrow(`Cannot sort by field "${field.id}"`);
+  });
+
+  it("uses the relationship alias when sorting by a relationship-class property", async () => {
+    const field: PropertyField = {
+      category: { type: "target" },
+      kind: "property",
+      id: "TestSchema.Rel.Weight",
+      label: "Weight",
+      type: { kind: "primitive", type: "Integer" },
+      propertyClassName: "TestSchema.Rel",
+      propertyName: "Weight",
+      related: { pathFromTarget: relatedPath, pathCardinality: "one", propertyClassKind: "relationship" },
+      valueClassNames: ["TestSchema.Rel"],
+      primaryClassNames: [primaryClass],
+    };
+
+    const projection = await buildSelectProjection({
+      schemaProvider,
+      selectors: {},
+      group: createBaseQueryGroup(),
+      ownedPathKeys: ownsDirectAndRelated,
+      sorting: [{ field, direction: "asc" }],
+    });
+
+    expect(projection.clauses.select).to.contain(`[${relationshipAlias}].$->[Weight] AS [${ECSQL_PREFIX}sort_0]`);
   });
 
   it("aliases calculated selectors with generated column names", async () => {
