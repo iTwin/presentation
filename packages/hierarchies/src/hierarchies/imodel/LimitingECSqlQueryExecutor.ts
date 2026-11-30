@@ -45,61 +45,89 @@ export function createLimitingECSqlQueryExecutor(
   defaultLimit: number | "unbounded",
 ): LimitingECSqlQueryExecutor {
   return {
-    createQueryReader(query: ECSqlQueryDef, config?: ECSqlQueryReaderOptions & { limit?: number | "unbounded" }) {
-      let baseReader: ReturnType<ECSqlQueryExecutor["createQueryReader"]> | undefined;
-      const rows = (async function* () {
-        const { limit: configLimit, ...restConfig } = config ?? {};
-        const limit = configLimit ?? defaultLimit;
-        const queryLogger = createQueryLogger(query);
-        const releaseMainThread = createMainThreadReleaseOnTimePassedHandler();
-
-        // handle "unbounded" case without a buffer
-        const reader = baseExecutor.createQueryReader({ ...query, ecsql: addLimit(query.ecsql, limit) }, restConfig);
-        baseReader = reader;
-        if (limit === "unbounded") {
-          try {
-            for await (const row of reader) {
-              await releaseMainThread();
-              queryLogger.onStep();
-              yield row;
-            }
-          } finally {
-            baseReader = undefined;
-            queryLogger.onComplete();
-          }
-          return;
-        }
-
-        // avoid streaming until we know the number of rows is okay
-        const buffer: ECSqlQueryRow[] = [];
-        try {
-          for await (const row of reader) {
-            await releaseMainThread();
-            queryLogger.onStep();
-            buffer.push(row);
-            if (buffer.length > limit) {
-              throw new RowsLimitExceededError({ limit, rows: buffer.slice(0, limit) });
-            }
-          }
-        } finally {
-          baseReader = undefined;
-          queryLogger.onComplete();
-        }
-
-        for (const row of buffer) {
-          await releaseMainThread();
-          yield row;
-        }
-      })();
-      const generatorReturn = rows.return.bind(rows);
-      // generator's `return()` waits for the pending `next()` to settle, so cancel the base reader right away
-      rows.return = async (value) => {
-        await baseReader?.return?.();
-        return generatorReturn(value);
-      };
-      return rows;
+    createQueryReader(query, config) {
+      const { limit: configLimit, ...restConfig } = config ?? {};
+      const limit = configLimit ?? defaultLimit;
+      const baseReader = baseExecutor.createQueryReader({ ...query, ecsql: addLimit(query.ecsql, limit) }, restConfig);
+      return withEagerCancellation(readRows({ reader: baseReader, query, limit }), baseReader);
     },
   };
+}
+
+async function* readRows({
+  reader,
+  query,
+  limit,
+}: {
+  reader: AsyncIterableIterator<ECSqlQueryRow>;
+  query: ECSqlQueryDef;
+  limit: number | "unbounded";
+}): AsyncGenerator<ECSqlQueryRow> {
+  const queryLogger = createQueryLogger(query);
+  const releaseMainThread = createMainThreadReleaseOnTimePassedHandler();
+
+  // handle "unbounded" case without a buffer
+  if (limit === "unbounded") {
+    try {
+      for await (const row of reader) {
+        await releaseMainThread();
+        queryLogger.onStep();
+        yield row;
+      }
+    } finally {
+      queryLogger.onComplete();
+    }
+    return;
+  }
+
+  // avoid streaming until we know the number of rows is okay
+  const buffer: ECSqlQueryRow[] = [];
+  try {
+    for await (const row of reader) {
+      await releaseMainThread();
+      queryLogger.onStep();
+      buffer.push(row);
+      if (buffer.length > limit) {
+        throw new RowsLimitExceededError({ limit, rows: buffer.slice(0, limit) });
+      }
+    }
+  } finally {
+    queryLogger.onComplete();
+  }
+
+  for (const row of buffer) {
+    await releaseMainThread();
+    yield row;
+  }
+}
+
+/**
+ * An async generator's `return()` waits until its pending `next()` settles, so returning while
+ * waiting for a row would never reach the base reader. Cancel the base reader directly in that case.
+ */
+function withEagerCancellation<T>(
+  rows: AsyncGenerator<T>,
+  baseReader: AsyncIterableIterator<unknown>,
+): AsyncIterableIterator<T> {
+  let pendingNextCalls = 0;
+  const iterator: AsyncIterableIterator<T> = {
+    [Symbol.asyncIterator]: () => iterator,
+    async next() {
+      ++pendingNextCalls;
+      try {
+        return await rows.next();
+      } finally {
+        --pendingNextCalls;
+      }
+    },
+    async return(value?: any) {
+      if (pendingNextCalls > 0) {
+        await baseReader.return?.();
+      }
+      return rows.return(value);
+    },
+  };
+  return iterator;
 }
 
 function addLimit(ecsql: string, limit: number | "unbounded") {

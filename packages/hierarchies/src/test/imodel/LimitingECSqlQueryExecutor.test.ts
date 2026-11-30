@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator } from "presentation-test-utilities";
+import { collect, createAsyncIterator, throwingAsyncIterator } from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { trimWhitespace } from "@itwin/presentation-shared";
 import { RowsLimitExceededError } from "../../hierarchies/HierarchyErrors.js";
@@ -80,5 +80,22 @@ describe("createLimitingECSqlQueryExecutor", () => {
     expect(await reader.next()).toEqual({ done: false, value: { id: 1 } });
     await reader.return!();
     expect(returnSpy).not.toHaveBeenCalled();
+  });
+
+  it("doesn't cancel base reader when returned after it fails", async () => {
+    const error = new Error("query failed");
+    const returnSpy = vi.fn();
+    baseExecutor.createQueryReader.mockReturnValue(Object.assign(throwingAsyncIterator(error), { return: returnSpy }));
+    const reader = createLimitingECSqlQueryExecutor(baseExecutor, 1).createQueryReader({ ecsql: "query" });
+    await expect(reader.next()).rejects.toBe(error);
+    await reader.return!();
+    expect(returnSpy).not.toHaveBeenCalled();
+  });
+
+  it("doesn't read rows after being returned", async () => {
+    baseExecutor.createQueryReader.mockReturnValue(createAsyncIterator([{ id: 1 }]));
+    const reader = createLimitingECSqlQueryExecutor(baseExecutor, 1).createQueryReader({ ecsql: "query" });
+    await reader.return!();
+    expect(await reader.next()).toEqual({ done: true, value: undefined });
   });
 });
