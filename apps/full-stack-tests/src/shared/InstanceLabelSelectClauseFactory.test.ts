@@ -269,6 +269,63 @@ describe("iModel instance labels", () => {
     expect(await selectLabels(keys.mixinClassName, keys.mixinElement.id)).toEqual(["MixinElementLabel"]);
   });
 
+  it("applies label rule referencing derived class property when selecting by base class", async () => {
+    const { imodelConnection, ...keys } = await buildTestIModel(async (imodel, testName) => {
+      const elements = await withEditTxn(imodel, async (txn) => {
+        const schema = await importSchema(
+          testName,
+          imodel,
+          `
+            <ECSchemaReference name="BisCore" version="01.00.16" alias="bis" />
+            <ECEntityClass typeName="Derived">
+              <BaseClass>bis:PhysicalElement</BaseClass>
+              <ECProperty propertyName="DerivedOnlyProperty" typeName="string" />
+            </ECEntityClass>
+          `,
+        );
+        const { id: modelId } = insertPhysicalModelWithPartition({ txn, codeValue: "model" });
+        const { id: categoryId } = insertSpatialCategory({ txn, codeValue: "category" });
+        const base = insertPhysicalElement({ txn, modelId, categoryId, codeValue: "BaseLabel" });
+        const derived = insertPhysicalElement({
+          txn,
+          classFullName: schema.items.Derived.fullName,
+          modelId,
+          categoryId,
+          ["DerivedOnlyProperty"]: "DerivedLabel",
+        });
+        return { base, derived };
+      });
+      const ruleset: Ruleset = {
+        id: "derived-class-property-test",
+        rules: [
+          {
+            ruleType: "InstanceLabelOverride",
+            class: parseFullClassName(elements.derived.className),
+            values: [{ specType: "Property", propertyName: "DerivedOnlyProperty" }],
+          },
+        ],
+      };
+      await new RulesetEmbedder({ imodel }).insertRuleset(ruleset);
+      return elements;
+    });
+    const factory = createIModelInstanceLabelSelectClauseFactory({
+      imodelAccess: createIModelAccess(imodelConnection),
+    });
+    const selectClause = await factory.createSelectClause({ classAlias: "x", className: "BisCore.PhysicalElement" });
+    const labels = new Map<string, ReturnType<typeof parseInstanceLabel>>();
+    for await (const row of imodelConnection.createQueryReader(
+      `SELECT x.ECInstanceId, ${selectClause} FROM [BisCore].[PhysicalElement] AS x`,
+    )) {
+      labels.set(row[0], parseInstanceLabel(row[1]));
+    }
+    expect(labels).toEqual(
+      new Map([
+        [keys.base.id, "BaseLabel"],
+        [keys.derived.id, "DerivedLabel"],
+      ]),
+    );
+  });
+
   async function selectInstanceLabel({
     imodel,
     instanceKey,
