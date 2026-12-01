@@ -2085,11 +2085,11 @@ describe("createIModelHierarchyProvider", () => {
       expect(imodelAccess.createQueryReader).toHaveBeenCalledOnce();
       {
         const cachedQueryArg = imodelAccess.createQueryReader.mock.calls[0][0];
-        expect(cachedQueryArg.ecsql).toContain("FROM (ROOT)");
-        expect(cachedQueryArg.ecsql).toContain("IdSet(?)");
+        expect(cachedQueryArg.ecsql).toContain("FROM IdSet(?)");
+        expect(cachedQueryArg.ecsql).toContain("JOIN (ROOT)");
         expect(cachedQueryArg.bindings).to.deep.eq([
-          { type: "string", value: "test" },
           { type: "idset", value: ["0x1"] },
+          { type: "string", value: "test" },
         ]);
       }
       expect(rootInstanceNodes2).toEqual(rootInstanceNodes);
@@ -2162,8 +2162,8 @@ describe("createIModelHierarchyProvider", () => {
       expect(imodelAccess.createQueryReader).toHaveBeenCalledOnce();
       {
         const cachedQueryArg = imodelAccess.createQueryReader.mock.calls[0][0];
-        expect(cachedQueryArg.ecsql).toContain("FROM (ROOT)");
-        expect(cachedQueryArg.ecsql).toContain(`IdSet(:${ECSQL_PREFIX}targetInstanceKeys)`);
+        expect(cachedQueryArg.ecsql).toContain(`FROM IdSet(:${ECSQL_PREFIX}targetInstanceKeys)`);
+        expect(cachedQueryArg.ecsql).toContain("JOIN (ROOT)");
         expect(cachedQueryArg.bindings).to.deep.eq({
           param1: { type: "string", value: "test" },
           [`${ECSQL_PREFIX}targetInstanceKeys`]: { type: "idset", value: ["0x1"] },
