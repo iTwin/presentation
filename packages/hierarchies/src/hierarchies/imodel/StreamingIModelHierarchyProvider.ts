@@ -27,6 +27,7 @@ import { HierarchyRequestInterruptedError, InvalidContinuationTokenError } from 
 import { HierarchyNodeKey } from "../HierarchyNodeKey.js";
 import { LOGGING_NAMESPACE as BASE_LOGGING_NAMESPACE, createNodeIdentifierForLogging } from "../internal/Common.js";
 import { doLog } from "../internal/LoggingUtils.js";
+import { requestOnDemand } from "../internal/RequestOnDemand.js";
 import { getRxjsHierarchyDefinition } from "../internal/RxjsHierarchyDefinition.js";
 import { SubscriptionScheduler } from "../internal/SubscriptionScheduler.js";
 import {
@@ -42,7 +43,7 @@ import { HierarchyNodesDefinition } from "./IModelHierarchyDefinition.js";
 import { SearchHierarchyDefinition } from "./SearchHierarchyDefinition.js";
 import { readNodeRows } from "./TreeNodesReader.js";
 
-import type { MonoTypeOperatorFunction, Observable, Subscription } from "rxjs";
+import type { MonoTypeOperatorFunction, Observable } from "rxjs";
 import type { GenericInstanceFilter } from "@itwin/core-common";
 import type {
   ContinuableAsyncIterableIterator,
@@ -705,62 +706,6 @@ function throwOnInterrupt<T>(interrupt: Observable<unknown>): MonoTypeOperatorFu
 
 function onDemand<T>(demand: Observable<unknown>, work: () => Observable<T>): Observable<T> {
   return demand.pipe(take(1), concatMap(work));
-}
-
-/**
- * Subscribes to `source` on the first `next()` call and calls `onRequest` whenever more values are needed. `source`
- * must emit only in response to `onRequest`, so each value resolves a pending `next()` call. Unlike async generators,
- * `return()` takes effect immediately, even while a `next()` call is pending.
- */
-function requestOnDemand<T>({ source, onRequest }: { source: Observable<T>; onRequest: () => void }): AsyncIterator<T> {
-  const pending: Array<{ resolve: (result: IteratorResult<T>) => void; reject: (reason: unknown) => void }> = [];
-  let subscription: Subscription | undefined;
-  let finished = false;
-  // an error that occurred while no `next()` call was pending - reported by the following one
-  // wrapped to tell apart "no error" from an error with `undefined` reason
-  let error: { reason: unknown } | undefined;
-  const done = (): IteratorResult<T> => ({ done: true, value: undefined });
-  const finish = () => {
-    finished = true;
-    pending.splice(0).forEach(({ resolve }) => resolve(done()));
-  };
-  return {
-    async next() {
-      if (error) {
-        // the error is reported once - subsequent `next()` calls report the iterator as done
-        const { reason } = error;
-        error = undefined;
-        throw reason;
-      }
-      if (finished) {
-        return done();
-      }
-      // register the request before subscribing, because `source` may emit synchronously
-      const result = new Promise<IteratorResult<T>>((resolve, reject) => pending.push({ resolve, reject }));
-      onRequest();
-      subscription ??= source.subscribe({
-        next: (value) => pending.shift()!.resolve({ done: false, value }),
-        error: (reason: unknown) => {
-          const request = pending.shift();
-          if (request) {
-            request.reject(reason);
-          } else {
-            error = { reason };
-          }
-          finish();
-        },
-        complete: finish,
-      });
-      return result;
-    },
-    async return() {
-      // unsubscribing cancels any in-flight work, e.g. a query that's waiting for a page
-      subscription?.unsubscribe();
-      error = undefined;
-      finish();
-      return done();
-    },
-  };
 }
 
 function createContinuableAsyncIterableIterator<T>({
