@@ -38,8 +38,8 @@ The models tree organizes 3D geometry by subject, model, and spatial category. T
     └── Category
         └── <Element class group (shown by default)>
             └── Element
-                ├── <Same-category child elements, grouped by class by default>
-                └── <Other categories, each with its child elements grouped by class by default>
+                ├── <Same-category child and sub-model elements, grouped by class by default>
+                └── <Other categories, each with its child and sub-model elements grouped by class by default>
 ```
 
 - Connector-job subjects and hierarchy-type subjects are hidden, as are content models identified by partition JSON. Their children appear in their place.
@@ -85,8 +85,8 @@ Category (outside a definition container)
 ├── <Sub-category>
 └── <Element class group>
     └── Element
-        ├── <Same-category child elements, grouped by class>
-        └── <Other categories, each with its child elements grouped by class>
+        ├── <Same-category child and sub-model elements, grouped by class>
+        └── <Other categories, each with its child and sub-model elements grouped by class>
 ```
 
 - For unmerged categories, sub-category nodes appear only when enabled and there is more than one non-private sub-category. Private sub-categories are not shown.
