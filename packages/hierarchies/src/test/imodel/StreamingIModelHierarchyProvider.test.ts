@@ -666,19 +666,17 @@ describe("createStreamingIModelHierarchyProvider", () => {
         "invalid!",
         encode(null),
         encode(1),
-        encode({ g: 0, f: "x", p: [[0, 0]] }),
-        encode({ v: 2, g: 0, f: "x", p: [[0, 0]] }),
-        encode({ v: 1, f: "x", p: [[0, 0]] }),
-        encode({ v: 1, g: 0.5, f: "x", p: [[0, 0]] }),
-        encode({ v: 1, g: 0, p: [[0, 0]] }),
-        encode({ v: 1, g: 0, f: 1, p: [[0, 0]] }),
-        encode({ v: 1, g: 0, f: "x" }),
-        encode({ v: 1, g: 0, f: "x", p: [] }),
-        encode({ v: 1, g: 0, f: "x", p: [1] }),
-        encode({ v: 1, g: 0, f: "x", p: [[0]] }),
-        encode({ v: 1, g: 0, f: "x", p: [[0, -1]] }),
-        encode({ v: 1, g: 0, f: "x", p: [[0, 0.5]] }),
-        encode({ v: 1, g: 0, f: "x", p: [[0, 0, 0]] }),
+        encode({ f: "x", p: [[0, 0]] }),
+        encode({ v: 2, f: "x", p: [[0, 0]] }),
+        encode({ v: 1, p: [[0, 0]] }),
+        encode({ v: 1, f: 1, p: [[0, 0]] }),
+        encode({ v: 1, f: "x" }),
+        encode({ v: 1, f: "x", p: [] }),
+        encode({ v: 1, f: "x", p: [1] }),
+        encode({ v: 1, f: "x", p: [[0]] }),
+        encode({ v: 1, f: "x", p: [[0, -1]] }),
+        encode({ v: 1, f: "x", p: [[0, 0.5]] }),
+        encode({ v: 1, f: "x", p: [[0, 0, 0]] }),
       ]) {
         expect(() => provider.getNodes({ parentNode: undefined, continuationToken })).toThrow(
           new InvalidContinuationTokenError(`Invalid continuation token: "${continuationToken}".`),
@@ -1251,36 +1249,22 @@ describe("createStreamingIModelHierarchyProvider", () => {
       expect(defineHierarchyLevel).not.toHaveBeenCalled();
     });
 
-    it("throws when the token was created before a hierarchy change", async () => {
-      const imodelChanged = new BeEvent<() => void>();
+    it("accepts tokens created by another provider or before a formatter change", async () => {
       setupQueries({ Q: createRows(2) });
       const props = {
         imodelAccess,
-        imodelChanged,
         hierarchyDefinition: { defineHierarchyLevel: async () => [createQueryDefinition("Q")] },
       };
       using provider = createStreamingIModelHierarchyProvider(props);
-      const getToken = async () =>
-        (await collectWithTokens(provider.getNodes({ parentNode: undefined })))[0].continuationToken;
-      const expectInvalid = (token: string | undefined) =>
-        expect(() => provider.getNodes({ parentNode: undefined, continuationToken: token })).toThrow(
-          new InvalidContinuationTokenError(
-            `Continuation token "${token}" was created before a hierarchy change and can't be used anymore.`,
-          ),
-        );
+      const [{ continuationToken }] = await collectWithTokens(provider.getNodes({ parentNode: undefined }));
 
-      const continuationToken = await getToken();
       using otherProvider = createStreamingIModelHierarchyProvider(props);
       expect(await collectLabels(otherProvider.getNodes({ parentNode: undefined, continuationToken }))).toEqual([
         "0x2",
       ]);
 
       provider.setFormatter(undefined);
-      expectInvalid(continuationToken);
-
-      const tokenBeforeIModelChange = await getToken();
-      imodelChanged.raiseEvent();
-      expectInvalid(tokenBeforeIModelChange);
+      expect(await collectLabels(provider.getNodes({ parentNode: undefined, continuationToken }))).toEqual(["0x2"]);
     });
 
     it("unsubscribes from iModel changes and fails in-flight requests on dispose", async () => {
@@ -1494,25 +1478,25 @@ describe("createStreamingIModelHierarchyProvider", () => {
         hierarchyDefinition: { defineHierarchyLevel },
       });
       const [{ continuationToken }] = await collectWithTokens(provider.getNodes({ parentNode: undefined }));
+      const expectOtherSearch = (otherSearchProvider: typeof provider) =>
+        expect(() => otherSearchProvider.getNodes({ parentNode: undefined, continuationToken })).toThrow(
+          new InvalidContinuationTokenError(
+            `Continuation token "${continuationToken}" was created for a different iModel, parent node, instance filter or hierarchy search.`,
+          ),
+        );
 
       using searchProvider = createStreamingIModelHierarchyProvider({
         imodelAccess,
         hierarchyDefinition: { defineHierarchyLevel },
         search,
       });
-      expect(() => searchProvider.getNodes({ parentNode: undefined, continuationToken })).toThrow(
-        new InvalidContinuationTokenError(
-          `Continuation token "${continuationToken}" was created for a different iModel, parent node, instance filter or hierarchy search.`,
-        ),
-      );
+      expectOtherSearch(searchProvider);
 
       provider.setHierarchySearch(search);
+      expectOtherSearch(provider);
+
       provider.setHierarchySearch(undefined);
-      expect(() => provider.getNodes({ parentNode: undefined, continuationToken })).toThrow(
-        new InvalidContinuationTokenError(
-          `Continuation token "${continuationToken}" was created before a hierarchy change and can't be used anymore.`,
-        ),
-      );
+      expect(await collectLabels(provider.getNodes({ parentNode: undefined, continuationToken }))).toEqual(["b"]);
     });
   });
 });

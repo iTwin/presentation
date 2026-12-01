@@ -155,8 +155,7 @@ export interface GetStreamedHierarchyNodesProps extends GetHierarchyNodesProps<
    * A token, previously returned by `ContinuableAsyncIterableIterator.getContinuationToken` for the same iModel,
    * parent node, instance filter and hierarchy search. When specified, the provider continues streaming nodes from the
    * one that follows the node, the token belongs to.
-   * Continuing from the last node in the hierarchy level returns no nodes. Tokens created before a hierarchy change
-   * (iModel, formatter or hierarchy search change) can't be used after it.
+   * Continuing from the last node in the hierarchy level returns no nodes.
    */
   continuationToken?: string;
 }
@@ -165,13 +164,15 @@ export interface GetStreamedHierarchyNodesProps extends GetHierarchyNodesProps<
  * A hierarchy provider that streams hierarchy level nodes as they're requested, loading them from the iModel in
  * pages, and allows continuing from any returned node using iterator's continuation token.
  *
+ * @note Continuation tokens point to positions in query results, so whenever iModel data changes, all previously
+ * returned tokens become invalid. Consumers should discard them and load hierarchy levels again from the beginning to get new ones.
+ *
  * @beta
  */
 export interface StreamingIModelHierarchyProvider extends HierarchyProvider<NonGroupingHierarchyNode>, Disposable {
   /**
    * An event that provider raises due to a hierarchy change that requires a reload. In-flight `getNodes` requests fail
-   * with `HierarchyRequestInterruptedError` when the event is raised. Continuation tokens of nodes returned before the
-   * event can't be used after it.
+   * with `HierarchyRequestInterruptedError` when the event is raised.
    */
   readonly hierarchyChanged: HierarchyProvider["hierarchyChanged"];
 
@@ -187,8 +188,8 @@ export interface StreamingIModelHierarchyProvider extends HierarchyProvider<NonG
    * processing param are omitted if they have no children.
    *
    * @throws `InvalidContinuationTokenError` if the given `continuationToken` can't be used: it's malformed, was created
-   * for a different iModel, parent node, instance filter or hierarchy search, or was created before a hierarchy change
-   * or it points to a hierarchy level definition that doesn't exist.
+   * for a different iModel, parent node, instance filter or hierarchy search, or it points to a hierarchy level
+   * definition that doesn't exist.
    * @throws `HierarchyRequestInterruptedError` from the iterator, if the hierarchy changes or the provider is disposed
    * after `getNodes` is called and before all nodes are streamed, or if the provider was already disposed when
    * `getNodes` was called. The iterator only finishes without an error after the last node of the hierarchy level.
@@ -199,8 +200,8 @@ export interface StreamingIModelHierarchyProvider extends HierarchyProvider<NonG
    * Overrides the property value formatter used to format node labels. Setting to `undefined` resets the formatter
    * to the result of `createDefaultValueFormatter` called with default parameters.
    *
-   * @note Changing formatter fails in-flight `getNodes` requests with `HierarchyRequestInterruptedError`, invalidates
-   * previously returned continuation tokens and triggers the `hierarchyChanged` event with `formatterChange` arg.
+   * @note Changing formatter fails in-flight `getNodes` requests with `HierarchyRequestInterruptedError` and triggers
+   * the `hierarchyChanged` event with `formatterChange` arg.
    */
   setFormatter(formatter: IPrimitiveValueFormatter | undefined): void;
 
@@ -220,8 +221,9 @@ export interface StreamingIModelHierarchyProvider extends HierarchyProvider<NonG
    * Sets the hierarchy search, which limits the hierarchy to paths leading to the search targets. Setting to
    * `undefined` removes the search.
    *
-   * @note Changing the search fails in-flight requests with `HierarchyRequestInterruptedError`, invalidates previously
-   * returned continuation tokens and triggers the `hierarchyChanged` event with `searchChange` arg.
+   * @note Changing the search fails in-flight requests with `HierarchyRequestInterruptedError` and triggers the
+   * `hierarchyChanged` event with `searchChange` arg. Continuation tokens can only be used with the search they were
+   * created with.
    */
   setHierarchySearch(props: StreamingIModelHierarchyProviderProps["search"]): void;
 }
@@ -285,7 +287,7 @@ class StreamingIModelHierarchyProviderImpl implements StreamingIModelHierarchyPr
   readonly #sourceName: string;
   readonly #pageSize: number;
   readonly #queryScheduler: SubscriptionScheduler;
-  // incremented on any hierarchy change or disposal - requests and continuation tokens created before that fail
+  // incremented on any hierarchy change or disposal - requests created before that fail
   readonly #generation = new BehaviorSubject(0);
   #disposed = false;
   #nodesQueryClauseFactory: NodesQueryClauseFactory;
@@ -393,7 +395,6 @@ class StreamingIModelHierarchyProviderImpl implements StreamingIModelHierarchyPr
   #createContinuationTokenContext(props: Omit<GetStreamedHierarchyNodesProps, "ignoreCache">) {
     return new ContinuationTokenContext({
       continuationToken: props.continuationToken,
-      generation: this.#generation.value,
       imodelKey: this.#imodelAccess.imodelKey,
       parentNode: props.parentNode,
       instanceFilter: props.instanceFilter,
@@ -776,12 +777,11 @@ type ContinuationToken = LevelPosition[];
 
 /**
  * Continuation tokens of a single request: validates the token the request was made with, and tracks the last node,
- * whose values were all returned. Tokens can only be used with the same request and hierarchy generation.
+ * whose values were all returned. Tokens can only be used with the same request.
  */
 class ContinuationTokenContext {
   static readonly #VERSION = 1;
 
-  readonly #generation: number;
   readonly #fingerprint: string;
   readonly #initialToken: string | undefined;
   // combined into a token only when it's requested
@@ -794,13 +794,11 @@ class ContinuationTokenContext {
   /** @throws `InvalidContinuationTokenError` */
   public constructor(props: {
     continuationToken: string | undefined;
-    generation: number;
     imodelKey: string;
     parentNode: ParentHierarchyNode | undefined;
     instanceFilter: GenericInstanceFilter | undefined;
     searchFingerprint: string;
   }) {
-    this.#generation = props.generation;
     this.#fingerprint = ContinuationTokenContext.#hash([
       props.imodelKey,
       props.parentNode?.key,
@@ -832,7 +830,6 @@ class ContinuationTokenContext {
   #encode(token: ContinuationToken): string {
     const payload: ContinuationTokenPayload = {
       v: ContinuationTokenContext.#VERSION,
-      g: this.#generation,
       f: this.#fingerprint,
       p: token.map(({ definitionIndex, offset }) => [definitionIndex, offset]),
     };
@@ -850,11 +847,6 @@ class ContinuationTokenContext {
     if (!ContinuationTokenContext.#isPayload(payload)) {
       throw new InvalidContinuationTokenError(`Invalid continuation token: "${token}".`);
     }
-    if (payload.g !== this.#generation) {
-      throw new InvalidContinuationTokenError(
-        `Continuation token "${token}" was created before a hierarchy change and can't be used anymore.`,
-      );
-    }
     if (payload.f !== this.#fingerprint) {
       throw new InvalidContinuationTokenError(
         `Continuation token "${token}" was created for a different iModel, parent node, instance filter or hierarchy search.`,
@@ -867,12 +859,11 @@ class ContinuationTokenContext {
     if (typeof value !== "object" || value === null) {
       return false;
     }
-    const { v, g, f, p } = value as {
+    const { v, f, p } = value as {
       [key in keyof ContinuationTokenPayload]?: unknown;
     };
     return (
       v === ContinuationTokenContext.#VERSION &&
-      Number.isSafeInteger(g) &&
       typeof f === "string" &&
       Array.isArray(p) &&
       p.length > 0 &&
@@ -991,8 +982,6 @@ class LevelCursor {
 interface ContinuationTokenPayload {
   /** Version */
   v: number;
-  /** Hierarchy generation */
-  g: number;
   /** Request fingerprint */
   f: string;
   /** `[definitionIndex, offset]` path */
