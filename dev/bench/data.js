@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796122644217,
+  "lastUpdate": 1796123115489,
   "repoUrl": "https://github.com/iTwin/presentation",
   "entries": {
     "Unified selection benchmark": [
@@ -66265,6 +66265,195 @@ window.BENCHMARK_DATA = {
           {
             "name": "hide if no children required to finalize root, w/ children",
             "value": 116,
+            "unit": "ms"
+          },
+          {
+            "name": "hide if no children required to finalize root, w/ children (P95 of main thread blocks)",
+            "value": 0,
+            "unit": "ms",
+            "extra": "count: 0\nmax: N/A\np95: N/A\nmedian: N/A"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "100586436+JonasDov@users.noreply.github.com",
+            "name": "JonasDov",
+            "username": "JonasDov"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6d727641292bdf9523265d920bf50007d46aaaa0",
+          "message": "[Hierarchies]: swap `IdSet` position (#1767)\n\n* [Hierarchies]: swap `IdSet` position\n\n* Add changeset",
+          "timestamp": "2026-12-01T11:01:42Z",
+          "tree_id": "f913c388f4ff7cf7a124517c81ea9fd2bb315cbf",
+          "url": "https://github.com/iTwin/presentation/commit/6d727641292bdf9523265d920bf50007d46aaaa0"
+        },
+        "date": 1796123113143,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "models tree initial (Baytown)",
+            "value": 35,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree initial (Baytown) (P95 of main thread blocks)",
+            "value": 0,
+            "unit": "ms",
+            "extra": "count: 0\nmax: N/A\np95: N/A\nmedian: N/A"
+          },
+          {
+            "name": "models tree full (Baytown)",
+            "value": 6930,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree full (Baytown) (P95 of main thread blocks)",
+            "value": 0,
+            "unit": "ms",
+            "extra": "count: 0\nmax: N/A\np95: N/A\nmedian: N/A"
+          },
+          {
+            "name": "models tree full streaming (Baytown)",
+            "value": 3682,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree full streaming (Baytown) (P95 of main thread blocks)",
+            "value": 24,
+            "unit": "ms",
+            "extra": "count: 1\nmax: 24\np95: 24\nmedian: 24"
+          },
+          {
+            "name": "models tree full (50k single-class elements)",
+            "value": 2750,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree full (50k single-class elements) (P95 of main thread blocks)",
+            "value": 42,
+            "unit": "ms",
+            "extra": "count: 9\nmax: 42\np95: 42\nmedian: 33"
+          },
+          {
+            "name": "models tree full streaming (50k single-class elements)",
+            "value": 1599,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree full streaming (50k single-class elements) (P95 of main thread blocks)",
+            "value": 41,
+            "unit": "ms",
+            "extra": "count: 5\nmax: 41\np95: 41\nmedian: 26"
+          },
+          {
+            "name": "models tree creates initial filtered view for 50k target items",
+            "value": 2083,
+            "unit": "ms"
+          },
+          {
+            "name": "models tree creates initial filtered view for 50k target items (P95 of main thread blocks)",
+            "value": 112,
+            "unit": "ms",
+            "extra": "count: 3\nmax: 112\np95: 112\nmedian: 25"
+          },
+          {
+            "name": "flat 50k elements list",
+            "value": 3959,
+            "unit": "ms"
+          },
+          {
+            "name": "flat 50k elements list (P95 of main thread blocks)",
+            "value": 62,
+            "unit": "ms",
+            "extra": "count: 13\nmax: 62\np95: 62\nmedian: 31"
+          },
+          {
+            "name": "search searches with 50000 paths",
+            "value": 4175,
+            "unit": "ms"
+          },
+          {
+            "name": "search searches with 50000 paths (P95 of main thread blocks)",
+            "value": 27,
+            "unit": "ms",
+            "extra": "count: 2\nmax: 27\np95: 27\nmedian: 26.5"
+          },
+          {
+            "name": "grouping by base class (10 classes)",
+            "value": 4566,
+            "unit": "ms"
+          },
+          {
+            "name": "grouping by base class (10 classes) (P95 of main thread blocks)",
+            "value": 45,
+            "unit": "ms",
+            "extra": "count: 15\nmax: 45\np95: 45\nmedian: 30"
+          },
+          {
+            "name": "grouping by multiple attributes",
+            "value": 9084,
+            "unit": "ms"
+          },
+          {
+            "name": "grouping by multiple attributes (P95 of main thread blocks)",
+            "value": 56,
+            "unit": "ms",
+            "extra": "count: 9\nmax: 56\np95: 56\nmedian: 34"
+          },
+          {
+            "name": "grouping by label",
+            "value": 4535,
+            "unit": "ms"
+          },
+          {
+            "name": "grouping by label (P95 of main thread blocks)",
+            "value": 50,
+            "unit": "ms",
+            "extra": "count: 8\nmax: 50\np95: 50\nmedian: 32.5"
+          },
+          {
+            "name": "grouping by class",
+            "value": 4702,
+            "unit": "ms"
+          },
+          {
+            "name": "grouping by class (P95 of main thread blocks)",
+            "value": 44,
+            "unit": "ms",
+            "extra": "count: 9\nmax: 44\np95: 44\nmedian: 31"
+          },
+          {
+            "name": "grouping by property",
+            "value": 5826,
+            "unit": "ms"
+          },
+          {
+            "name": "grouping by property (P95 of main thread blocks)",
+            "value": 74,
+            "unit": "ms",
+            "extra": "count: 9\nmax: 74\np95: 74\nmedian: 34"
+          },
+          {
+            "name": "hide if no children required to finalize root, w/o children",
+            "value": 37990,
+            "unit": "ms"
+          },
+          {
+            "name": "hide if no children required to finalize root, w/o children (P95 of main thread blocks)",
+            "value": 32,
+            "unit": "ms",
+            "extra": "count: 4\nmax: 32\np95: 32\nmedian: 29.5"
+          },
+          {
+            "name": "hide if no children required to finalize root, w/ children",
+            "value": 163,
             "unit": "ms"
           },
           {
