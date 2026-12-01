@@ -1409,9 +1409,6 @@ importers:
       '@itwin/core-bentley':
         specifier: catalog:itwinjs-core
         version: 5.15.2
-      '@itwin/core-common':
-        specifier: catalog:itwinjs-core
-        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2)
       '@itwin/presentation-hierarchies':
         specifier: workspace:^
         version: link:../hierarchies
