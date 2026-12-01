@@ -78,7 +78,7 @@ export interface HierarchyProvider<TNode extends HierarchyNode = HierarchyNode> 
    * Gets nodes for the specified parent node. This is **the method to implement**, otherwise
    * the provider doesn't return any nodes.
    */
-  getNodes(props: GetHierarchyNodesProps<ParentHierarchyNode<TNode>>): AsyncIterableIterator<TNode>;
+  getNodes: (props: GetHierarchyNodesProps<ParentHierarchyNode<TNode>>) => AsyncIterableIterator<TNode>;
 
   /**
    * Gets instance keys for the specified parent node.
@@ -87,9 +87,9 @@ export interface HierarchyProvider<TNode extends HierarchyNode = HierarchyNode> 
    * of the specified parent node. For such use cases calling this method should be more efficient compared
    * to calling `getNodes`.
    */
-  getNodeInstanceKeys(
+  getNodeInstanceKeys: (
     props: Omit<GetHierarchyNodesProps<ParentHierarchyNode<TNode>>, "ignoreCache">,
-  ): AsyncIterableIterator<InstanceKey>;
+  ) => AsyncIterableIterator<InstanceKey>;
 
   /**
    * Overrides the property value formatter used by the hierarchy provider. Setting to `undefined`

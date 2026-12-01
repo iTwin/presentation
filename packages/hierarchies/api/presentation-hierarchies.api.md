@@ -463,8 +463,8 @@ interface HierarchyNodeSearchProps {
 
 // @public
 export interface HierarchyProvider<TNode extends HierarchyNode = HierarchyNode> {
-    getNodeInstanceKeys(props: Omit<GetHierarchyNodesProps<ParentHierarchyNode<TNode>>, "ignoreCache">): AsyncIterableIterator<InstanceKey>;
-    getNodes(props: GetHierarchyNodesProps<ParentHierarchyNode<TNode>>): AsyncIterableIterator<TNode>;
+    getNodeInstanceKeys: (props: Omit<GetHierarchyNodesProps<ParentHierarchyNode<TNode>>, "ignoreCache">) => AsyncIterableIterator<InstanceKey>;
+    getNodes: (props: GetHierarchyNodesProps<ParentHierarchyNode<TNode>>) => AsyncIterableIterator<TNode>;
     readonly hierarchyChanged: Event_2<(args: HierarchyChangedEventArgs) => void>;
     setFormatter(formatter: IPrimitiveValueFormatter | undefined): void;
     setHierarchySearch(props: {
