@@ -7,7 +7,6 @@ import { useCallback, useInsertionEffect, useRef } from "react";
 
 import type { Ref } from "react";
 
-/** @internal */
 export function useLatest<T>(value: T) {
   const ref = useRef(value);
 
@@ -18,8 +17,6 @@ export function useLatest<T>(value: T) {
   return ref;
 }
 
-/* c8 ignore start */
-/** @internal */
 export function useEvent<TCallback extends (...args: any[]) => void>(callback: TCallback) {
   const latestCallback = useLatest(callback);
 
@@ -30,9 +27,7 @@ export function useEvent<TCallback extends (...args: any[]) => void>(callback: T
     [latestCallback],
   );
 }
-/* c8 ignore end */
 
-/* c8 ignore start */
 export function useMergedRefs<T>(...refs: ReadonlyArray<Ref<T> | undefined | null>) {
   return useCallback(
     (instance: T | null) => {
@@ -49,4 +44,3 @@ export function useMergedRefs<T>(...refs: ReadonlyArray<Ref<T> | undefined | nul
     [...refs],
   );
 }
-/* c8 ignore end */
