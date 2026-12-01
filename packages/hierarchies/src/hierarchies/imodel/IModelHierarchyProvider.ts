@@ -1005,21 +1005,21 @@ function createInstanceKeysFilteredQuery(
     return {
       ...query,
       ecsql: `
-        SELECT *
-        FROM (${query.ecsql}) q
-        JOIN IdSet(?) targetInstanceKeys ON targetInstanceKeys.id = q.ECInstanceId
+        SELECT q.*
+        FROM IdSet(?) targetInstanceKeys
+        JOIN (${query.ecsql}) q ON q.ECInstanceId = targetInstanceKeys.id
         ECSQLOPTIONS ENABLE_EXPERIMENTAL_FEATURES
       `,
-      bindings: [...query.bindings, { type: "idset", value: targetInstanceKeys.map((k) => k.id) }],
+      bindings: [{ type: "idset", value: targetInstanceKeys.map((k) => k.id) }, ...query.bindings],
     };
   }
   const ecsqlVarTargetInstanceKeys = `${ECSQL_PREFIX}targetInstanceKeys`;
   return {
     ...query,
     ecsql: `
-      SELECT *
-      FROM (${query.ecsql}) q
-      JOIN IdSet(:${ecsqlVarTargetInstanceKeys}) targetInstanceKeys ON targetInstanceKeys.id = q.ECInstanceId
+      SELECT q.*
+      FROM IdSet(:${ecsqlVarTargetInstanceKeys}) targetInstanceKeys
+      JOIN (${query.ecsql}) q ON q.ECInstanceId = targetInstanceKeys.id
       ECSQLOPTIONS ENABLE_EXPERIMENTAL_FEATURES
     `,
     bindings: {
