@@ -13,6 +13,21 @@ global.ResizeObserver = class ResizeObserver {
   public disconnect() {}
 };
 
+// happy-dom lacks the HTML Sanitizer API, which StrataKit `Icon` requires to inline non-HTTP (e.g. `data:`) icon URLs
+const sanitizerWindow = window as unknown as { Sanitizer?: unknown };
+if (!sanitizerWindow.Sanitizer) {
+  sanitizerWindow.Sanitizer = class Sanitizer {
+    public allowElement() {}
+  };
+}
+// happy-dom lacks `setHTML`; this lets StrataKit parse SVGs into the template.
+const templatePrototype = HTMLTemplateElement.prototype as unknown as { setHTML?: (html: string) => void };
+if (typeof templatePrototype.setHTML !== "function") {
+  templatePrototype.setHTML = function (this: HTMLTemplateElement, html: string) {
+    this.innerHTML = html;
+  };
+}
+
 function getGlobalThis(): typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean } {
   if (typeof globalThis !== "undefined") {
     return globalThis;
