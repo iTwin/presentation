@@ -5,9 +5,8 @@
 
 import { useCallback, useInsertionEffect, useRef } from "react";
 
-import type { LegacyRef, Ref } from "react";
+import type { Ref } from "react";
 
-/** @internal */
 export function useLatest<T>(value: T) {
   const ref = useRef(value);
 
@@ -18,8 +17,6 @@ export function useLatest<T>(value: T) {
   return ref;
 }
 
-/* c8 ignore start */
-/** @internal */
 export function useEvent<TCallback extends (...args: any[]) => void>(callback: TCallback) {
   const latestCallback = useLatest(callback);
 
@@ -30,12 +27,8 @@ export function useEvent<TCallback extends (...args: any[]) => void>(callback: T
     [latestCallback],
   );
 }
-/* c8 ignore end */
 
-/* c8 ignore start */
-/** @internal */
-// oxlint-disable-next-line @typescript-eslint/no-deprecated
-export function useMergedRefs<T>(...refs: ReadonlyArray<Ref<T> | LegacyRef<T> | undefined | null>) {
+export function useMergedRefs<T>(...refs: ReadonlyArray<Ref<T> | undefined | null>) {
   return useCallback(
     (instance: T | null) => {
       refs.forEach((ref) => {
@@ -45,8 +38,9 @@ export function useMergedRefs<T>(...refs: ReadonlyArray<Ref<T> | LegacyRef<T> | 
           ref.current = instance;
         }
       });
-    }, // oxlint-disable-next-line react-hooks/exhaustive-deps
+    },
+    // The dependency list contains every input ref.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps react/use-memo
     [...refs],
   );
 }
-/* c8 ignore end */
