@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { defer, from, mergeMap, of } from "rxjs";
+import { defer, finalize, from, mergeMap, of } from "rxjs";
 import { Guid } from "@itwin/core-bentley";
 import { parseInstanceLabel } from "@itwin/presentation-shared";
 import { LOGGING_NAMESPACE_INTERNAL as BASE_LOGGING_NAMESPACE } from "../internal/Common.js";
@@ -41,7 +41,7 @@ export function readNodeRows({
   limit,
 }: Omit<ReadNodesProps, "parser">): Observable<ECSqlQueryRow> {
   return defer(() =>
-    from(
+    fromQueryReader(
       queryExecutor.createQueryReader(query, {
         rowFormat: "ECSqlPropertyNames",
         restartToken: `readNodes/${Guid.createValue()}`,
@@ -49,6 +49,15 @@ export function readNodeRows({
       }),
     ),
   );
+}
+
+/**
+ * Creates an observable from given query reader. Unsubscribing before all rows are read calls reader's `return()`,
+ * which cancels the query.
+ * @internal
+ */
+export function fromQueryReader<T>(reader: AsyncIterableIterator<T>): Observable<T> {
+  return from(reader).pipe(finalize(() => void reader.return?.(undefined)));
 }
 
 /**

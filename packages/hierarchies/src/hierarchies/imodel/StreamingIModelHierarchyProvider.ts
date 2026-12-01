@@ -614,7 +614,11 @@ class StreamingIModelHierarchyProviderImpl implements StreamingIModelHierarchyPr
           .scheduleSubscription(
             readNodeRows({
               queryExecutor: this.#imodelAccess,
-              query: createPageQuery({ query: definition.query, offset: pageOffset, limit: this.#pageSize }),
+              query: createPageQuery({
+                query: "race" in definition.query ? definition.query.race[0] : definition.query,
+                offset: pageOffset,
+                limit: this.#pageSize,
+              }),
               // the query has its own limit - reaching it means there's another page rather than a failure
               limit: "unbounded",
             }),

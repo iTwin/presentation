@@ -157,6 +157,23 @@ describe("createStreamingIModelHierarchyProvider", () => {
     );
   });
 
+  it("loads instance nodes using the first query alternative", async () => {
+    imodelAccess.createQueryReader.mockReturnValue(createAsyncIterator([createRow("0x1", { HasChildren: false })]));
+    using provider = createStreamingIModelHierarchyProvider({
+      imodelAccess,
+      hierarchyDefinition: {
+        defineHierarchyLevel: async () => [
+          { fullClassName: "a.b", query: { race: [{ ecsql: "QUERY 1" }, { ecsql: "QUERY 2" }] } },
+        ],
+      },
+    });
+    expect(await collectLabels(provider.getNodes({ parentNode: undefined }))).toEqual(["0x1"]);
+    expect(imodelAccess.createQueryReader).toHaveBeenCalledExactlyOnceWith(
+      { ecsql: "SELECT * FROM (QUERY 1) LIMIT 1000 OFFSET 0" },
+      expect.anything(),
+    );
+  });
+
   it("passes select and filter clause factories to hierarchy definition", async () => {
     imodelAccess.stubEntityClass({ schemaName: "x", className: "y" });
     const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async () => [

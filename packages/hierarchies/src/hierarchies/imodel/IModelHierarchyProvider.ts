@@ -21,6 +21,7 @@ import {
   mergeAll,
   mergeMap,
   of,
+  race,
   reduce,
   Subject,
   take,
@@ -71,7 +72,7 @@ import { createGroupingOperator } from "./operators/Grouping.js";
 import { createHideIfNoChildrenOperator } from "./operators/HideIfNoChildren.js";
 import { createHideNodesInHierarchyOperator } from "./operators/HideNodesInHierarchy.js";
 import { SearchHierarchyDefinition } from "./SearchHierarchyDefinition.js";
-import { parseNodes, readNodes } from "./TreeNodesReader.js";
+import { fromQueryReader, parseNodes, readNodes } from "./TreeNodesReader.js";
 import { ECSQL_PREFIX } from "./Utils.js";
 
 import type { Observable, ObservableInput, ObservedValueOf } from "rxjs";
@@ -534,21 +535,25 @@ export class IModelHierarchyProviderImpl implements HierarchyProvider {
       if (HierarchyNodesDefinition.isGenericNode(def)) {
         return of(createGenericSourceNode(def, this.#sourceName));
       }
-      const query = createInstanceKeysFilteredQuery(def.query, props.targetInstanceKeys);
       const parser: Props<typeof parseNodes>["parser"] = ({ row }) =>
         parseSourceInstanceNode({ row, parentNode: props.parentNode, imodelKey: imodelAccess.imodelKey, parseNode });
-      return this.getQueryScheduler(imodelAccess.imodelKey).scheduleSubscription(
-        readNodes({ queryExecutor: imodelAccess, query, limit: props.hierarchyLevelSizeLimit, parser }).pipe(
-          catchError((e) => {
-            if (!(e instanceof RowsLimitExceededError)) {
-              throw e;
-            }
-            // don't fail other definitions of the hierarchy level - emit nodes created from rows that were read before
-            // the limit was exceeded, and fail the hierarchy level after all its nodes are emitted
-            limitExceededErrors.push(e);
-            return parseNodes({ rows: e.rows, parser });
-          }),
-        ),
+      return raceQueryAlternatives(this.getQueryScheduler(imodelAccess.imodelKey), def.query, (query) =>
+        readNodes({
+          queryExecutor: imodelAccess,
+          query: createInstanceKeysFilteredQuery(query, props.targetInstanceKeys),
+          limit: props.hierarchyLevelSizeLimit,
+          parser,
+        }),
+      ).pipe(
+        catchError((e) => {
+          if (!(e instanceof RowsLimitExceededError)) {
+            throw e;
+          }
+          // don't fail other definitions of the hierarchy level - emit nodes created from rows that were read before
+          // the limit was exceeded, and fail the hierarchy level after all its nodes are emitted
+          limitExceededErrors.push(e);
+          return parseNodes({ rows: e.rows, parser });
+        }),
       );
     };
 
@@ -864,40 +869,35 @@ export class IModelHierarchyProviderImpl implements HierarchyProvider {
     // query instance keys and a flag whether they should be hidden
     const instanceKeys = instanceDefs.pipe(
       mergeMap(({ imodelAccess, hierarchyNodesDefinition: def }) =>
-        this.getQueryScheduler(imodelAccess.imodelKey).scheduleSubscription(
-          of(def.query).pipe(
-            mergeMap(async (query) => {
-              const ecsql = `
-                SELECT
-                  ${NodeSelectClauseColumnNames.FullClassName},
-                  ${NodeSelectClauseColumnNames.ECInstanceId},
-                  ${NodeSelectClauseColumnNames.HideNodeInHierarchy}
-                FROM (
-                  ${query.ecsql}
-                )
-              `;
-              const reader = imodelAccess.createQueryReader(
-                { ...query, ecsql },
-                {
-                  rowFormat: "Indexes",
-                  limit: hierarchyLevelSizeLimit,
-                  restartToken: `${this.#componentName}/${this.#componentId}/node-instance-keys/${Guid.createValue()}`,
-                },
-              );
-              return from(reader).pipe(
-                map((row) => ({
-                  key: {
-                    className: normalizeFullClassName(row[0]),
-                    id: row[1],
-                    imodelKey: imodelAccess.imodelKey,
-                  } satisfies IModelInstanceKey,
-                  hide: !!row[2],
-                })),
-              );
-            }),
-            mergeAll(),
-          ),
-        ),
+        raceQueryAlternatives(this.getQueryScheduler(imodelAccess.imodelKey), def.query, (query) => {
+          const ecsql = `
+            SELECT
+              ${NodeSelectClauseColumnNames.FullClassName},
+              ${NodeSelectClauseColumnNames.ECInstanceId},
+              ${NodeSelectClauseColumnNames.HideNodeInHierarchy}
+            FROM (
+              ${query.ecsql}
+            )
+          `;
+          const reader = imodelAccess.createQueryReader(
+            { ...query, ecsql },
+            {
+              rowFormat: "Indexes",
+              limit: hierarchyLevelSizeLimit,
+              restartToken: `${this.#componentName}/${this.#componentId}/node-instance-keys/${Guid.createValue()}`,
+            },
+          );
+          return fromQueryReader(reader).pipe(
+            map((row) => ({
+              key: {
+                className: normalizeFullClassName(row[0]),
+                id: row[1],
+                imodelKey: imodelAccess.imodelKey,
+              } satisfies IModelInstanceKey,
+              hide: !!row[2],
+            })),
+          );
+        }),
       ),
     );
     // split the instance keys observable based on whether they should be hidden or not
@@ -991,6 +991,18 @@ function processNodes<TNode>(
   parentNode: ParentHierarchyNode | undefined,
 ) {
   return (nodes: Observable<TNode>) => nodes.pipe(mergeMap((node) => processor({ node, parentNode })));
+}
+
+/** Schedules each query alternative and mirrors the first one to emit, cancelling running and queued ones of the rest. */
+function raceQueryAlternatives<T>(
+  scheduler: SubscriptionScheduler,
+  query: InstanceNodesQueryDefinition["query"],
+  factory: (query: ECSqlQueryDef) => Observable<T>,
+): Observable<T> {
+  const queries = "race" in query ? query.race : [query];
+  return queries.length > 0
+    ? race(queries.map((alternative) => scheduler.scheduleSubscription(defer(() => factory(alternative)))))
+    : EMPTY;
 }
 
 function createInstanceKeysFilteredQuery(
