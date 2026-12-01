@@ -216,8 +216,8 @@ describe("iModel instance labels", () => {
 
   it("selects labels of models, elements and mixin instances when class name is not specified", async () => {
     const { imodelConnection, ...keys } = await buildTestIModel(async (imodel, testName) => {
-      const schema = await withEditTxn(imodel, async () =>
-        importSchema(
+      return await withEditTxn(imodel, async (txn) => {
+        const schema = await importSchema(
           testName,
           imodel,
           `
@@ -235,9 +235,8 @@ describe("iModel instance labels", () => {
               <BaseClass>IMixin</BaseClass>
             </ECEntityClass>
           `,
-        ),
-      );
-      return withEditTxn(imodel, (txn) => {
+        );
+
         const model = insertPhysicalModelWithPartition({ txn, codeValue: "ModelLabel" });
         const { id: categoryId } = insertSpatialCategory({ txn, codeValue: "category" });
         const element = insertPhysicalElement({ txn, modelId: model.id, categoryId, codeValue: "ElementLabel" });
