@@ -33,7 +33,6 @@
   },
   "dependencies": {
     "@itwin/core-bentley": "catalog:itwinjs-core",
-    "@itwin/core-common": "catalog:itwinjs-core",
     "@itwin/presentation-hierarchies": "workspace:^",
     "@itwin/presentation-shared": "workspace:^",
     "rxjs": "catalog:rxjs"

@@ -10,6 +10,9 @@ import { CLASS_NAMES } from "./ClassNameDefinitions.js";
 import type { Id64Arg, Id64Array, Id64Set, Id64String } from "@itwin/core-bentley";
 import type { EC, ECSql } from "@itwin/presentation-shared";
 
+/** Id of the root `BisCore.Subject` element, which is the same in every iModel. */
+export const ROOT_SUBJECT_ID = "0x1";
+
 /** @internal */
 export function setDifference<T>(lhs: ReadonlySet<T>, rhs: ReadonlySet<T>): Set<T> {
   let result = new Set<T>();

@@ -5,8 +5,8 @@
 
 import { EMPTY, of } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
-import { IModel } from "@itwin/core-common";
 import { createSharedIdsProvider } from "../../../tree-definitions/shared/idsProviders/SharedIdsProvider.js";
+import { ROOT_SUBJECT_ID } from "../../../tree-definitions/shared/Utils.js";
 import { createModelsTree } from "../../../tree-definitions/trees/models-tree/CreateModelsTree.js";
 import {
   createModelsTreeIdsProvider,
@@ -182,7 +182,7 @@ describe("createModelsTree", () => {
         createFilterClauses: async () => ({ from: "", where: "", joins: "" }),
       }),
     ).toEqual([]);
-    expect(getChildSubjectIds).toHaveBeenCalledWith([IModel.rootSubjectId]);
+    expect(getChildSubjectIds).toHaveBeenCalledWith([ROOT_SUBJECT_ID]);
     expect(await tree.createSearchTree({ targetItems: [subject] })).toEqual([]);
     expect(createSubjectInstanceKeysPath).toHaveBeenCalledWith(subject.id);
     expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
