@@ -145,8 +145,7 @@ async function createSourcePlan(props: {
   const { imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs } = props;
   const propertySelectorPaths = Object.values(selectors)
     .filter((selector): selector is PropertySelectorDefinition => selector.kind === "property")
-    .map((selector) => selector.pathFromTarget)
-    .filter((path) => path.length > 0);
+    .flatMap((selector) => (selector.pathFromTarget ? [selector.pathFromTarget] : []));
   const { anchor, additional = [] } = await buildBaseQuery({
     schemaProvider: imodelAccess,
     source,
@@ -216,9 +215,8 @@ function assignPathOwnership(
 ): { anchor: Set<string>; additional: Set<string>[] } {
   const groups = [anchor, ...additional];
   const owned = groups.map(() => new Set<string>());
-  // Direct properties and calculated selectors share the key `""` (a direct property's empty
-  // `pathFromTarget` serializes to `""`, and neither kind can overflow into another group), so it is
-  // seeded onto the anchor alone.
+  // Direct properties have no `pathFromTarget`, which serializes to `""`. Calculated selectors use the
+  // same key. Neither kind can overflow into another group, so only the anchor owns this key.
   owned[0].add("");
   const claimed = new Set<string>([""]);
   for (const [index, group] of groups.entries()) {
