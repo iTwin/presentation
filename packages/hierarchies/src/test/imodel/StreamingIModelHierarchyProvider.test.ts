@@ -187,15 +187,18 @@ describe("createStreamingIModelHierarchyProvider", () => {
     ).toContain("this.ECInstanceId");
   });
 
-  it("throws when page size is not a positive integer", () => {
-    for (const pageSize of [0, -1, 1.5, Number.NaN]) {
+  it.each([
+    { prop: "pageSize", name: "page size" },
+    { prop: "queryConcurrency", name: "query concurrency" },
+  ] as const)("throws when $prop is not a positive integer", ({ prop, name }) => {
+    for (const value of [0, -1, 1.5, Number.NaN]) {
       expect(() =>
         createStreamingIModelHierarchyProvider({
           imodelAccess,
-          pageSize,
+          [prop]: value,
           hierarchyDefinition: { defineHierarchyLevel: async () => [] },
         }),
-      ).toThrow(`Invalid page size: ${pageSize}. Expected a positive integer.`);
+      ).toThrow(`Invalid ${name}: ${value}. Expected a positive integer.`);
     }
   });
 

@@ -110,7 +110,11 @@ export interface StreamingIModelHierarchyProviderProps {
    */
   pageSize?: number;
 
-  /** Maximum number of queries that the provider attempts to execute in parallel. Defaults to `10`. */
+  /**
+   * Maximum number of queries that the provider attempts to execute in parallel.
+   *
+   * Must be a positive integer. Defaults to `10`.
+   */
   queryConcurrency?: number;
 
   /**
@@ -230,7 +234,7 @@ export interface StreamingIModelHierarchyProvider extends HierarchyProvider<NonG
  * it streams nodes in hierarchy definition order, loading them in pages as they're requested, and assigns each node
  * a continuation token that allows continuing the stream from that node.
  *
- * @throws `Error` if `pageSize` is not a positive integer.
+ * @throws `Error` if `pageSize` or `queryConcurrency` is not a positive integer.
  * @beta
  */
 export function createStreamingIModelHierarchyProvider(
@@ -289,11 +293,13 @@ class StreamingIModelHierarchyProviderImpl implements StreamingIModelHierarchyPr
   #unsubscribe?: () => void;
 
   public constructor(props: StreamingIModelHierarchyProviderProps & { sourceName?: string }) {
-    this.#pageSize = props.pageSize ?? DEFAULT_PAGE_SIZE;
-    this.#queryScheduler = new SubscriptionScheduler(props.queryConcurrency ?? DEFAULT_QUERY_CONCURRENCY);
-    if (!Number.isSafeInteger(this.#pageSize) || this.#pageSize < 1) {
-      throw new Error(`Invalid page size: ${this.#pageSize}. Expected a positive integer.`);
-    }
+    this.#pageSize = validatePositiveInteger({ value: props.pageSize ?? DEFAULT_PAGE_SIZE, name: "page size" });
+    this.#queryScheduler = new SubscriptionScheduler(
+      validatePositiveInteger({
+        value: props.queryConcurrency ?? DEFAULT_QUERY_CONCURRENCY,
+        name: "query concurrency",
+      }),
+    );
     this.#imodelAccess = props.imodelAccess;
     this.#sourceName = props.sourceName ?? `StreamingIModelHierarchyProvider:${this.#componentId}`;
     this.#sourceHierarchyDefinition = getRxjsHierarchyDefinition(props.hierarchyDefinition);
@@ -702,6 +708,13 @@ function throwOnInterrupt<T>(interrupt: Observable<unknown>): MonoTypeOperatorFu
       }),
     ),
   );
+}
+
+function validatePositiveInteger({ value, name }: { value: number; name: string }): number {
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`Invalid ${name}: ${value}. Expected a positive integer.`);
+  }
+  return value;
 }
 
 function onDemand<T>(demand: Observable<unknown>, work: () => Observable<T>): Observable<T> {
