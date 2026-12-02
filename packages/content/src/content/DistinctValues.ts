@@ -11,7 +11,7 @@ import {
   getClass,
   parseInstanceLabel,
 } from "@itwin/presentation-shared";
-import { mergeBindings, stableStringify } from "./InternalUtils.js";
+import { getLabelSelectClauseClassName, mergeBindings, stableStringify } from "./InternalUtils.js";
 import { buildTargetScopedQuery, resolveFieldSelector } from "./query/BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./query/QueryConcurrency.js";
 
@@ -132,6 +132,7 @@ export async function buildDistinctValuesQuery(props: {
     innerEcsql,
     targetClassName: navigationTargetClassName,
     labelsFactory: props.labelsFactory,
+    schemaProvider,
   });
   return { ecsql, ...(Object.keys(bindings).length > 0 ? { bindings } : undefined) };
 }
@@ -147,10 +148,11 @@ async function buildNavigationValuesQuery(props: {
   innerEcsql: string;
   targetClassName: EC.FullClassNameDotNotation;
   labelsFactory: IInstanceLabelSelectClauseFactory;
+  schemaProvider: ECSchemaProvider;
 }): Promise<string> {
   const labelSelector = await props.labelsFactory.createSelectClause({
     classAlias: NAVIGATION_TARGET_ALIAS,
-    className: props.targetClassName,
+    className: await getLabelSelectClauseClassName(props.schemaProvider, props.targetClassName),
   });
   return `
     SELECT [${NAVIGATION_IDS_ALIAS}].[id], ec_classname([${NAVIGATION_TARGET_ALIAS}].[ECClassId], 's.c'), ${labelSelector}

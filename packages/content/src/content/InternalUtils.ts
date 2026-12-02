@@ -117,6 +117,20 @@ export function getOrCreate<TKey, TValue>({
 }
 
 /**
+ * Returns the class name to pass to an `IInstanceLabelSelectClauseFactory` when selecting labels of `className`
+ * instances. Label factories pick label clauses by class inheritance, which doesn't work for mixins: the classes
+ * implementing a mixin don't derive from its base classes (e.g. `BisCore.Element`). So for a mixin, this returns
+ * `undefined`, making the factory include label clauses of all classes.
+ */
+export async function getLabelSelectClauseClassName(
+  schemaProvider: ECSchemaProvider,
+  className: EC.FullClassNameDotNotation,
+): Promise<EC.FullClassNameDotNotation | undefined> {
+  const ecClass = await getClass(schemaProvider, className);
+  return ecClass.isMixin() ? undefined : className;
+}
+
+/**
  * Resolves the class a declaration scoped to `declaredClass` starts from within a request for
  * `requestedClass`: the more derived of the two classes, or `undefined` when neither derives from
  * the other (the declaration cannot apply to any requested instance).

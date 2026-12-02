@@ -43,10 +43,10 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
           IIF(
             [test].[ECClassId] IS (BisCore.GeometricElement),
             COALESCE(
-              ${createRawPropertyValueSelector("test", "CodeValue")},
+              [test].$->[CodeValue]?,
               ${createConcatenatedValueJsonSelector(
                 [
-                  { selector: createRawPropertyValueSelector("test", "UserLabel") },
+                  { selector: "[test].$->[UserLabel]?" },
                   { value: ` [`, type: "String" },
                   { selector: `CAST(base36(${createRawPropertyValueSelector("test", "ECInstanceId")} >> 40) AS TEXT)` },
                   { value: `-`, type: "String" },
@@ -55,7 +55,7 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
                   },
                   { value: `]`, type: "String" },
                 ],
-                `${createRawPropertyValueSelector("test", "UserLabel")} IS NOT NULL`,
+                "[test].$->[UserLabel]? IS NOT NULL",
               )}
             ),
             NULL
@@ -63,8 +63,8 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
           IIF(
             [test].[ECClassId] IS (BisCore.Element),
             COALESCE(
-              ${createRawPropertyValueSelector("test", "UserLabel")},
-              ${createRawPropertyValueSelector("test", "CodeValue")}
+              [test].$->[UserLabel]?,
+              [test].$->[CodeValue]?
             ),
             NULL
           ),
@@ -82,10 +82,10 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
           IIF(
             [test].[ECClassId] IS (BisCore.GeometricElement),
             COALESCE(
-              ${createRawPropertyValueSelector("test", "CodeValue")},
+              [test].$->[CodeValue]?,
               ${createConcatenatedValueJsonSelector(
                 [
-                  { selector: createRawPropertyValueSelector("test", "UserLabel") },
+                  { selector: "[test].$->[UserLabel]?" },
                   { value: ` [`, type: "String" },
                   { selector: `CAST(base36(${createRawPropertyValueSelector("test", "ECInstanceId")} >> 40) AS TEXT)` },
                   { value: `-`, type: "String" },
@@ -94,7 +94,7 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
                   },
                   { value: `]`, type: "String" },
                 ],
-                `${createRawPropertyValueSelector("test", "UserLabel")} IS NOT NULL`,
+                "[test].$->[UserLabel]? IS NOT NULL",
               )}
             ),
             NULL
@@ -102,8 +102,8 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
           IIF(
             [test].[ECClassId] IS (BisCore.Element),
             COALESCE(
-              ${createRawPropertyValueSelector("test", "UserLabel")},
-              ${createRawPropertyValueSelector("test", "CodeValue")}
+              [test].$->[UserLabel]?,
+              [test].$->[CodeValue]?
             ),
             NULL
           ),
@@ -124,7 +124,7 @@ describe("createBisInstanceLabelSelectClauseFactory", () => {
             (
               SELECT ${await factory.createSelectClause({ classAlias: expectedAlias, className: "BisCore.Element" })}
               FROM [bis].[Element] AS ${expectedAlias}
-              WHERE ${expectedAlias}.[ECInstanceId] = [test].[ModeledElement].[Id]
+              WHERE ${expectedAlias}.[ECInstanceId] = HexToId(json_extract([test].$->[ModeledElement]?, '$.Id'))
             ),
             NULL
           ),
