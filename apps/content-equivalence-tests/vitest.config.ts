@@ -16,14 +16,24 @@ const sharedTestOptions = {
 export default defineConfig({
   test: {
     reporters: ["verbose"],
-    // Both projects open the same iModels and write to the same cache, so they mustn't run in parallel.
     fileParallelism: false,
+    // Both projects open the same iModels and write to the same cache, so they mustn't run in parallel. Projects with
+    // different `groupOrder` values run one after another.
     projects: [
-      { test: { ...sharedTestOptions, name: "content", include: ["src/content/**/*.test.ts"], environment: "node" } },
+      {
+        test: {
+          ...sharedTestOptions,
+          name: "content",
+          include: ["src/content/**/*.test.ts"],
+          environment: "node",
+          sequence: { groupOrder: 0 },
+        },
+      },
       {
         test: {
           ...sharedTestOptions,
           name: "property-grid",
+          sequence: { groupOrder: 1 },
           include: ["src/property-grid/**/*.test.ts"],
           // `@itwin/presentation-components`, used to create legacy property grid data, needs a DOM.
           environment: "happy-dom",

@@ -11,15 +11,15 @@ import { createCanonicalCapture as normalizeLegacyCapture } from "./legacy/Norma
 import { captureNew } from "./new/Adapter.js";
 import { createCanonicalCapture as normalizeNewCapture } from "./new/Normalization.js";
 
-import type { Scenario } from "../Persistence.js";
+import type { ContentScenario } from "../Persistence.js";
 import type { EquivalenceSuite, ScenarioProps, ScenarioResult } from "../Runner.js";
 import type { LegacyCapture } from "./legacy/Adapter.js";
 import type { NewCapture } from "./new/Adapter.js";
 
-async function runContentScenario(props: ScenarioProps<Scenario>): Promise<ScenarioResult> {
+async function runContentScenario(props: ScenarioProps<ContentScenario>): Promise<ScenarioResult> {
   const { config, imodel, imodelFingerprint, fingerprints, scenario, signal, diagnostics } = props;
   const scenarioContext = `${imodel.name}/${scenario.id}`;
-  const legacy = await loadOrCreateCapture<LegacyCapture, Scenario>({
+  const legacy = await loadOrCreateCapture<LegacyCapture, ContentScenario>({
     config,
     imodel,
     imodelFingerprint,
@@ -30,7 +30,7 @@ async function runContentScenario(props: ScenarioProps<Scenario>): Promise<Scena
     diagnostics,
     createCapture: captureLegacy,
   });
-  const current = await loadOrCreateCapture<NewCapture, Scenario>({
+  const current = await loadOrCreateCapture<NewCapture, ContentScenario>({
     config,
     imodel,
     imodelFingerprint,
@@ -76,18 +76,12 @@ async function runContentScenario(props: ScenarioProps<Scenario>): Promise<Scena
 }
 
 /** Compares content descriptors and raw values of the legacy and new content APIs. */
-export const contentSuite: EquivalenceSuite = {
+export const contentSuite: EquivalenceSuite<ContentScenario> = {
   name: "content",
   getFingerprints: (fingerprints) => fingerprints.content,
   getScenarios: (sample) => [
     { id: "all-elements-descriptor" },
-    ...(sample ? [{ id: "sampled-elements", keys: sample.keys } satisfies Scenario] : []),
+    ...(sample ? [{ id: "sampled-elements" as const, keys: sample.keys }] : []),
   ],
-  runScenario: async (props) => {
-    const { scenario } = props;
-    if (scenario.id === "sampled-elements-property-grid") {
-      throw new Error(`Unexpected content scenario '${scenario.id}'.`);
-    }
-    return runContentScenario({ ...props, scenario });
-  },
+  runScenario: runContentScenario,
 };

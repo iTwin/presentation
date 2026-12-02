@@ -30,10 +30,10 @@ export interface SampledElementsPropertyGridScenario {
 }
 
 /** Scenarios of the content suite. */
-export type Scenario = AllElementsDescriptorScenario | SampledElementsScenario;
+export type ContentScenario = AllElementsDescriptorScenario | SampledElementsScenario;
 
 /** Scenarios of all suites. */
-export type EquivalenceScenario = Scenario | SampledElementsPropertyGridScenario;
+export type Scenario = ContentScenario | SampledElementsPropertyGridScenario;
 
 /** Implementation-specific details about generating a capture, reported alongside the scenario's results. */
 export interface CaptureDiagnostics {
@@ -48,7 +48,7 @@ export interface CaptureEnvelope<TImplementation extends ImplementationName = Im
   implementation: TImplementation;
   implementationFingerprint: string;
   imodelFingerprint: string;
-  scenario: EquivalenceScenario;
+  scenario: Scenario;
   createdAt: string;
 }
 
@@ -104,7 +104,7 @@ export function cachePath(props: {
   imodelFingerprint: string;
   implementation: ImplementationName;
   implementationFingerprint: string;
-  scenario: EquivalenceScenario;
+  scenario: Scenario;
 }): string {
   const scenarioFingerprint = hashString(stableStringify(props.scenario));
   return path.join(

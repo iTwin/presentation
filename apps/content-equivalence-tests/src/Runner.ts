@@ -27,7 +27,7 @@ import type {
   CaptureEnvelope,
   CaptureMetadata,
   ImplementationName,
-  EquivalenceScenario,
+  Scenario,
 } from "./Persistence.js";
 import type { Sample } from "./Sampling.js";
 
@@ -37,7 +37,7 @@ export interface ScenarioResult {
   differences: ComparisonResult;
 }
 
-export interface ScenarioProps<TScenario extends EquivalenceScenario = EquivalenceScenario> {
+export interface ScenarioProps<TScenario extends Scenario = Scenario> {
   config: RuntimeConfiguration;
   imodel: ResolvedIModelEntry;
   imodelFingerprint: string;
@@ -51,18 +51,26 @@ export interface ScenarioProps<TScenario extends EquivalenceScenario = Equivalen
  * A set of scenarios run by one Vitest project. Property grid scenarios need a DOM, so they run separately from content
  * scenarios, and the runner doesn't import either of them.
  */
-export interface EquivalenceSuite {
+export interface EquivalenceSuite<TScenario extends Scenario = Scenario> {
   name: string;
   /** Selects fingerprints of the implementations the suite's scenarios capture with. */
   getFingerprints: (fingerprints: Fingerprints) => ImplementationFingerprints;
   /** Returns the scenarios to run. `sample` is `undefined` when sampling fails. */
-  getScenarios: (sample: Sample | undefined) => EquivalenceScenario[];
-  runScenario: (props: ScenarioProps) => Promise<ScenarioResult>;
+  getScenarios: (sample: Sample | undefined) => TScenario[];
+  runScenario: (props: ScenarioProps<TScenario>) => Promise<ScenarioResult>;
+}
+
+export interface EquivalenceRun<TScenario extends Scenario = Scenario> {
+  suite: EquivalenceSuite<TScenario>;
+  runDirectory: string;
+  fingerprints: ImplementationFingerprints;
+  summaries: RunScenarioSummary[];
+  errors: string[];
 }
 
 export interface RunScenarioSummary {
   imodel: string;
-  scenario: EquivalenceScenario["id"];
+  scenario: Scenario["id"];
   legacyCacheHit: boolean;
   newCacheHit: boolean;
   descriptorDifferences: number;
@@ -167,7 +175,7 @@ async function loadOrCreateSample(props: {
 
 export async function loadOrCreateCapture<
   TCapture extends CaptureEnvelope,
-  TScenario extends EquivalenceScenario = EquivalenceScenario,
+  TScenario extends Scenario = Scenario,
 >(props: {
   config: RuntimeConfiguration;
   imodel: ResolvedIModelEntry;
@@ -229,7 +237,10 @@ export async function loadOrCreateCapture<
   }
 }
 
-export function createEquivalenceRun(config: RuntimeConfiguration, suite: EquivalenceSuite) {
+export function createEquivalenceRun<TScenario extends Scenario>(
+  config: RuntimeConfiguration,
+  suite: EquivalenceSuite<TScenario>,
+): EquivalenceRun<TScenario> {
   const timestamp = new Date().toISOString().replaceAll(":", "-");
   const runDirectory = path.join(config.outputDirectory, "runs", `${timestamp}-${process.pid}-${suite.name}`);
   fs.mkdirSync(runDirectory, { recursive: true });
@@ -241,13 +252,13 @@ export function createEquivalenceRun(config: RuntimeConfiguration, suite: Equiva
     refresh: config.refresh,
     implementationFingerprints: fingerprints,
   });
-  return { suite, runDirectory, fingerprints, summaries: [] as RunScenarioSummary[], errors: [] as string[] };
+  return { suite, runDirectory, fingerprints, summaries: [], errors: [] };
 }
 
-export async function runEquivalence(
+export async function runEquivalence<TScenario extends Scenario>(
   config: RuntimeConfiguration,
   imodel: ResolvedIModelEntry,
-  run: ReturnType<typeof createEquivalenceRun>,
+  run: EquivalenceRun<TScenario>,
 ): Promise<RunScenarioSummary[]> {
   const context = imodel.name;
   const { runDirectory, fingerprints } = run;

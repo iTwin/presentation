@@ -60,15 +60,9 @@ async function runPropertyGridScenario(
  * Compares property grid data created by `PresentationPropertyDataProvider` with the data the test app creates from
  * new-generation content.
  */
-export const propertyGridSuite: EquivalenceSuite = {
+export const propertyGridSuite: EquivalenceSuite<SampledElementsPropertyGridScenario> = {
   name: "property-grid",
   getFingerprints: (fingerprints) => fingerprints.propertyGrid,
   getScenarios: (sample) => (sample ? [{ id: "sampled-elements-property-grid", keys: sample.keys }] : []),
-  runScenario: async (props) => {
-    const { scenario } = props;
-    if (scenario.id !== "sampled-elements-property-grid") {
-      throw new Error(`Unexpected property grid scenario '${scenario.id}'.`);
-    }
-    return runPropertyGridScenario({ ...props, scenario });
-  },
+  runScenario: runPropertyGridScenario,
 };

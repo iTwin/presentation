@@ -9,10 +9,13 @@ import { createEquivalenceRun, runEquivalence } from "../Runner.js";
 import { shutdown, startup } from "./Frontend.js";
 import { propertyGridSuite } from "./Suite.js";
 
+import type { SampledElementsPropertyGridScenario } from "../Persistence.js";
+import type { EquivalenceRun } from "../Runner.js";
+
 const config = loadRuntimeConfiguration();
 
 describe("property grid equivalence", { concurrent: false }, () => {
-  let run: ReturnType<typeof createEquivalenceRun>;
+  let run: EquivalenceRun<SampledElementsPropertyGridScenario>;
   beforeAll(async () => {
     await startup();
     run = createEquivalenceRun(config, propertyGridSuite);

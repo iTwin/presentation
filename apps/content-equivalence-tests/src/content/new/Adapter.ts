@@ -21,7 +21,7 @@ import type {
   CaptureDiagnostics,
   CaptureEnvelope,
   SampledElementsScenario,
-  Scenario,
+  ContentScenario,
 } from "../../Persistence.js";
 
 const SAMPLED_ITEM_CONCURRENCY = 4;
@@ -79,7 +79,7 @@ function captureNewItem(item: ContentItem, descriptor: ReadonlyContentDescriptor
 export async function captureNew(props: {
   imodel: IModelDb;
   signal: AbortSignal;
-  scenario: Scenario;
+  scenario: ContentScenario;
   implementationFingerprint: string;
   imodelFingerprint: string;
   /** Receives the capture's ECSQL query report after all of its queries have settled, including when it fails. */
@@ -112,7 +112,7 @@ export async function captureNew(props: {
 async function captureContent(props: {
   imodelAccess: ECSchemaProvider & ECSqlQueryExecutor;
   signal: AbortSignal;
-  scenario: Scenario;
+  scenario: ContentScenario;
   implementationFingerprint: string;
   imodelFingerprint: string;
   /** Called when a sampled item fails, so queries of items still running can be canceled. */

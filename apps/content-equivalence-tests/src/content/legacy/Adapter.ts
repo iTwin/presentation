@@ -28,7 +28,7 @@ import type {
   AllElementsDescriptorScenario,
   CaptureEnvelope,
   SampledElementsScenario,
-  Scenario,
+  ContentScenario,
 } from "../../Persistence.js";
 
 const RULESET_ID = "content-output-equivalence";
@@ -154,7 +154,7 @@ const DIAGNOSTICS_OPTIONS: BackendDiagnosticsOptions | undefined = process.env.E
 export async function captureLegacy(props: {
   imodel: IModelDb;
   signal: AbortSignal;
-  scenario: Scenario;
+  scenario: ContentScenario;
   implementationFingerprint: string;
   imodelFingerprint: string;
 }): Promise<LegacyCapture> {
