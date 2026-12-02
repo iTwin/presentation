@@ -1,5 +1,20 @@
 # @itwin/presentation-hierarchies-react
 
+## 2.2.0
+
+### Minor Changes
+
+- [#1770](https://github.com/iTwin/presentation/pull/1770): Extended the optional `@stratakit/icons` peer dependency range to support `@stratakit/icons@^1.0.0`, in addition to `^0.4.7`.
+
+### Patch Changes
+
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump iTwin.js Core dependencies to `^5.15.2`.
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump `@tanstack/react-virtual` to `^3.14.29`.
+- Updated dependencies:
+  - @itwin/presentation-hierarchies@2.3.0
+  - @itwin/presentation-shared@3.0.0
+  - @itwin/unified-selection@2.0.4
+
 ## 2.1.0
 
 ### Minor Changes

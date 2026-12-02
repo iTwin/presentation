@@ -1,5 +1,15 @@
 # @itwin/presentation-tree-definitions
 
+## 0.3.4
+
+### Patch Changes
+
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump iTwin.js Core dependencies to `^5.15.2`.
+- [#1768](https://github.com/iTwin/presentation/pull/1768): Removed the `@itwin/core-common` dependency.
+- Updated dependencies:
+  - @itwin/presentation-hierarchies@2.3.0
+  - @itwin/presentation-shared@3.0.0
+
 ## 0.3.3
 
 ### Patch Changes

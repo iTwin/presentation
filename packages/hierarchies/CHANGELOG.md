@@ -1,5 +1,59 @@
 # @itwin/presentation-hierarchies
 
+## 2.3.0
+
+### Minor Changes
+
+- [#1754](https://github.com/iTwin/presentation/pull/1754): `HierarchyProvider`: Added an optional `TNode` type parameter, which allows providers to narrow the type of nodes they return from `getNodes`. Parent nodes accepted by `getNodes` and `getNodeInstanceKeys` are narrowed accordingly. It defaults to `HierarchyNode`, so existing usages are unaffected.
+  
+  Also added an optional `TParentNode` type parameter to `GetHierarchyNodesProps`, which narrows the type of its `parentNode` attribute. It defaults to `ParentHierarchyNode`.
+- [#1747](https://github.com/iTwin/presentation/pull/1747): `InstanceNodesQueryDefinition`: Added support for alternative queries. Setting `query` to `{ race: [...] }` runs all given queries in parallel, takes nodes from the one that responds first and cancels the others.
+  
+  This is useful when different queries perform better on different iModels. All alternatives are expected to return the same nodes.
+  
+  ```ts
+  const hierarchyDefinition: HierarchyDefinition = {
+    defineHierarchyLevel: async () => [
+      {
+        fullClassName: "BisCore.Element",
+        query: { race: [{ ecsql: QUERY_1 }, { ecsql: QUERY_2 }] },
+      },
+    ],
+  };
+  ```
+- [#1754](https://github.com/iTwin/presentation/pull/1754): Added `createStreamingIModelHierarchyProvider` for creating a hierarchy provider that streams iModel-based hierarchy levels, loading them in pages.
+  
+  The provider implements the `HierarchyProvider` interface, but doesn't group, sort or merge nodes - it returns them in hierarchy definition order. Instead of requesting all nodes of a hierarchy level at once, the provider requests them page by page as they're read, so a hierarchy level of any size can be loaded in full. The page size defaults to 1k rows and can be changed through the `pageSize` prop. The number of queries executed in parallel is limited by the `queryConcurrency` prop, which defaults to `10`. The iterator returned by `getNodes` has a `getContinuationToken` function that returns a token, identifying the last node it returned. The token can be passed to `getNodes` to continue loading the hierarchy level from the node that follows it. Similarly, the iterator returned by `getNodeInstanceKeys` has a `getContinuationToken` function for continuing to load instance keys:
+  
+  ```ts
+  using provider = createStreamingIModelHierarchyProvider({ imodelAccess, hierarchyDefinition });
+  
+  // read the first 100 root nodes
+  const nodes = [];
+  const iterator = provider.getNodes({ parentNode: undefined });
+  for await (const node of iterator) {
+    nodes.push(node);
+    if (nodes.length === 100) {
+      break;
+    }
+  }
+  
+  // later, continue from the node that follows the last one
+  for await (const node of provider.getNodes({ parentNode: undefined, continuationToken: iterator.getContinuationToken() })) {
+    nodes.push(node);
+  }
+  ```
+  
+  `getNodes` fails with the new `InvalidContinuationTokenError` when the given `continuationToken` can't be used - it's malformed or was created for a different iModel, parent node, instance filter or hierarchy search. Whenever iModel data changes, all previously returned tokens become invalid, so consumers should discard them and load hierarchy levels again from the beginning. `getNodes` fails with the new `HierarchyRequestInterruptedError` when the hierarchy changes or the provider is disposed before all nodes are loaded.
+
+### Patch Changes
+
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump iTwin.js Core dependencies to `^5.15.2`.
+- [#1761](https://github.com/iTwin/presentation/pull/1761): iModel hierarchy provider: Cancelling an active query now frees its slot so the next queued query can start.
+- [#1767](https://github.com/iTwin/presentation/pull/1767): `createIModelHierarchyProvider`: Improved performance of loading children for grouping nodes when results are not cached.
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.0
+
 ## 2.2.0
 
 ### Minor Changes
