@@ -280,7 +280,7 @@ function pageAnchor(props: {
           return {
             primaryKey,
             values: valuesByKey.get(toInstanceKeyString(primaryKey))!,
-            sortValues: readSortValues({ row, sort: plan.anchor.projection.sort }),
+            cursor: readCursor({ row, projection: plan.anchor.projection }),
           };
         });
       }),
@@ -296,8 +296,7 @@ function pageAnchor(props: {
             if (decoded.length < PAGE_SIZE) {
               return { items, next: undefined };
             }
-            const last = decoded[decoded.length - 1];
-            return { items, next: { sortValues: last.sortValues, primaryKey: last.primaryKey } };
+            return { items, next: decoded[decoded.length - 1].cursor };
           }),
         ),
       ),
@@ -343,13 +342,8 @@ function pageMultiSourceSorted(props: {
         if (keyRows.length < PAGE_SIZE) {
           return { keys, next: undefined };
         }
-        // Only the final row seeds the next keyset cursor, so decode sort values for it alone.
-        const lastRow = keyRows[keyRows.length - 1];
-        const next: Cursor = {
-          primaryKey: keys[keys.length - 1],
-          sortValues: readSortValues({ row: lastRow, sort: keyProjection.sort }),
-        };
-        return { keys, next };
+        // Only the final row seeds the next keyset cursor, so decode it alone.
+        return { keys, next: readCursor({ row: keyRows[keyRows.length - 1], projection: keyProjection }) };
       }),
     );
 
@@ -498,14 +492,18 @@ function stitchPlans(props: {
   return result;
 }
 
-function readSortValues(props: {
-  row: ECSqlQueryRow;
-  sort: SelectProjection["sort"];
-}): Array<PrimitiveValue | undefined> {
-  return props.sort.map(({ column }) => {
-    const value = props.row[column];
-    return value === null ? undefined : (value as PrimitiveValue);
-  });
+function readCursor(props: { row: ECSqlQueryRow; projection: SelectProjection }): Cursor {
+  const { row, projection } = props;
+  return {
+    sortValues: projection.sort.map(({ column }) => {
+      const value = row[column];
+      return value === null ? undefined : (value as PrimitiveValue);
+    }),
+    primaryKey: {
+      classId: row[projection.columnNames.primaryKey.classId],
+      id: row[projection.columnNames.primaryKey.id],
+    },
+  };
 }
 
 // Emits the whole page as a single array rather than streaming rows: callers batch the value-fetch by

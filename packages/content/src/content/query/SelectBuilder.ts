@@ -45,7 +45,7 @@ export interface SelectProjection {
    */
   columnNames: {
     /** Aliases of the primary instance identity columns. */
-    primaryKey: { className: string; id: string };
+    primaryKey: { className: string; classId: string; id: string };
     /** Property selector id -> alias of the `$` blob column it is read from. */
     propertyBlobs: Record<string, string>;
     /** Calculated selector id -> alias of its scalar column. */
@@ -86,9 +86,15 @@ export async function buildSelectProjection(props: {
   ownedPathKeys: Set<string>;
 }): Promise<SelectProjection> {
   const { schemaProvider, selectors, group, sorting = [], ownedPathKeys } = props;
-  const primaryKey = { className: `${ECSQL_PREFIX}primary_class`, id: `${ECSQL_PREFIX}primary_id` };
+  const primaryKey = {
+    className: `${ECSQL_PREFIX}primary_class_name`,
+    classId: `${ECSQL_PREFIX}primary_class_id`,
+    id: `${ECSQL_PREFIX}primary_instance_id`,
+  };
   const select = [
     `ec_classname([${group.parts.primaryClassAlias}].[ECClassId], 's.c') AS [${primaryKey.className}]`,
+    // Ordering and paging by the numeric class id lets SQLite use an index, unlike the computed class name.
+    `[${group.parts.primaryClassAlias}].[ECClassId] AS [${primaryKey.classId}]`,
     `[${group.parts.primaryClassAlias}].[ECInstanceId] AS [${primaryKey.id}]`,
   ];
 
@@ -188,7 +194,7 @@ export async function buildSelectProjection(props: {
   }
   const orderBy =
     sort.length > 0
-      ? `ORDER BY ${sort.map((entry) => `[${entry.column}] ${entry.direction.toUpperCase()}`).join(", ")}, [${primaryKey.className}] ASC, [${primaryKey.id}] ASC`
+      ? `ORDER BY ${sort.map((entry) => `[${entry.column}] ${entry.direction.toUpperCase()}`).join(", ")}, [${primaryKey.classId}] ASC, [${primaryKey.id}] ASC`
       : undefined;
 
   return {

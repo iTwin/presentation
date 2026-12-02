@@ -20,8 +20,9 @@ const relatedPath: RelatedPropertyFieldAttributes["pathFromTarget"] = [
   { sourceClassName: primaryClass, relationshipName: "TestSchema.Rel", targetClassName: "TestSchema.Target" },
 ];
 const relatedPathKey = serializeRelationshipPath({ path: relatedPath });
-const primaryClassColumn = `${ECSQL_PREFIX}primary_class`;
-const primaryIdColumn = `${ECSQL_PREFIX}primary_id`;
+const primaryClassColumn = `${ECSQL_PREFIX}primary_class_name`;
+const primaryClassIdColumn = `${ECSQL_PREFIX}primary_class_id`;
+const primaryIdColumn = `${ECSQL_PREFIX}primary_instance_id`;
 const targetAlias = `${ECSQL_PREFIX}t0`;
 const relationshipAlias = `${ECSQL_PREFIX}r0`;
 // "" is the direct-property / calculated-selector ownership key (an omitted `pathFromTarget` serializes to it).
@@ -102,6 +103,7 @@ describe("buildSelectProjection", () => {
         trimWhitespace(`
           SELECT
             ec_classname([this].[ECClassId], 's.c') AS [${primaryClassColumn}],
+            [this].[ECClassId] AS [${primaryClassIdColumn}],
             [this].[ECInstanceId] AS [${primaryIdColumn}],
             ${keyOnly ? "" : "(:shared) AS [pres_calc_0],"}
             NULL AS [pres_sort_0],
@@ -165,6 +167,7 @@ describe("buildSelectProjection", () => {
       trimWhitespace(`
         SELECT
           ec_classname([this].[ECClassId], 's.c') AS [${primaryClassColumn}],
+          [this].[ECClassId] AS [${primaryClassIdColumn}],
           [this].[ECInstanceId] AS [${primaryIdColumn}],
           [this].$ AS [this],
           [${targetAlias}].$ AS [${targetAlias}],
@@ -178,7 +181,7 @@ describe("buildSelectProjection", () => {
     expect(projection.clauses.orderBy).to.equal(undefined);
     expect(projection.bindings).to.deep.equal({ factor: { type: "int", value: 2 } });
     expect(projection.columnNames).to.deep.equal({
-      primaryKey: { className: primaryClassColumn, id: primaryIdColumn },
+      primaryKey: { className: primaryClassColumn, classId: primaryClassIdColumn, id: primaryIdColumn },
       propertyBlobs: {
         "TestSchema.Primary.Code": "this",
         "TestSchema.Target.Name": targetAlias,
@@ -382,6 +385,7 @@ describe("buildSelectProjection", () => {
       trimWhitespace(`
         SELECT
           ec_classname([this].[ECClassId], 's.c') AS [${primaryClassColumn}],
+          [this].[ECClassId] AS [${primaryClassIdColumn}],
           [this].[ECInstanceId] AS [${primaryIdColumn}],
           [this].$->[Code] AS [${ECSQL_PREFIX}sort_0],
           ([this].Code * :factor) AS [${ECSQL_PREFIX}sort_1]
@@ -393,7 +397,7 @@ describe("buildSelectProjection", () => {
       { fieldId: scoreField.id, column: `${ECSQL_PREFIX}sort_1`, direction: "desc" },
     ]);
     expect(projection.clauses.orderBy).to.equal(
-      `ORDER BY [${ECSQL_PREFIX}sort_0] ASC, [${ECSQL_PREFIX}sort_1] DESC, [${primaryClassColumn}] ASC, [${primaryIdColumn}] ASC`,
+      `ORDER BY [${ECSQL_PREFIX}sort_0] ASC, [${ECSQL_PREFIX}sort_1] DESC, [${primaryClassIdColumn}] ASC, [${primaryIdColumn}] ASC`,
     );
   });
 

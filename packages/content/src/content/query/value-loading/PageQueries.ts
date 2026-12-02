@@ -9,13 +9,7 @@ import { PAGE_SIZE, SQLITE_MAX_COMPOUND_SELECT_TERMS } from "../QueryLimits.js";
 import { buildKeysetPredicate } from "./Keyset.js";
 
 import type { Id64String } from "@itwin/core-bentley";
-import type {
-  ECSqlBinding,
-  ECSqlQueryDef,
-  InstanceKey,
-  PrimitiveValue,
-  PrimitiveValueType,
-} from "@itwin/presentation-shared";
+import type { ECSqlBinding, ECSqlQueryDef, PrimitiveValue, PrimitiveValueType } from "@itwin/presentation-shared";
 import type { BaseQueryGroup } from "../BaseQuery.js";
 import type { ContentQuerySort, SelectProjection } from "../SelectBuilder.js";
 import type { KeysetOrderColumn } from "./Keyset.js";
@@ -47,7 +41,7 @@ export interface SourcePlan {
  */
 export interface Cursor {
   sortValues: Array<PrimitiveValue | undefined>;
-  primaryKey: InstanceKey;
+  primaryKey: { classId: Id64String; id: Id64String };
 }
 
 /**
@@ -197,10 +191,10 @@ function keysetColumns(props: {
     value: cursor.sortValues[index],
   }));
   columns.push({
-    expression: `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.className}]`,
+    expression: `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.classId}]`,
     direction: "asc",
-    type: "String",
-    value: cursor.primaryKey.className,
+    type: "Id",
+    value: cursor.primaryKey.classId,
   });
   columns.push({
     expression: `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.id}]`,
@@ -214,7 +208,7 @@ function keysetColumns(props: {
 function orderByClause(projection: SelectProjection): string {
   const parts = projection.sort.map((entry) => `[${QUERY_ALIAS}].[${entry.column}] ${entry.direction.toUpperCase()}`);
   parts.push(
-    `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.className}] ASC`,
+    `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.classId}] ASC`,
     `[${QUERY_ALIAS}].[${projection.columnNames.primaryKey.id}] ASC`,
   );
   return `ORDER BY ${parts.join(", ")}`;
