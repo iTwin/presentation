@@ -92,7 +92,7 @@ export async function createDeclarationPathsQueries({
 
 /**
  * Creates a paths query shared by targets of sibling classes. Requests for the same path are collected until the
- * next macrotask and resolved with one query from the nearest common base class of their source classes, filtered
+ * next timer tick and resolved with one query from the nearest common base class of their source classes, filtered
  * to those classes. The resolved paths are then split by source class.
  */
 function createBatchedPathsQuery({
@@ -185,7 +185,7 @@ function createBatchedPathsQuery({
       key,
       createFunc: () => {
         const requests = new Map<EC.FullClassNameDotNotation, ContentTarget>();
-        // Other targets resolve concurrently, so waiting for a macrotask lets them add their requests.
+        // Other targets resolve concurrently, so waiting for a timer tick lets them add their requests.
         // shortcut: requests arriving after the timer form another batch, collect them per resolution phase if
         // providers finishing far apart makes that common.
         const result = new Promise((resolve) => setTimeout(resolve, 0)).then(async () => {

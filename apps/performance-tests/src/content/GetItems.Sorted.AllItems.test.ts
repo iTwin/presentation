@@ -25,7 +25,7 @@ describe("Content items", () => {
       const fields = getPropertyFields({
         descriptor: await provider.getContentDescriptor(),
         propertyName: "IsPrivate",
-      }).filter((field) => field.pathFromTarget.length === 0);
+      }).filter((field) => !field.related);
       expect(fields).toHaveLength(2);
       return {
         provider,
