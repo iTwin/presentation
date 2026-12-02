@@ -51,6 +51,7 @@ const schemaProvider = {
       fullName: `${schemaName}.${className}`,
       getProperties: () => [],
       isRelationshipClass: () => className.startsWith("Rel"),
+      isMixin: () => className.startsWith("Mixin"),
       source: { multiplicity: { lowerLimit: 0, upperLimit: 1 } },
       target: { multiplicity: { lowerLimit: 0, upperLimit: className.includes("Many") ? 2 : 1 } },
     }),
@@ -922,6 +923,29 @@ describe("buildDistinctValuesQuery", () => {
       className: "TestSchema.Target",
     });
     expect(query.ecsql).to.include(`'TestSchema.Target' || [navTarget].[Code]`);
+  });
+
+  it("creates the navigation target's label clause without class name when the target class is a mixin", async () => {
+    const field = makePropertyField({
+      propertyName: "Parent",
+      type: { kind: "navigation", targetClassName: "TestSchema.MixinTarget" },
+    });
+    const customLabelsFactory: IInstanceLabelSelectClauseFactory = {
+      createSelectClause: vi.fn(async ({ classAlias }) => `[${classAlias}].[Code]`),
+    };
+
+    await buildDistinctValuesQuery({
+      schemaProvider,
+      target,
+      field,
+      labelsFactory: customLabelsFactory,
+      primaryClassScope: { kind: "exact" },
+    });
+
+    expect(customLabelsFactory.createSelectClause).toHaveBeenCalledWith({
+      classAlias: "navTarget",
+      className: undefined,
+    });
   });
 
   it("selects a whole point column", async () => {

@@ -21,6 +21,7 @@ import {
 import { createIModelAccess } from "../hierarchies/Utils.js";
 import { buildTestIModel } from "../IModelUtils.js";
 import { initialize, terminate } from "../IntegrationTests.js";
+import { importSchema } from "../SchemaUtils.js";
 
 import type { IModelConnection } from "@itwin/core-frontend";
 import type { Ruleset } from "@itwin/presentation-common";
@@ -211,6 +212,118 @@ describe("iModel instance labels", () => {
       return { element };
     });
     expect(await selectInstanceLabel({ imodel: imodelConnection, instanceKey: keys.element })).toBe("TypeCodeValue");
+  });
+
+  it("selects labels of models, elements and mixin instances when class name is not specified", async () => {
+    const { imodelConnection, ...keys } = await buildTestIModel(async (imodel, testName) => {
+      return await withEditTxn(imodel, async (txn) => {
+        const schema = await importSchema(
+          testName,
+          imodel,
+          `
+            <ECSchemaReference name="BisCore" version="01.00.16" alias="bis" />
+            <ECSchemaReference name="CoreCustomAttributes" version="01.00.03" alias="CoreCA" />
+            <ECEntityClass typeName="IMixin" modifier="Abstract">
+              <ECCustomAttributes>
+                <IsMixin xmlns="CoreCustomAttributes.01.00.03">
+                  <AppliesToEntityClass>bis:PhysicalElement</AppliesToEntityClass>
+                </IsMixin>
+              </ECCustomAttributes>
+            </ECEntityClass>
+            <ECEntityClass typeName="X">
+              <BaseClass>bis:PhysicalElement</BaseClass>
+              <BaseClass>IMixin</BaseClass>
+            </ECEntityClass>
+          `,
+        );
+
+        const model = insertPhysicalModelWithPartition({ txn, codeValue: "ModelLabel" });
+        const { id: categoryId } = insertSpatialCategory({ txn, codeValue: "category" });
+        const element = insertPhysicalElement({ txn, modelId: model.id, categoryId, codeValue: "ElementLabel" });
+        const mixinElement = insertPhysicalElement({
+          txn,
+          classFullName: schema.items.X.fullName,
+          modelId: model.id,
+          categoryId,
+          codeValue: "MixinElementLabel",
+        });
+        return { model, element, mixinElement, mixinClassName: schema.items.IMixin.fullName };
+      });
+    });
+    const factory = createIModelInstanceLabelSelectClauseFactory({
+      imodelAccess: createIModelAccess(imodelConnection),
+    });
+    const selectClause = await factory.createSelectClause({ classAlias: "x" });
+    const selectLabels = async (className: string, id: string) => {
+      const { schemaName, className: name } = parseFullClassName(className);
+      const labels = [];
+      for await (const row of imodelConnection.createQueryReader(
+        `SELECT ${selectClause} FROM [${schemaName}].[${name}] AS x WHERE x.ECInstanceId = ${id}`,
+      )) {
+        labels.push(parseInstanceLabel(row[0]));
+      }
+      return labels;
+    };
+    expect(await selectLabels("BisCore.Model", keys.model.id)).toEqual(["ModelLabel"]);
+    expect(await selectLabels("BisCore.Element", keys.element.id)).toEqual(["ElementLabel"]);
+    expect(await selectLabels(keys.mixinClassName, keys.mixinElement.id)).toEqual(["MixinElementLabel"]);
+  });
+
+  it("applies label rule referencing derived class property when selecting by base class", async () => {
+    const { imodelConnection, ...keys } = await buildTestIModel(async (imodel, testName) => {
+      const elements = await withEditTxn(imodel, async (txn) => {
+        const schema = await importSchema(
+          testName,
+          imodel,
+          `
+            <ECSchemaReference name="BisCore" version="01.00.16" alias="bis" />
+            <ECEntityClass typeName="Derived">
+              <BaseClass>bis:PhysicalElement</BaseClass>
+              <ECProperty propertyName="DerivedOnlyProperty" typeName="string" />
+            </ECEntityClass>
+          `,
+        );
+        const { id: modelId } = insertPhysicalModelWithPartition({ txn, codeValue: "model" });
+        const { id: categoryId } = insertSpatialCategory({ txn, codeValue: "category" });
+        const base = insertPhysicalElement({ txn, modelId, categoryId, codeValue: "BaseLabel" });
+        const derived = insertPhysicalElement({
+          txn,
+          classFullName: schema.items.Derived.fullName,
+          modelId,
+          categoryId,
+          ["DerivedOnlyProperty"]: "DerivedLabel",
+        });
+        return { base, derived };
+      });
+      const ruleset: Ruleset = {
+        id: "derived-class-property-test",
+        rules: [
+          {
+            ruleType: "InstanceLabelOverride",
+            class: parseFullClassName(elements.derived.className),
+            values: [{ specType: "Property", propertyName: "DerivedOnlyProperty" }],
+          },
+        ],
+      };
+      await new RulesetEmbedder({ imodel }).insertRuleset(ruleset);
+      return elements;
+    });
+    const factory = createIModelInstanceLabelSelectClauseFactory({
+      imodelAccess: createIModelAccess(imodelConnection),
+    });
+    const selectClause = await factory.createSelectClause({ classAlias: "x", className: "BisCore.PhysicalElement" });
+    const labels = new Map<string, ReturnType<typeof parseInstanceLabel>>();
+    for await (const row of imodelConnection.createQueryReader(
+      `SELECT x.ECInstanceId, ${selectClause} FROM [BisCore].[PhysicalElement] AS x`,
+    )) {
+      labels.set(row[0], parseInstanceLabel(row[1]));
+    }
+    expect(labels).toEqual(
+      new Map([
+        [keys.base.id, "BaseLabel"],
+        [keys.derived.id, "DerivedLabel"],
+      ]),
+    );
   });
 
   async function selectInstanceLabel({
