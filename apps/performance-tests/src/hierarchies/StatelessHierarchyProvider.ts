@@ -10,9 +10,9 @@ import { LOGGER } from "../util/Logging.js";
 
 import type { IModelDb } from "@itwin/core-backend";
 import type {
+  GetHierarchyNodesProps,
   HierarchyDefinition,
   HierarchyNode,
-  HierarchyProvider,
   HierarchySearchTree,
   LimitingECSqlQueryExecutor,
 } from "@itwin/presentation-hierarchies";
@@ -41,15 +41,17 @@ const DEFAULT_ROW_LIMIT = 1000;
 
 export type IModelAccess = ECSchemaProvider & LimitingECSqlQueryExecutor & { imodelKey: string };
 
-export class StatelessHierarchyProvider {
-  private constructor(private readonly _provider: HierarchyProvider) {}
+export class StatelessHierarchyProvider<TNode extends HierarchyNode = HierarchyNode> {
+  public constructor(
+    private readonly _provider: { getNodes: (props: GetHierarchyNodesProps<TNode>) => AsyncIterableIterator<TNode> },
+  ) {}
 
   public async loadHierarchy(props?: { depth?: number }): Promise<number> {
     const depth = props?.depth;
 
     let nodeCount = 0;
     return new Promise<number>((resolve, reject) => {
-      const nodesObservable = of<HierarchyNode | undefined>(undefined).pipe(
+      const nodesObservable = of<TNode | undefined>(undefined).pipe(
         expand((parentNode) => {
           const parentNodeLabel = parentNode ? parentNode.label : "<root>";
           log(`Requesting children for ${parentNodeLabel}`);
