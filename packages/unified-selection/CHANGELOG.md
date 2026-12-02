@@ -1,5 +1,13 @@
 # @itwin/unified-selection
 
+## 2.0.4
+
+### Patch Changes
+
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump iTwin.js Core dependencies to `^5.15.2`.
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.0
+
 ## 2.0.3
 
 ### Patch Changes
