@@ -96,7 +96,7 @@ catalogs:
   stratakit:
     '@mui/material': ^9.6.0
     '@stratakit/foundations': ^1.2.0
-    '@stratakit/icons': ^0.4.9
+    '@stratakit/icons': ^1.0.0
     '@stratakit/mui': ^1.4.0
     '@stratakit/structures': 0.6.2
   test-tools:
@@ -135,6 +135,8 @@ onlyBuiltDependencies:
 peerDependencyRules:
   allowedVersions:
     react-table>react: "19"
+    # TODO: remove when AppUI is bumped to a version that supports `@stratakit/icons@1`
+    "@itwin/appui-react>@stratakit/icons": "1"
 
 resolutionMode: lowest-direct
 
