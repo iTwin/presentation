@@ -6,8 +6,8 @@
 import { ResolvablePromise } from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { trimWhitespace } from "@itwin/presentation-shared";
-import { resolveContentSources } from "../content/Content.js";
-import { TARGET_FILTER_JOIN_ALIAS } from "../content/query/TargetQuery.js";
+import { resolveContentSources } from "../../content/Content.js";
+import { TARGET_FILTER_JOIN_ALIAS } from "../../content/query/TargetQuery.js";
 
 import type {
   EC,
@@ -17,9 +17,12 @@ import type {
   ECSqlQueryRow,
   RelationshipPath,
 } from "@itwin/presentation-shared";
-import type { ContentTarget, NonEmptyRelationshipPath, ResolvedPath } from "../content/ContentTarget.js";
-import type { ExternalFieldsProvider } from "../content/extensions/ExternalFieldsProvider.js";
-import type { IModelFieldsProvider, RelatedPropertiesDeclaration } from "../content/extensions/IModelFieldsProvider.js";
+import type { ContentTarget, NonEmptyRelationshipPath, ResolvedPath } from "../../content/ContentTarget.js";
+import type { ExternalFieldsProvider } from "../../content/extensions/ExternalFieldsProvider.js";
+import type {
+  IModelFieldsProvider,
+  RelatedPropertiesDeclaration,
+} from "../../content/extensions/IModelFieldsProvider.js";
 
 // Mock `ECSql.createRelationshipPathJoinInfo` / `ECSql.createRelationshipPathJoinClause` because the
 // real implementations require a functioning ECSchemaProvider that returns actual schema metadata to
@@ -56,22 +59,23 @@ vi.mock("@itwin/presentation-shared", async (importOriginal) => {
   };
 });
 
-function createMockGetSchema(derivedClasses: Record<string, string[]> = {}) {
+function createMockGetSchema(derivedClasses: Record<string, string[]> = {}, baseClasses: Record<string, string> = {}) {
+  const createClass = (fullName: string): unknown => {
+    const derived = derivedClasses[fullName] ?? [];
+    const isRelationship = fullName.split(".")[1].includes("Rel");
+    const baseClassName = baseClasses[fullName];
+    return {
+      fullName,
+      ...(baseClassName ? { baseClass: createClass(baseClassName) } : {}),
+      getDerivedClassNames: () => derived,
+      isEntityClass: () => !isRelationship,
+      isRelationshipClass: () => isRelationship,
+      ...(isRelationship ? { source: { constraintClasses: [] }, target: { constraintClasses: [] } } : {}),
+    };
+  };
   return vi.fn(
     async (schemaName: string) =>
-      ({
-        getClass: (className: string) => {
-          const fullName = `${schemaName}.${className}`;
-          const derived = derivedClasses[fullName] ?? [];
-          const isRelationship = className.includes("Rel");
-          return {
-            fullName,
-            getDerivedClassNames: () => derived,
-            isRelationshipClass: () => isRelationship,
-            ...(isRelationship ? { source: { constraintClasses: [] }, target: { constraintClasses: [] } } : {}),
-          };
-        },
-      }) as unknown as EC.Schema,
+      ({ getClass: (className: string) => createClass(`${schemaName}.${className}`) }) as unknown as EC.Schema,
   );
 }
 
@@ -1403,6 +1407,215 @@ describe("resolveContentSources", () => {
       await resolveContentSources({ imodelAccess, targets, config: { imodelFieldsProviders: [provider] } });
 
       expect(provider.getContribution).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("targets of sibling classes", () => {
+    // `Base` <- `Mid` <- `ClassA` <- `ConcreteA`,
+    //           `Mid` <- `ClassB`,
+    // `Base` <- `Other`
+    const baseClasses = {
+      "TestSchema.Mid": "TestSchema.Base",
+      "TestSchema.ClassA": "TestSchema.Mid",
+      "TestSchema.ConcreteA": "TestSchema.ClassA",
+      "TestSchema.ClassB": "TestSchema.Mid",
+      "TestSchema.Other": "TestSchema.Base",
+    };
+    const createProvider = (targetClassNames: EC.FullClassNameDotNotation[]) =>
+      createMockIModelFieldsProvider("test_v1", ({ target }) => ({
+        relatedProperties: targetClassNames.map((targetClassName) => ({
+          path: [{ sourceClassName: target.primaryClass, targetClassName, relationshipName: "TestSchema.RelAB" }],
+        })),
+      }));
+    const createIModelAccess = (routeRows: (ecsql: string) => ECSqlQueryRow[]) => ({
+      createQueryReader: vi.fn((query: ECSqlQueryDef) =>
+        (async function* () {
+          yield* routeRows(query.ecsql);
+        })(),
+      ),
+      getSchema: createMockGetSchema({}, baseClasses),
+      classDerivesFrom: vi.fn(async () => false),
+      getHiddenClassesTree: vi.fn(async () => []),
+    });
+    const getPathQueries = (imodelAccess: ECSqlQueryExecutor) =>
+      vi
+        .mocked(imodelAccess.createQueryReader)
+        .mock.calls.map(([query]) => query)
+        .filter((query) => query.ecsql.includes("[r0]"));
+
+    it("resolves paths with one query from their nearest common base class and splits them by target", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? [
+              { 0: "TestSchema.ConcreteA,TestSchema.ClassB", 1: "TestSchema.ConcreteRelAB", 2: "TestSchema.Target" },
+              { 0: "TestSchema.ClassB", 1: "TestSchema.ConcreteRelAB", 2: "TestSchema.Target2" },
+            ]
+          : [],
+      );
+
+      const result = await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: "TestSchema.ClassA" }, { primaryClass: "TestSchema.ClassB" }],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(1);
+      expect(pathQueries[0].ecsql).to.include("FROM [TestSchema].[Mid] [this]");
+      expect(pathQueries[0].ecsql).to.include(
+        "WHERE [this].[ECClassId] IS ([TestSchema].[ClassA], [TestSchema].[ClassB])",
+      );
+      const step = (sourceClassName: string, targetClassName: string) => ({
+        sourceClassName,
+        relationshipName: "TestSchema.ConcreteRelAB",
+        targetClassName,
+      });
+      expect(result.map((source) => source.resolvedDeclarations)).to.deep.equal([
+        [
+          {
+            providerId: "test_v1",
+            declarationIndex: 0,
+            paths: [
+              { path: [step("TestSchema.ClassA", "TestSchema.Target")], targetClassNames: ["TestSchema.ConcreteA"] },
+            ],
+          },
+        ],
+        [
+          {
+            providerId: "test_v1",
+            declarationIndex: 0,
+            paths: [
+              { path: [step("TestSchema.ClassB", "TestSchema.Target")], targetClassNames: ["TestSchema.ClassB"] },
+              { path: [step("TestSchema.ClassB", "TestSchema.Target2")], targetClassNames: ["TestSchema.ClassB"] },
+            ],
+          },
+        ],
+      ]);
+    });
+
+    it("queries a path from the target's class when other targets don't request it", async () => {
+      const provider = createMockIModelFieldsProvider("test_v1", {
+        relatedProperties: [
+          {
+            path: [
+              {
+                sourceClassName: "TestSchema.ClassA",
+                targetClassName: "TestSchema.Target",
+                relationshipName: "TestSchema.RelAB",
+              },
+            ],
+          },
+        ],
+      });
+      const imodelAccess = createIModelAccess(() => []);
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: "TestSchema.ClassA" }, { primaryClass: "TestSchema.ClassB" }],
+        config: { imodelFieldsProviders: [provider] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(1);
+      expect(pathQueries[0].ecsql).to.include("FROM [TestSchema].[ClassA] [this]");
+      expect(pathQueries[0].ecsql).not.to.include("[ECClassId] IS (");
+    });
+
+    it.each<[string, ContentTarget[]]>([
+      ["related classes", [{ primaryClass: "TestSchema.Mid" }, { primaryClass: "TestSchema.ClassA" }]],
+      [
+        "the same class",
+        [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1"] },
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x2"] },
+        ],
+      ],
+      [
+        "classes with instance filters",
+        [
+          { primaryClass: "TestSchema.ClassA", instanceFilter: { expression: "this.Prop = 1" } },
+          { primaryClass: "TestSchema.ClassB", instanceFilter: { expression: "this.Prop = 1" } },
+        ],
+      ],
+      ["non-entity classes", [{ primaryClass: "TestSchema.RelX" }, { primaryClass: "TestSchema.RelY" }]],
+    ])("resolves targets of %s separately", async (_, targets) => {
+      const imodelAccess = createIModelAccess(() => []);
+
+      await resolveContentSources({
+        imodelAccess,
+        targets,
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      pathQueries.forEach((query) => expect(query.ecsql).not.to.include("[ECClassId] IS ("));
+    });
+
+    it("merges only instance IDs that belong to the target of their class", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? []
+          : [
+              // The `ClassA` target requested `0x1`, and it's a `ClassA` instance
+              { 0: "0x1", 1: "TestSchema.ConcreteA" },
+              // The `ClassA` target requested `0x2`, but it's a `ClassB` instance, so the target doesn't get it
+              { 0: "0x2", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x3`, and it's a `ClassB` instance
+              { 0: "0x3", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x4`, but it's an `Other` instance, so the target doesn't get it
+              { 0: "0x4", 1: "TestSchema.Other" },
+            ],
+      );
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1", "0x2"] },
+          { primaryClass: "TestSchema.ClassB", instanceIds: ["0x3", "0x4"] },
+        ],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target", "TestSchema.Target2"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      pathQueries.forEach((query) => {
+        expect(query.ecsql).to.include("[TestSchema].[Mid] [this]");
+        expect(query.ecsql).to.include("[this].[ECClassId] IS ([TestSchema].[ClassA], [TestSchema].[ClassB])");
+        expect(query.bindings).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1", "0x3"] } });
+      });
+    });
+
+    it("doesn't merge queries when an instance of another target's class has a requested ID", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? []
+          : [
+              // The `ClassA` target requested `0x1`, and it's a `ClassA` instance
+              { 0: "0x1", 1: "TestSchema.ClassA" },
+              // A `ClassB` instance also has `0x1`. The `ClassB` target didn't request it, but a merged query
+              // would match it by its ID.
+              { 0: "0x1", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x2`, and it's a `ClassB` instance
+              { 0: "0x2", 1: "TestSchema.ClassB" },
+            ],
+      );
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1"] },
+          { primaryClass: "TestSchema.ClassB", instanceIds: ["0x2"] },
+        ],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      const getBindings = (className: string) =>
+        pathQueries.find((query) => query.ecsql.includes(`[TestSchema].[${className}] [this]`))?.bindings;
+      expect(getBindings("ClassA")).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1"] } });
+      expect(getBindings("ClassB")).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x2"] } });
     });
   });
 
