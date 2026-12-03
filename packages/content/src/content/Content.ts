@@ -53,7 +53,7 @@
  */
 
 import { createContentProviderImpl } from "./CreateContentProvider.js";
-import { resolveContentSourcesImpl } from "./ResolveContentSources.js";
+import { resolveContentSourcesImpl } from "./source-resolving/ResolveContentSources.js";
 
 import type {
   ECSchemaProvider,
