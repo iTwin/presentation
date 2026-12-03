@@ -838,7 +838,9 @@ Distinct values (for filter dropdowns) are a specialized query that groups by on
 
 Applies to the final content items (after joins, after related content resolution). Does _not_ page at the source-instance level.
 
-The pipeline exposes an **async iterator** — consumers `for await` over content items without managing pages. Internally, the pipeline pages using efficient cursor-based strategies (e.g., keyset pagination rather than `OFFSET`), fetching the next batch transparently when the iterator advances past the current page.
+The pipeline exposes an **async iterator** — consumers `for await` over content items without managing batches. Unsorted requests use keyset queries with SQL limits. Sorted requests fetch a limited first batch of keys, then keep an ordered query reader open for the remainder, using a keyset cursor to continue when the backend retains the query cursor. If that cursor expires, is evicted, or is disabled, the backend may fall back to `OFFSET` paging.
+
+The loader stitches and enriches items in bounded batches. This is not strict per-item backpressure: for sorted requests, it can read one later batch of keys while loading values for the first batch. The async iterator preserves item order and hides these internal batches.
 
 - Total count available via `getSize` (same descriptor + same filters, count query).
 - Paging is orthogonal to sorting — the consumer specifies both on the same request.

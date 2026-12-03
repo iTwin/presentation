@@ -28,7 +28,7 @@ export interface PlannedGroup {
 
 /**
  * The queries and projections for one content source: its anchor group (with the projection that reads
- * its values and the key-only projection used by the multi-source ordering stream) and the additional
+ * its values and the key-only projection used by the sorted ordering stream) and the additional
  * stitched groups.
  */
 export interface SourcePlan {
@@ -47,12 +47,8 @@ export interface Cursor {
 /**
  * Builds a single source's keyset-paged anchor query.
  */
-export function buildAnchorPageQuery(props: {
-  plan: SourcePlan;
-  sorting: ContentQuerySort[];
-  cursor?: Cursor;
-}): ECSqlQueryDef {
-  const { plan, sorting, cursor } = props;
+export function buildAnchorPageQuery(props: { plan: SourcePlan; cursor?: Cursor }): ECSqlQueryDef {
+  const { plan, cursor } = props;
   const { baseQuery, projection } = plan.anchor;
   const bindings: Record<string, ECSqlBinding> = {};
   mergeBindings(bindings, baseQuery.parts.bindings);
@@ -63,7 +59,7 @@ export function buildAnchorPageQuery(props: {
     joins: [baseQuery.parts.joins],
     where: baseQuery.parts.where,
   });
-  const where = cursor ? applyKeyset({ projection, sorting, cursor, bindings }) : "";
+  const where = cursor ? applyKeyset({ projection, sorting: [], cursor, bindings }) : "";
   return {
     ecsql: `
       SELECT [${QUERY_ALIAS}].*
@@ -77,16 +73,18 @@ export function buildAnchorPageQuery(props: {
 }
 
 /**
- * Builds the globally-ordered `UNION ALL` key stream that interleaves multiple sources by sort order.
- * Only primary keys and sort values are selected here; field values are fetched separately per page.
+ * Builds the globally ordered key stream for sorted requests, interleaving multiple sources by sort order.
+ * Only primary keys and sort values are selected here; field values are fetched separately per batch.
+ * The first batch can use a SQL limit; the remainder streams without one to avoid re-sorting each batch.
  * @throws If no source plans are supplied.
  */
 export function buildKeyStreamQuery(props: {
   plans: SourcePlan[];
   sorting: ContentQuerySort[];
   cursor?: Cursor;
+  limit?: number;
 }): ECSqlQueryDef {
-  const { plans, sorting, cursor } = props;
+  const { plans, sorting, cursor, limit } = props;
   if (plans.length === 0) {
     throw new Error("Cannot build a key stream query without source plans.");
   }
@@ -113,7 +111,7 @@ export function buildKeyStreamQuery(props: {
       FROM (${union}) [${QUERY_ALIAS}]
       ${where}
       ${orderByClause(plans[0].anchor.keyProjection)}
-      LIMIT ${PAGE_SIZE}
+      ${limit === undefined ? "" : `LIMIT ${limit}`}
     `,
     bindings,
   };
