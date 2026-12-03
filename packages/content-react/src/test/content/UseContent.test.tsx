@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent } from "@itwin/core-bentley";
@@ -123,7 +123,7 @@ describe("useContent", () => {
   });
 
   it("keeps content while loading content for new targets and ignores results of earlier loads", async () => {
-    const slowSources = new ResolvablePromise<ContentSource[]>();
+    const slowSources = Promise.withResolvers<ContentSource[]>();
     vi.mocked(resolveContentSources)
       .mockResolvedValueOnce([])
       .mockReturnValueOnce(slowSources.promise)
@@ -140,7 +140,10 @@ describe("useContent", () => {
     expect(getValue(result.current)).toBe("value 1");
     await waitFor(() => expect(getValue(result.current)).toBe("value 2"));
 
-    await act(async () => slowSources.resolve([]));
+    await act(async () => {
+      slowSources.resolve([]);
+      await slowSources.promise;
+    });
     expect(getValue(result.current)).toBe("value 2");
     expect(result.current.isLoading).toBe(false);
   });
@@ -156,11 +159,9 @@ describe("useContent", () => {
   });
 
   it("keeps loading without reporting the aborted load's error when reloading while loading", async () => {
-    const firstSources = new ResolvablePromise<ContentSource[]>();
-    const secondSources = new ResolvablePromise<ContentSource[]>();
-    vi.mocked(resolveContentSources)
-      .mockReturnValueOnce(firstSources.promise)
-      .mockReturnValueOnce(secondSources.promise);
+    const firstSources = createNeverResolvingPromise<ContentSource[]>();
+    const secondSources = Promise.withResolvers<ContentSource[]>();
+    vi.mocked(resolveContentSources).mockReturnValueOnce(firstSources).mockReturnValueOnce(secondSources.promise);
     const { result } = render({ imodelAccess, targets: targetsA });
     await waitFor(() => expect(resolveContentSources).toHaveBeenCalledOnce());
 
@@ -168,7 +169,7 @@ describe("useContent", () => {
     await waitFor(() => expect(resolveContentSources).toHaveBeenCalledTimes(2));
     expect(result.current).toEqual({ content: undefined, isLoading: true, reload: expect.any(Function) });
 
-    await act(async () => secondSources.resolve([]));
+    secondSources.resolve([]);
     await waitFor(() => expect(getValue(result.current)).toBe("value 1"));
     expect(result.current.error).toBeUndefined();
   });

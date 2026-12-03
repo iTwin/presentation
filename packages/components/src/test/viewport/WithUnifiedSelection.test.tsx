@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Id64 } from "@itwin/core-bentley";
 import { Code } from "@itwin/core-common";
@@ -593,13 +592,13 @@ describe("ViewportSelectionHandler", () => {
 
     it("handles hilite set in batches", async () => {
       const firstElementId = "0x1";
-      const firstResult = new ResolvablePromise<HiliteSet>();
+      const firstResult = Promise.withResolvers<HiliteSet>();
       const secondElementId = "0x2";
-      const secondResult = new ResolvablePromise<HiliteSet>();
+      const secondResult = Promise.withResolvers<HiliteSet>();
 
       async function* generator() {
-        yield await firstResult;
-        yield await secondResult;
+        yield await firstResult.promise;
+        yield await secondResult.promise;
       }
       selectionManager.getHiliteSetIterator.mockReset();
       selectionManager.getHiliteSetIterator.mockImplementation(() => generator());
@@ -616,7 +615,7 @@ describe("ViewportSelectionHandler", () => {
       });
       resetHilitedStub();
 
-      await firstResult.resolve({ elements: [firstElementId] });
+      firstResult.resolve({ elements: [firstElementId] });
 
       // verify hilite set was updated with first batch result
       await waitFor(() => {
@@ -627,7 +626,7 @@ describe("ViewportSelectionHandler", () => {
       });
       resetHilitedStub();
 
-      await secondResult.resolve({ elements: [secondElementId] });
+      secondResult.resolve({ elements: [secondElementId] });
 
       // verify hilite set was updated with second batch result
       await waitFor(() => {
@@ -640,10 +639,17 @@ describe("ViewportSelectionHandler", () => {
 
     it("cancels ongoing selection change handling when selection changes again", async () => {
       const initialElementId = "0x1";
-      const result = new ResolvablePromise<HiliteSet>();
+      const result = Promise.withResolvers<HiliteSet>();
+      const pendingReadStarted = Promise.withResolvers<void>();
+      const initialStreamFinished = Promise.withResolvers<void>();
       async function* initialGenerator() {
-        yield { elements: [initialElementId] } as HiliteSet;
-        yield await result;
+        try {
+          yield { elements: [initialElementId] } as HiliteSet;
+          pendingReadStarted.resolve();
+          yield await result.promise;
+        } finally {
+          initialStreamFinished.resolve();
+        }
       }
       selectionManager.getHiliteSetIterator.mockReset();
       selectionManager.getHiliteSetIterator.mockImplementation(() => initialGenerator());
@@ -659,6 +665,7 @@ describe("ViewportSelectionHandler", () => {
         expect(hilited.subcategories.addIds).not.toHaveBeenCalled();
         expect(hilited.elements.addIds).toHaveBeenCalledExactlyOnceWith([initialElementId]);
       });
+      await pendingReadStarted.promise;
       resetHilitedStub();
 
       const newElementId = "0x3";
@@ -682,14 +689,12 @@ describe("ViewportSelectionHandler", () => {
       resetHilitedStub();
 
       // finish first selection
-      await result.resolve({ elements: ["0x2"] });
-      await waitFor(() => {
-        // ensure nothing changed
-        expect(hilited.clear).not.toHaveBeenCalled();
-        expect(hilited.models.addIds).not.toHaveBeenCalled();
-        expect(hilited.subcategories.addIds).not.toHaveBeenCalled();
-        expect(hilited.elements.addIds).not.toHaveBeenCalled();
-      });
+      result.resolve({ elements: ["0x2"] });
+      await initialStreamFinished.promise;
+      expect(hilited.clear).not.toHaveBeenCalled();
+      expect(hilited.models.addIds).not.toHaveBeenCalled();
+      expect(hilited.subcategories.addIds).not.toHaveBeenCalled();
+      expect(hilited.elements.addIds).not.toHaveBeenCalled();
     });
   });
 });

@@ -3,6 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDistinctFieldValues } from "@itwin/presentation-content";
 import { getUniqueFieldValues } from "../content-react/UniqueFieldValues.js";
@@ -190,7 +191,7 @@ describe("getUniqueFieldValues", () => {
           return this;
         },
         // Never settles — stands in for a query that hasn't produced its first row yet.
-        next: async () => new Promise<IteratorResult<Value>>(() => {}),
+        next: async () => createNeverResolvingPromise<IteratorResult<Value>>(),
         return: async () => {
           returned = true;
           return { value: undefined, done: true } as IteratorResult<Value>;

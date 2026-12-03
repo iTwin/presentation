@@ -3,6 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getDistinctFieldValues } from "@itwin/presentation-content";
 import { renderHook, waitFor } from "@testing-library/react";
@@ -54,7 +55,7 @@ describe("useUniqueFieldValues", () => {
           return this;
         },
         // Never settles — the first load is still in flight when the field changes.
-        next: async () => new Promise<IteratorResult<Value>>(() => {}),
+        next: async () => createNeverResolvingPromise<IteratorResult<Value>>(),
         return: async () => {
           firstStreamReturned = true;
           return { value: undefined, done: true } as IteratorResult<Value>;
@@ -94,7 +95,7 @@ describe("useUniqueFieldValues", () => {
     vi.mocked(getDistinctFieldValues).mockReturnValue({
       [Symbol.asyncIterator]: () => ({
         // Never settles — the new field's values are still loading.
-        next: async () => new Promise<IteratorResult<Value>>(() => {}),
+        next: async () => createNeverResolvingPromise<IteratorResult<Value>>(),
       }),
     });
     rerender({ field: otherField });
@@ -194,7 +195,7 @@ describe("useUniqueFieldValues", () => {
           return this;
         },
         // Never settles — the load is still in flight when the component unmounts.
-        next: async () => new Promise<IteratorResult<Value>>(() => {}),
+        next: async () => createNeverResolvingPromise<IteratorResult<Value>>(),
         return: async () => {
           returned = true;
           return { value: undefined, done: true } as IteratorResult<Value>;

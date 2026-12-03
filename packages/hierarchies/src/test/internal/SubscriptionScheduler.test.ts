@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import {
   asapScheduler,
   asyncScheduler,
@@ -106,10 +105,10 @@ describe("SubscriptionScheduler", () => {
         });
 
         it("does not subscribe to the next observable until the started ones are resolved", async () => {
-          const initialPromises = Array.from({ length: concurrentSubscriptions + 1 }).map(
-            () => new ResolvablePromise<number>(),
+          const initialValues = Array.from({ length: concurrentSubscriptions + 1 }).map(() =>
+            Promise.withResolvers<number>(),
           );
-          const initialSources = initialPromises.map((p) => createScheduledObservable(p, scheduler));
+          const initialSources = initialValues.map((value) => createScheduledObservable(value.promise, scheduler));
           const initialSubscriptions = initialSources.map((initialSource) =>
             subscriptionScheduler.scheduleSubscription(initialSource).subscribe(),
           );
@@ -120,16 +119,16 @@ describe("SubscriptionScheduler", () => {
 
           expect(checkSourceSpy).not.toHaveBeenCalled();
 
-          await initialPromises[0].resolve(0);
+          initialValues[0].resolve(0);
           await waitForUnsubscription(initialSubscriptions[0]);
           expect(checkSourceSpy).not.toHaveBeenCalled();
 
-          await initialPromises[1].resolve(1);
+          initialValues[1].resolve(1);
           await waitForUnsubscription(initialSubscriptions[1]);
           expect(checkSourceSpy).toHaveBeenCalledOnce();
 
-          for (let i = 2; i < initialPromises.length; ++i) {
-            await initialPromises[i].resolve(i);
+          for (let i = 2; i < initialValues.length; ++i) {
+            initialValues[i].resolve(i);
             await waitForUnsubscription(initialSubscriptions[i]);
           }
           expect(checkSourceSpy).toHaveBeenCalledOnce();
@@ -209,7 +208,7 @@ async function extractSequence<T>(observable: Observable<T>): Promise<T[]> {
 
 /** Returns a promise which is resolved when the input subscription is disposed. */
 async function waitForUnsubscription(subscription: Subscription): Promise<void> {
-  const promise = new ResolvablePromise<void>();
-  subscription.add(async () => promise.resolve());
-  return promise;
+  const unsubscribed = Promise.withResolvers<void>();
+  subscription.add(() => unsubscribed.resolve());
+  return unsubscribed.promise;
 }
