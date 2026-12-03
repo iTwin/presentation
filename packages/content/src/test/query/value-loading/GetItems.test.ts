@@ -155,8 +155,8 @@ const navLabelsFactory: IInstanceLabelSelectClauseFactory = {
 /** A primary row whose `$` blob carries a navigation target id, as the row decoder leaves it. */
 function navValueRow(id: Id64String, targetId: Id64String | undefined): ECSqlQueryRow {
   return {
-    ["pres_primary_class"]: "Schema.A",
-    ["pres_primary_id"]: id,
+    ["pres_primary_class_name"]: "Schema.A",
+    ["pres_primary_instance_id"]: id,
     ["this"]: JSON.stringify(targetId === undefined ? {} : { ["Nav"]: targetId }),
   };
 }
@@ -279,8 +279,8 @@ function createSource(primaryClass: ContentSource["target"]["primaryClass"]): Co
 
 function valueRow(className: EC.FullClassNameDotNotation, id: Id64String, code: string, sort?: string): ECSqlQueryRow {
   const row: ECSqlQueryRow = {
-    ["pres_primary_class"]: className,
-    ["pres_primary_id"]: id,
+    ["pres_primary_class_name"]: className,
+    ["pres_primary_instance_id"]: id,
     ["this"]: JSON.stringify({ ["Code"]: code }),
   };
   if (sort !== undefined) {
@@ -290,7 +290,7 @@ function valueRow(className: EC.FullClassNameDotNotation, id: Id64String, code: 
 }
 
 function keyRow(className: EC.FullClassNameDotNotation, id: Id64String, sort: string): ECSqlQueryRow {
-  return { ["pres_primary_class"]: className, ["pres_primary_id"]: id, ["pres_sort_0"]: sort };
+  return { ["pres_primary_class_name"]: className, ["pres_primary_instance_id"]: id, ["pres_sort_0"]: sort };
 }
 
 function createIModelAccess(handler: (query: ECSqlQueryDef) => ECSqlQueryRow[]) {
@@ -449,7 +449,7 @@ describe("getItems", () => {
 
   it("throws when a page row carries malformed instance JSON", async () => {
     const { imodelAccess } = createIModelAccess(() => [
-      { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0x1", ["this"]: "{broken" },
+      { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0x1", ["this"]: "{broken" },
     ]);
     await expect(
       collect(
@@ -556,7 +556,7 @@ describe("getItems", () => {
     const firstKeys = Array.from({ length: PAGE_SIZE }, (_, index) =>
       index < PAGE_SIZE - 1
         ? keyRow("Schema.A", `0x${index + 1}`, `C${index}`)
-        : { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0xffff", ["pres_sort_0"]: null },
+        : { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0xffff", ["pres_sort_0"]: null },
     );
     const { imodelAccess, queries } = createIModelAccess((query) => {
       if (query.ecsql.includes("UNION ALL")) {
@@ -603,8 +603,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("[Schema].[A]")) {
         return [
           {
-            ["pres_primary_class"]: "Schema.A",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.A",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           },
         ];
@@ -612,8 +612,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("[Schema].[B]")) {
         return [
           {
-            ["pres_primary_class"]: "Schema.B",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.B",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Label"]: "label-1" }),
           },
         ];
@@ -658,8 +658,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — carries only the related `Name` blob.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -668,8 +668,8 @@ describe("getItems", () => {
       // Anchor page query — carries only the primary `Code` blob.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -738,8 +738,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("Kind = 1")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "first" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -748,8 +748,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("Kind = 2")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t1"]: JSON.stringify({ ["ECInstanceId"]: "0x3", ["Name"]: "second" }),
             ["pres_t1_cls"]: "TestSchema.Many",
           },
@@ -757,8 +757,8 @@ describe("getItems", () => {
       }
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -804,14 +804,14 @@ describe("getItems", () => {
         // Additional (1:many) group value query — two rows for the same primary, one missing `Name`.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x3" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -819,8 +819,8 @@ describe("getItems", () => {
       }
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -867,8 +867,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — the provider's "name" input is read from here.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -877,8 +877,8 @@ describe("getItems", () => {
       // Anchor page query — the provider's "code" input is read from here.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -930,13 +930,19 @@ describe("getItems", () => {
     const sorting: ContentQuerySort[] = [{ field: relCodeField, direction: "asc" }];
     const { imodelAccess } = createRelationalIModelAccess((query) => {
       if (query.ecsql.includes("UNION ALL")) {
-        return [{ ["pres_primary_class"]: "TestSchema.Primary", ["pres_primary_id"]: "0x1", ["pres_sort_0"]: "A" }];
+        return [
+          {
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
+            ["pres_sort_0"]: "A",
+          },
+        ];
       }
       if (query.ecsql.includes("pres_t0")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -945,8 +951,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("[TestSchema].[Primary]")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           },
         ];
@@ -996,8 +1002,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — carries only the related `Name` blob.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -1006,8 +1012,8 @@ describe("getItems", () => {
       // Anchor page query — carries the primary `Code` blob and the sort-only path's ORDER BY column.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           ["pres_sort_0"]: "sort-value",
         },
