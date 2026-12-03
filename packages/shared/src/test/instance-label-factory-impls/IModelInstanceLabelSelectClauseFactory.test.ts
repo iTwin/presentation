@@ -168,7 +168,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
       expect(trimWhitespace(result)).toBe(
         trimWhitespace(`
           COALESCE(
-            IIF([test].[ECClassId] IS (Schema.A), [test].[UserLabel], NULL),
+            IIF([test].[ECClassId] IS (Schema.A), [test].$->[UserLabel]?, NULL),
             default selector
           )
         `),
@@ -222,7 +222,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               IIF(
                 [test].[ECClassId] IS (S.A),
                 (
-                  SELECT [pres_pst0].[PropB]
+                  SELECT [pres_pst0].$->[PropB]?
                   FROM [S].[A] [pres_src0]
                   INNER JOIN [S].[Rel] [pres_r0_0] ON [pres_r0_0].[SourceECInstanceId] = [pres_src0].[ECInstanceId]
                   INNER JOIN [S].[B] [pres_pst0] ON [pres_pst0].[ECInstanceId] = [pres_r0_0].[TargetECInstanceId]
@@ -283,7 +283,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               IIF(
                 [test].[ECClassId] IS (S.B),
                 (
-                  SELECT [pres_pst0].[PropA]
+                  SELECT [pres_pst0].$->[PropA]?
                   FROM [S].[B] [pres_src0]
                   INNER JOIN [S].[Rel] [pres_r0_0] ON [pres_r0_0].[TargetECInstanceId] = [pres_src0].[ECInstanceId]
                   INNER JOIN [S].[A] [pres_pst0] ON [pres_pst0].[ECInstanceId] = [pres_r0_0].[SourceECInstanceId]
@@ -368,7 +368,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               IIF(
                 [test].[ECClassId] IS (S.A),
                 (
-                  SELECT [pres_pst0].[PropC]
+                  SELECT [pres_pst0].$->[PropC]?
                   FROM [S].[A] [pres_src0]
                   INNER JOIN [S].[Rel1] [pres_r0_0] ON [pres_r0_0].[SourceECInstanceId] = [pres_src0].[ECInstanceId]
                   INNER JOIN [S].[B] [pres_m0_0] ON [pres_m0_0].[ECInstanceId] = [pres_r0_0].[TargetECInstanceId]
@@ -427,7 +427,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               IIF(
                 [test].[ECClassId] IS (S.A),
                 (
-                  SELECT [pres_pst0].[PropB]
+                  SELECT [pres_pst0].$->[PropB]?
                   FROM [S].[A] [pres_src0]
                   INNER JOIN [S].[Rel] [pres_r0_0] ON [pres_r0_0].[SourceECInstanceId] = [pres_src0].[ECInstanceId]
                   INNER JOIN [S].[B] [pres_pst0] ON [pres_pst0].[ECInstanceId] = [pres_r0_0].[TargetECInstanceId]
@@ -495,7 +495,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               IIF(
                 [test].[ECClassId] IS (S.A),
                 json_array((
-                  SELECT [pres_pst0].[PropB]
+                  SELECT [pres_pst0].$->[PropB]?
                   FROM [S].[A] [pres_src0]
                   INNER JOIN [S].[Rel] [pres_r0_0] ON [pres_r0_0].[SourceECInstanceId] = [pres_src0].[ECInstanceId]
                   INNER JOIN [S].[B] [pres_pst0] ON [pres_pst0].[ECInstanceId] = [pres_r0_0].[TargetECInstanceId]
@@ -824,11 +824,11 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
               [test].[ECClassId] IS (Schema.A),
               ${createConcatenatedValueJsonSelector(
                 [
-                  { selector: createRawPropertyValueSelector("test", "FirstName") },
+                  { selector: "[test].$->[FirstName]?" },
                   { value: "-", type: "String" },
-                  { selector: createRawPropertyValueSelector("test", "LastName") },
+                  { selector: "[test].$->[LastName]?" },
                 ],
-                `IFNULL(${createRawPropertyValueSelector("test", "FirstName")}, '') <> ''`,
+                "IFNULL([test].$->[FirstName]?, '') <> ''",
               )},
               NULL
             ),
@@ -1397,7 +1397,7 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
           COALESCE(
             IIF(
               [test].[ECClassId] IS (Schema.A),
-              COALESCE([test].[UserLabel], [test].[CodeValue]),
+              COALESCE([test].$->[UserLabel]?, [test].$->[CodeValue]?),
               NULL
             ),
             default selector
@@ -1425,8 +1425,8 @@ describe("createIModelInstanceLabelSelectClauseFactory", () => {
       expect(trimWhitespace(result)).toBe(
         trimWhitespace(`
           COALESCE(
-            IIF([test].[ECClassId] IS (Schema.A), [test].[NameA], NULL),
-            IIF([test].[ECClassId] IS (Schema.B), [test].[NameB], NULL),
+            IIF([test].[ECClassId] IS (Schema.A), [test].$->[NameA]?, NULL),
+            IIF([test].[ECClassId] IS (Schema.B), [test].$->[NameB]?, NULL),
             default selector
           )
         `),

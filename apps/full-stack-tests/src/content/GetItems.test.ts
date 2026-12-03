@@ -22,8 +22,8 @@ import {
   getPropertyFieldsByName,
 } from "./Utils.js";
 
-import type { ContentConfiguration, ContentTarget } from "@itwin/presentation-content";
-import type { InstanceKey, RelationshipPath } from "@itwin/presentation-shared";
+import type { ContentConfiguration, ContentTarget, NonEmptyRelationshipPath } from "@itwin/presentation-content";
+import type { InstanceKey } from "@itwin/presentation-shared";
 import type { ContentIModelAccess } from "./Utils.js";
 
 /** Builds a provider wired for the given targets/config (running both pipeline stages). */
@@ -243,7 +243,7 @@ describe("Content", () => {
           return { schema };
         });
 
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -508,7 +508,7 @@ describe("Content", () => {
           builder.insertRelationship(schema.items.AtoB.fullName, a.id, b.id);
           return { schema, cId: c.id };
         });
-        const relationshipPath: RelationshipPath = [
+        const relationshipPath: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             relationshipName: setup.schema.items.AtoB.fullName,
@@ -1383,7 +1383,7 @@ describe("Content", () => {
           return { schema };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -1437,7 +1437,7 @@ describe("Content", () => {
           return { schema };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.C.fullName,
@@ -1464,6 +1464,67 @@ describe("Content", () => {
     });
 
     describe("filtering", () => {
+      it("matches missing or null values on a many-valued related path", async () => {
+        using setup = await buildTestECDb(async (builder, testName) => {
+          const schema = await importSchema(
+            testName,
+            builder,
+            `
+              <ECEntityClass typeName="A">
+                <ECProperty propertyName="Name" typeName="string" />
+              </ECEntityClass>
+              <ECEntityClass typeName="B">
+                <ECProperty propertyName="Description" typeName="string" />
+              </ECEntityClass>
+              <ECRelationshipClass typeName="AtoB" strength="referencing" modifier="None">
+                <Source multiplicity="(0..*)" roleLabel="a to b" polymorphic="true"><Class class="A" /></Source>
+                <Target multiplicity="(0..*)" roleLabel="b to a" polymorphic="true"><Class class="B" /></Target>
+              </ECRelationshipClass>
+            `,
+          );
+          const mixed = builder.insertInstance(schema.items.A.fullName, { name: "mixed" });
+          const nonNull = builder.insertInstance(schema.items.A.fullName, { name: "non-null" });
+          const missing = builder.insertInstance(schema.items.A.fullName, { name: "missing" });
+          for (const [source, value] of [
+            [mixed, undefined],
+            [mixed, "value"],
+            [nonNull, "value"],
+          ] as const) {
+            const related = builder.insertInstance(schema.items.B.fullName, { description: value });
+            builder.insertRelationship(schema.items.AtoB.fullName, source.id, related.id);
+          }
+          return { schema, mixed, nonNull, missing };
+        });
+        const imodelAccess = createContentIModelAccess(setup.ecdb);
+        const path: NonEmptyRelationshipPath = [
+          {
+            sourceClassName: setup.schema.items.A.fullName,
+            targetClassName: setup.schema.items.B.fullName,
+            relationshipName: setup.schema.items.AtoB.fullName,
+          },
+        ];
+        const fieldsProvider = defineIModelFieldsProvider({
+          id: "provider_v1",
+          async getContribution() {
+            return { relatedProperties: [{ path }] };
+          },
+        });
+        const provider = await createProvider({
+          imodelAccess,
+          targets: [{ primaryClass: setup.schema.items.A.fullName }],
+          config: { imodelFieldsProviders: [fieldsProvider] },
+        });
+        const field = getPropertyFieldByName(await provider.getContentDescriptor(), "Description");
+        const filters = [{ field, operator: "is-null" as const }];
+        const expected = [setup.mixed, setup.missing];
+        expect(await provider.getSize({ filters })).toBe(expected.length);
+        expectKeys(await collect(provider.getInstanceKeys({ filters })), expected);
+        expectKeys(
+          (await collect(provider.getItems({ filters }))).map((item) => item.primaryKey),
+          expected,
+        );
+      });
+
       it("applies a value filter to restrict the returned items", async () => {
         using setup = await buildTestECDb(async (builder, testName) => {
           const schema = await importSchema(
@@ -1559,7 +1620,7 @@ describe("Content", () => {
           return { schema, a1 };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -1624,7 +1685,7 @@ describe("Content", () => {
           return { schema, matches };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.C.fullName,
@@ -1715,7 +1776,7 @@ describe("Content", () => {
           return { schema, a, b };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -1777,7 +1838,7 @@ describe("Content", () => {
           return { schema, a, c1, c2 };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.C.fullName,
@@ -1800,7 +1861,7 @@ describe("Content", () => {
         // The anchor stays one row per primary even though the primary reaches many related instances.
         const descriptor = await provider.getContentDescriptor();
         const relatedField = getPropertyFieldByName(descriptor, "PropC");
-        expect(relatedField.pathCardinality).toEqual("many");
+        expect(relatedField.related?.pathCardinality).toEqual("many");
 
         const [item] = await collect(provider.getItems());
         expect(item.primaryKey.id).toBe(setup.a.id);
@@ -1844,7 +1905,7 @@ describe("Content", () => {
           return { schema, a };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.C.fullName,
@@ -1911,7 +1972,7 @@ describe("Content", () => {
           return { schema, a, b, rel };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -1990,14 +2051,14 @@ describe("Content", () => {
           return { schema, a };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const pathToB: RelationshipPath = [
+        const pathToB: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
             relationshipName: setup.schema.items.AtoB.fullName,
           },
         ];
-        const pathToC: RelationshipPath = [
+        const pathToC: NonEmptyRelationshipPath = [
           ...pathToB,
           {
             sourceClassName: setup.schema.items.B.fullName,
@@ -2020,8 +2081,8 @@ describe("Content", () => {
         const descriptor = await provider.getContentDescriptor();
         const propBField = getPropertyFieldByName(descriptor, "PropB");
         const propCField = getPropertyFieldByName(descriptor, "PropC");
-        expect(propBField.pathCardinality).toEqual("one");
-        expect(propCField.pathCardinality).toEqual("many");
+        expect(propBField.related?.pathCardinality).toEqual("one");
+        expect(propCField.related?.pathCardinality).toEqual("many");
 
         const items = await collect(provider.getItems());
         const item = items.find((i) => i.primaryKey.id === setup.a.id)!;
@@ -2072,7 +2133,7 @@ describe("Content", () => {
           return { schema, a, b1, b2, rel1, rel2 };
         });
         const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           {
             sourceClassName: setup.schema.items.A.fullName,
             targetClassName: setup.schema.items.B.fullName,
@@ -2143,8 +2204,12 @@ describe("Content", () => {
           targetClassName: setup.schema.items.B.fullName,
           relationshipName: setup.schema.items.AtoB.fullName,
         };
-        const pathKind1: RelationshipPath = [{ ...basePathStep, instanceFilter: { expression: "this.Kind = 1" } }];
-        const pathKind2: RelationshipPath = [{ ...basePathStep, instanceFilter: { expression: "this.Kind = 2" } }];
+        const pathKind1: NonEmptyRelationshipPath = [
+          { ...basePathStep, instanceFilter: { expression: "this.Kind = 1" } },
+        ];
+        const pathKind2: NonEmptyRelationshipPath = [
+          { ...basePathStep, instanceFilter: { expression: "this.Kind = 2" } },
+        ];
         const fieldsProvider = defineIModelFieldsProvider({
           id: "provider_v1",
           async getContribution() {

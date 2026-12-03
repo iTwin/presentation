@@ -65,6 +65,11 @@ export namespace ConcatenatedValuePart {
     export function isString(part: ConcatenatedValuePart): part is string;
 }
 
+// @beta
+export interface ContinuableAsyncIterableIterator<T> extends AsyncIterableIterator<T> {
+    getContinuationToken(): string | undefined;
+}
+
 // @public
 export function createBisInstanceLabelSelectClauseFactory(props: BisInstanceLabelSelectClauseFactoryProps): IInstanceLabelSelectClauseFactory;
 
@@ -162,7 +167,9 @@ interface CreateRelationshipPathJoinClauseProps {
 function createRelationshipPathJoinInfo(props: CreateRelationshipPathJoinClauseProps): Promise<RelationshipPathJoinInfo>;
 
 // @public
-export type DeepReadonly<T> = T extends (...args: any[]) => any ? T : T extends (infer U)[] ? ReadonlyArray<DeepReadonly<U>> : T extends object ? {
+export type DeepReadonly<T> = T extends (...args: any[]) => any ? T : T extends (infer U)[] ? U[] extends T ? ReadonlyArray<DeepReadonly<U>> : {
+    readonly [K in keyof T]: DeepReadonly<T[K]>;
+} : T extends object ? {
     readonly [K in keyof T]: DeepReadonly<T[K]>;
 } : T;
 
@@ -611,6 +618,9 @@ export interface NavigationValueDescriptor {
     kind: "navigation";
     targetClassName: EC.FullClassNameDotNotation;
 }
+
+// @public
+export type NonEmptyArray<T> = [T, ...T[]];
 
 // @public
 export const NOOP_LOGGER: ILogger;

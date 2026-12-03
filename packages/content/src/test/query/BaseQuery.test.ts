@@ -5,30 +5,48 @@
 
 import { describe, expect, it } from "vitest";
 import { ECSql, trimWhitespace } from "@itwin/presentation-shared";
-import { ECSQL_PREFIX } from "../../content/InternalUtils.js";
+import { ECSQL_PREFIX, toNonEmptyRelationshipPath } from "../../content/InternalUtils.js";
 import { serializeRelationshipPath } from "../../content/model/Utils.js";
 import { buildBaseQuery, buildTargetScopedQuery } from "../../content/query/BaseQuery.js";
 import { SOURCE_CLASS_ALIAS_PREFIX } from "../../content/query/CalculatedFieldSources.js";
 
 import type { EC, ECSchemaProvider, RelationshipPath } from "@itwin/presentation-shared";
 import type { ContentValueFilter } from "../../content/Content.js";
-import type { CardinalityHint, ContentSource, ContentTarget } from "../../content/ContentTarget.js";
+import type {
+  CardinalityHint,
+  ContentSource,
+  ContentTarget,
+  NonEmptyRelationshipPath,
+} from "../../content/ContentTarget.js";
 import type { CalculatedField, PropertyField } from "../../content/model/Field.js";
 
-// A schema provider whose classes expose no navigation properties, so the real
-// `createRelationshipPathJoinClause` renders every relationship step as a link-table join. Classes
+// A schema provider whose classes expose no navigation properties (except `NavTarget<N>`, see below), so
+// the real `createRelationshipPathJoinClause` renders every relationship step as a link-table join. Classes
 // named `Rel*` are relationship classes (used to classify value-filter property fields); a relationship
-// whose name contains `Many` traverses to a 1:many constraint, everything else is 1:1.
+// whose name contains `Many` traverses to a 1:many constraint, everything else is 1:1. A `NavTarget<N>`
+// class holds a backward `Owner` navigation property for `RelNav<N>`, so that step joins only the target.
 const schemaProvider = {
   getSchema: async (schemaName: string) => ({
     getClass: (className: string) => ({
       fullName: `${schemaName}.${className}`,
-      getProperties: () => [],
+      getProperties: () =>
+        className.startsWith("NavTarget")
+          ? [
+              {
+                isNavigation: () => true,
+                direction: "Backward",
+                name: "Owner",
+                relationshipClass: { fullName: `${schemaName}.RelNav${className.slice("NavTarget".length)}` },
+              },
+            ]
+          : [],
       isRelationshipClass: () => className.startsWith("Rel"),
       source: { multiplicity: { lowerLimit: 0, upperLimit: 1 } },
       target: { multiplicity: { lowerLimit: 0, upperLimit: className.includes("Many") ? 2 : 1 } },
     }),
   }),
+  // Costs every test class like an aspect (3 tables); the join-budget arithmetic in the tests below assumes it.
+  classDerivesFrom: (_derived: string, base: string) => base === "BisCore.ElementAspect",
   getHiddenClassesTree: async () => [],
 } as unknown as ECSchemaProvider;
 const primaryClass: EC.FullClassNameDotNotation = "TestSchema.Primary";
@@ -42,7 +60,7 @@ function makeStep(
   return { sourceClassName, relationshipName, targetClassName, ...extra };
 }
 
-function makeSource(paths: RelationshipPath[], target: ContentTarget = { primaryClass }): ContentSource {
+function makeSource(paths: NonEmptyRelationshipPath[], target: ContentTarget = { primaryClass }): ContentSource {
   return {
     target,
     resolvedPrimaryClasses: [primaryClass],
@@ -72,50 +90,49 @@ function makePropertyField(props: Partial<PropertyField> & Pick<PropertyField, "
     type: props.type ?? { kind: "primitive", type: "String" },
     propertyClassName: props.propertyClassName ?? primaryClass,
     propertyName: props.propertyName,
-    pathFromTarget: props.pathFromTarget ?? [],
+    ...(props.related ? { related: props.related } : {}),
     valueClassNames: props.valueClassNames ?? [primaryClass],
     primaryClassNames: props.primaryClassNames ?? [primaryClass],
-    pathCardinality: props.pathCardinality ?? "one",
   };
 }
 
 // Shared 1:1 and 1:many related paths + a `Name` field on each, reused by the value-filter tests below
 // (which only vary the filter operator/expected clause) to avoid repeating the same path/field setup.
-function makeOneToOnePath(): RelationshipPath {
+function makeOneToOnePath(): NonEmptyRelationshipPath {
   return [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
 }
-function makeOneToOneNameField(path: RelationshipPath = makeOneToOnePath()): PropertyField {
+function makeOneToOneNameField(path: NonEmptyRelationshipPath = makeOneToOnePath()): PropertyField {
   return makePropertyField({
     propertyName: "Name",
     propertyClassName: "TestSchema.Target",
-    pathFromTarget: path,
+    related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
     valueClassNames: ["TestSchema.Target"],
     primaryClassNames: [primaryClass],
-    pathCardinality: "one",
   });
 }
-function makeOneToManyPath(): RelationshipPath {
+function makeOneToManyPath(): NonEmptyRelationshipPath {
   return [makeStep(primaryClass, "TestSchema.RelMany", "TestSchema.Many")];
 }
-function makeOneToManyNameField(path: RelationshipPath = makeOneToManyPath()): PropertyField {
+function makeOneToManyNameField(path: NonEmptyRelationshipPath = makeOneToManyPath()): PropertyField {
   return makePropertyField({
     propertyName: "Name",
     propertyClassName: "TestSchema.Many",
-    pathFromTarget: path,
+    related: { pathFromTarget: path, pathCardinality: "many", propertyClassKind: "target" },
     valueClassNames: ["TestSchema.Many"],
     primaryClassNames: [primaryClass],
-    pathCardinality: "many",
   });
 }
 
-function makeMultiStepPath(length: number, relationshipPrefix: string): RelationshipPath {
+function makeMultiStepPath(length: number, relationshipPrefix: string): NonEmptyRelationshipPath {
   let sourceClassName = primaryClass;
-  return Array.from({ length }, (_, index) => {
-    const targetClassName = `TestSchema.Target${index}` as EC.FullClassNameDotNotation;
-    const step = makeStep(sourceClassName, `TestSchema.${relationshipPrefix}${index}`, targetClassName);
-    sourceClassName = targetClassName;
-    return step;
-  });
+  return toNonEmptyRelationshipPath(
+    Array.from({ length }, (_, index) => {
+      const targetClassName = `TestSchema.Target${index}` as EC.FullClassNameDotNotation;
+      const step = makeStep(sourceClassName, `TestSchema.${relationshipPrefix}${index}`, targetClassName);
+      sourceClassName = targetClassName;
+      return step;
+    }),
+  );
 }
 
 describe("buildBaseQuery", () => {
@@ -139,7 +156,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("builds a single related-path join with prefixed outer-join aliases", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const result = await buildBaseQuery({
         schemaProvider,
         source: makeSource([path]),
@@ -167,7 +184,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("chains joins for a multi-step path with intermediate prefixes", async () => {
-      const path = [
+      const path: NonEmptyRelationshipPath = [
         makeStep(primaryClass, "TestSchema.Rel1", "TestSchema.Mid"),
         makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.Target"),
       ];
@@ -210,8 +227,14 @@ describe("buildBaseQuery", () => {
 
     it("emits a shared prefix step only once across paths", async () => {
       const shared = makeStep(primaryClass, "TestSchema.Rel1", "TestSchema.Mid");
-      const pathB = [shared, makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.TargetB")];
-      const pathC = [shared, makeStep("TestSchema.Mid", "TestSchema.Rel3", "TestSchema.TargetC")];
+      const pathB: NonEmptyRelationshipPath = [
+        shared,
+        makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.TargetB"),
+      ];
+      const pathC: NonEmptyRelationshipPath = [
+        shared,
+        makeStep("TestSchema.Mid", "TestSchema.Rel3", "TestSchema.TargetC"),
+      ];
       const result = await buildBaseQuery({
         schemaProvider,
         source: makeSource([pathB, pathC]),
@@ -229,10 +252,10 @@ describe("buildBaseQuery", () => {
 
     it("keeps paths that differ only by a step instance filter as distinct joins", async () => {
       const base = makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target");
-      const pathA = [
+      const pathA: NonEmptyRelationshipPath = [
         { ...base, instanceFilter: { expression: "this.A > 0", bindings: { fa: { type: "int" as const, value: 1 } } } },
       ];
-      const pathB = [
+      const pathB: NonEmptyRelationshipPath = [
         { ...base, instanceFilter: { expression: "this.B > 0", bindings: { fb: { type: "int" as const, value: 2 } } } },
       ];
       const result = await buildBaseQuery({
@@ -252,7 +275,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("de-duplicates identical paths across declaration groups", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const source: ContentSource = {
         target: { primaryClass },
         resolvedPrimaryClasses: [primaryClass],
@@ -275,10 +298,10 @@ describe("buildBaseQuery", () => {
 
     it("throws when identical paths across declaration groups uses same bindings with different values", async () => {
       const step = makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target");
-      const pathA: RelationshipPath = [
+      const pathA: NonEmptyRelationshipPath = [
         { ...step, instanceFilter: { expression: "this.X > :p", bindings: { p: { type: "int", value: 1 } } } },
       ];
-      const pathB: RelationshipPath = [
+      const pathB: NonEmptyRelationshipPath = [
         { ...step, instanceFilter: { expression: "this.X > :p", bindings: { p: { type: "int", value: 2 } } } },
       ];
       const source: ContentSource = {
@@ -306,20 +329,8 @@ describe("buildBaseQuery", () => {
       ).rejects.toThrow(`Duplicate ECSQL binding name "p" with different values.`);
     });
 
-    it("ignores zero-step resolved paths", async () => {
-      const result = await buildBaseQuery({
-        schemaProvider,
-        source: makeSource([[]]),
-        includeRelatedJoins: true,
-        propertySelectorPaths: [],
-      });
-
-      expect(result.anchor.parts.joins).to.equal("");
-      expect(result.anchor.parts.relatedClassAliases.size).to.equal(0);
-    });
-
     it("collects instance-filter bindings from joined steps", async () => {
-      const path = [
+      const path: NonEmptyRelationshipPath = [
         makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target", {
           instanceFilter: { expression: "this.Prop > 0", bindings: { stepBinding: { type: "int", value: 1 } } },
         }),
@@ -335,7 +346,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("excludes hidden subclasses of every step's target class from its join", async () => {
-      const path = [
+      const path: NonEmptyRelationshipPath = [
         makeStep(primaryClass, "TestSchema.Rel1", "TestSchema.Mid"),
         makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.Target"),
       ];
@@ -359,7 +370,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("combines the exclusion of hidden subclasses with the step's own instance filter", async () => {
-      const path = [
+      const path: NonEmptyRelationshipPath = [
         makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target", {
           instanceFilter: { expression: "x.Prop = 1 OR x.Prop = 2", targetAlias: "x" },
         }),
@@ -386,8 +397,14 @@ describe("buildBaseQuery", () => {
       const shared = makeStep(primaryClass, "TestSchema.Rel1", "TestSchema.Mid", {
         instanceFilter: { expression: "this.X > 0", bindings: { sharedBinding: { type: "int", value: 1 } } },
       });
-      const pathB = [shared, makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.TargetB")];
-      const pathC = [shared, makeStep("TestSchema.Mid", "TestSchema.Rel3", "TestSchema.TargetC")];
+      const pathB: NonEmptyRelationshipPath = [
+        shared,
+        makeStep("TestSchema.Mid", "TestSchema.Rel2", "TestSchema.TargetB"),
+      ];
+      const pathC: NonEmptyRelationshipPath = [
+        shared,
+        makeStep("TestSchema.Mid", "TestSchema.Rel3", "TestSchema.TargetC"),
+      ];
 
       const result = await buildBaseQuery({
         schemaProvider,
@@ -478,7 +495,10 @@ describe("buildBaseQuery", () => {
     });
 
     it("rejects sort paths that exceed the SQLite JOIN-table limit", async () => {
-      const paths = Array.from({ length: 33 }, (_, index) => [
+      // The anchor reserves 4 tables (3 for the primary class + 1 paging IdSet join), leaving 60. Each
+      // single-step outer link-table path costs 8 (2 for the relationship + 2 target classes × 3), so 7
+      // fit (56) and the 8th (64) exceeds the limit. Sort paths can't spill, so that throws.
+      const paths = Array.from({ length: 8 }, (_, index): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.Rel${index}`, `TestSchema.Target${index}`),
       ]);
       await expect(
@@ -491,7 +511,7 @@ describe("buildBaseQuery", () => {
             makePropertyField({
               propertyName: "Name",
               propertyClassName: path[0].targetClassName,
-              pathFromTarget: path,
+              related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
               valueClassNames: [path[0].targetClassName],
             }),
           ),
@@ -500,10 +520,11 @@ describe("buildBaseQuery", () => {
     });
 
     it("counts shared sort-path prefixes once against the JOIN-table limit", async () => {
-      // 19 two-step sort paths sharing the same first step. Summed per-path the shared step is counted
-      // 19 times (over the 64-table limit); merged, it is joined once and the paths fit the anchor.
+      // 4 two-step sort paths share their first step. Each outer link-table hop costs 8 tables (2 for the
+      // relationship + 2 target classes × 3). Summed per path, that is 4 × 16 = 64 plus 4 reserved, over
+      // the limit; merged, the shared hop is joined once: 4 reserved + 8 shared + 4 × 8 leaves = 44.
       const sharedStep = makeStep(primaryClass, "TestSchema.RelShared", "TestSchema.Shared");
-      const paths = Array.from({ length: 19 }, (_, index) => [
+      const paths = Array.from({ length: 4 }, (_, index): NonEmptyRelationshipPath => [
         sharedStep,
         makeStep("TestSchema.Shared", `TestSchema.RelLeaf${index}`, `TestSchema.Leaf${index}`),
       ]);
@@ -516,18 +537,20 @@ describe("buildBaseQuery", () => {
           makePropertyField({
             propertyName: "Name",
             propertyClassName: path[path.length - 1].targetClassName,
-            pathFromTarget: path,
+            related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
             valueClassNames: [path[path.length - 1].targetClassName],
           }),
         ),
       });
 
-      // One shared prefix + 19 distinct leaf prefixes are all joined by the anchor.
-      expect(result.anchor.parts.relatedClassAliases).to.have.length(20);
+      // One shared prefix + 4 distinct leaf prefixes are all joined by the anchor.
+      expect(result.anchor.parts.relatedClassAliases).to.have.length(5);
     });
 
     it("keeps an otherwise-overflowed 1:1 sort path on the anchor", async () => {
-      const paths = Array.from({ length: 33 }, (_, index) => [
+      // 60 tables remain after reserves. Seven paths cost 56, but all 8 cost 64; the last path is sorted,
+      // so it stays on the anchor only because sort joins are reserved before packing selected paths.
+      const paths = Array.from({ length: 8 }, (_, index): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.Rel${index}`, `TestSchema.Target${index}`),
       ]);
       const sortPath = paths[paths.length - 1];
@@ -540,7 +563,7 @@ describe("buildBaseQuery", () => {
           makePropertyField({
             propertyName: "Name",
             propertyClassName: sortPath[0].targetClassName,
-            pathFromTarget: sortPath,
+            related: { pathFromTarget: sortPath, pathCardinality: "one", propertyClassKind: "target" },
             valueClassNames: [sortPath[0].targetClassName],
           }),
         ],
@@ -581,21 +604,25 @@ describe("buildBaseQuery", () => {
     });
 
     it("counts a selected path's prefix shared with a sort path only once against the budget", async () => {
-      const prefix = [makeStep(primaryClass, "TestSchema.RelShared", "TestSchema.Shared")];
-      const extension = [...prefix, makeStep("TestSchema.Shared", "TestSchema.RelLeaf", "TestSchema.Leaf")];
+      const prefix: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelShared", "TestSchema.Shared")];
+      const extension: NonEmptyRelationshipPath = [
+        ...prefix,
+        makeStep("TestSchema.Shared", "TestSchema.RelLeaf", "TestSchema.Leaf"),
+      ];
       const sortField = makePropertyField({
         propertyName: "Name",
         propertyClassName: "TestSchema.Shared",
-        pathFromTarget: prefix,
+        related: { pathFromTarget: prefix, pathCardinality: "one", propertyClassKind: "target" },
         valueClassNames: ["TestSchema.Shared"],
       });
-      // 18 unrelated single-step paths fill most of the rest of the budget so that only *incremental*
+      // 5 unrelated single-step paths fill most of the rest of the budget so that only *incremental*
       // (not independent, per-path) accounting of `extension`'s prefix — already reserved by the sort
-      // field above — lets everything still fit the anchor: 1 (FROM) + 1 (`PAGE_ID_SET_JOIN_TABLES`) +
-      // 3 (sort's `prefix` hop) + 18*3 (unrelated) + 3 (`extension`'s own unshared suffix hop) = 62
-      // tables, fitting the 64-table budget. Counted independently, `extension` would cost 6 (its own
-      // two hops) instead of 3, totalling 65 — over budget — and would force an overflow group instead.
-      const otherPaths = Array.from({ length: 18 }, (_, index) => [
+      // field above — lets everything still fit the anchor. Every outer link-table hop costs 8 tables:
+      // 3 (FROM) + 1 (`PAGE_ID_SET_JOIN_TABLES`) + 8 (sort's `prefix` hop) + 5*8 (unrelated) + 8
+      // (`extension`'s own unshared suffix hop) = 60 tables, fitting the 64-table budget. Counted
+      // independently, `extension` would cost 16 instead of 8, totalling 68 — over budget — and would
+      // force an overflow group instead.
+      const otherPaths = Array.from({ length: 5 }, (_, index): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.Rel${index}`, `TestSchema.Target${index}`),
       ]);
       const source: ContentSource = {
@@ -646,14 +673,13 @@ describe("buildBaseQuery", () => {
     });
 
     it("resolves a relationship-class property against the relationship alias", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const field = makePropertyField({
         propertyName: "RelProp",
         propertyClassName: "TestSchema.Rel",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "relationship" },
         valueClassNames: ["TestSchema.Rel"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "one",
       });
       const filters: ContentValueFilter[] = [{ field, operator: "is-equal", value: "abc" }];
 
@@ -799,14 +825,13 @@ describe("buildBaseQuery", () => {
     });
 
     it("validates the coordinate member of a related point property", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const field = makePropertyField({
         propertyName: "Location",
         propertyClassName: "TestSchema.Target",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
         valueClassNames: ["TestSchema.Target"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "one",
         type: { kind: "primitive", type: "Point3d" },
       });
 
@@ -1058,7 +1083,7 @@ describe("buildBaseQuery", () => {
     const restriction = `[this].[ECClassId] IS ([TestSchema].[Pump])`;
 
     it("limits the first join to primaries of that class", async () => {
-      const path = [makeStep(pump, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(pump, "TestSchema.Rel", "TestSchema.Target")];
       const result = await buildBaseQuery({
         schemaProvider: scopedSchemaProvider,
         source: makeSource([path]),
@@ -1081,7 +1106,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("limits an existential filter's correlation to primaries of that class", async () => {
-      const path = [makeStep(pump, "TestSchema.RelMany", "TestSchema.Many")];
+      const path: NonEmptyRelationshipPath = [makeStep(pump, "TestSchema.RelMany", "TestSchema.Many")];
       const field = makeOneToManyNameField(path);
 
       const result = await buildBaseQuery({
@@ -1094,7 +1119,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("does not limit a path starting at the queried class or a base of it", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const result = await buildBaseQuery({
         schemaProvider: scopedSchemaProvider,
         source: makeSource([path]),
@@ -1121,7 +1146,7 @@ describe("buildBaseQuery", () => {
 
   describe("primaries-only mode", () => {
     it("returns only the anchor and skips related joins", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const result = await buildBaseQuery({ schemaProvider, source: makeSource([path]), includeRelatedJoins: false });
 
       expect(result).to.not.have.property("additional");
@@ -1131,14 +1156,13 @@ describe("buildBaseQuery", () => {
     });
 
     it("outer-joins the paths referenced by value filters", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const field = makePropertyField({
         propertyName: "Name",
         propertyClassName: "TestSchema.Target",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
         valueClassNames: ["TestSchema.Target"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "one",
       });
       const filters: ContentValueFilter[] = [{ field, operator: "is-equal", value: "abc" }];
 
@@ -1166,7 +1190,10 @@ describe("buildBaseQuery", () => {
 
     it("uses a filter field's many-valued path hint", async () => {
       const path = makeOneToOnePath();
-      const field = { ...makeOneToOneNameField(path), pathCardinality: "many" as const };
+      const field: PropertyField = {
+        ...makeOneToOneNameField(path),
+        related: { pathFromTarget: path, pathCardinality: "many", propertyClassKind: "target" },
+      };
 
       const result = await buildBaseQuery({
         schemaProvider,
@@ -1189,11 +1216,11 @@ describe("buildBaseQuery", () => {
     });
 
     it("de-duplicates filter-referenced paths and ignores direct fields", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
       const relatedField = makePropertyField({
         propertyName: "Name",
         propertyClassName: "TestSchema.Target",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
       });
       const directField = makePropertyField({ propertyName: "Direct" });
       const filters: ContentValueFilter[] = [
@@ -1216,8 +1243,8 @@ describe("buildBaseQuery", () => {
 
   describe("split groups", () => {
     it("keeps all 1:1 paths in the anchor when they fit the join budget", async () => {
-      const pathB = [makeStep(primaryClass, "TestSchema.RelB", "TestSchema.B")];
-      const pathC = [makeStep(primaryClass, "TestSchema.RelC", "TestSchema.C")];
+      const pathB: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelB", "TestSchema.B")];
+      const pathC: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelC", "TestSchema.C")];
 
       const result = await buildBaseQuery({
         schemaProvider,
@@ -1234,29 +1261,32 @@ describe("buildBaseQuery", () => {
       expect(trimWhitespace(result.anchor.parts.joins).split("LEFT OUTER JOIN").length - 1).to.equal(4);
     });
 
-    it("reserves a table for the paging IdSet join, so a would-be-full anchor still leaves it room", async () => {
-      // 21 single-step 1:1 paths cost exactly 63 tables (21 × 3) — precisely `SQLITE_MAX_JOIN_TABLES`
-      // minus the 1 FROM table, i.e. what a "full" anchor would use if nothing reserved room for the
-      // `IdSet` join `buildValueQuery` (PageQueries.ts) appends when paging. With that table reserved,
-      // only 20 of the 21 paths fit and the last one spills into its own additional group.
-      const paths = Array.from({ length: 21 }, (_, index) => [
-        makeStep(primaryClass, `TestSchema.Rel${index}`, `TestSchema.Target${index}`),
+    it.each([
+      { mode: "without explicit IDs", target: { primaryClass }, groupSizes: [20, 19] },
+      { mode: "with explicit IDs", target: { primaryClass, instanceIds: ["0x1"] }, groupSizes: [19, 19, 1] },
+    ])("reserves room for the IdSet tables $mode", async ({ target, groupSizes }) => {
+      // Each navigation-property path costs 3 tables. The primary class and paging IdSet leave room
+      // for 20 paths per group, but the explicit-ID IdSet lowers that to 19. With 39 paths, that
+      // extra table forces a third group and checks the budget in both the anchor and overflow groups.
+      const paths = Array.from({ length: 39 }, (_, index): NonEmptyRelationshipPath => [
+        makeStep(primaryClass, `TestSchema.RelNav${index}`, `TestSchema.NavTarget${index}`),
       ]);
 
       const result = await buildBaseQuery({
         schemaProvider,
-        source: makeSource(paths),
+        source: makeSource(paths, target),
         includeRelatedJoins: true,
         propertySelectorPaths: paths,
       });
 
-      expect(result.anchor.paths).to.have.length(20);
-      expect(result.additional).to.have.length(1);
-      expect(result.additional![0].paths).to.have.length(1);
+      expect([result.anchor, ...result.additional!].map((group) => group.paths.length)).to.deep.equal(groupSizes);
     });
 
     it("splits 1:1 paths across groups when they exceed the join budget", async () => {
-      const paths = Array.from({ length: 40 }, (_, i) => [
+      // Each group reserves 4 tables (3 for the primary + 1 paging IdSet), leaving 60. Each path costs 8,
+      // so 7 fit in each group:
+      // 12 paths fill exactly the anchor and one additional group.
+      const paths = Array.from({ length: 12 }, (_, i): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.Rel${i}`, `TestSchema.Target${i}`),
       ]);
 
@@ -1270,11 +1300,11 @@ describe("buildBaseQuery", () => {
       expect(result.additional).to.have.length(1);
       const anchorCount = result.anchor.paths.length;
       const additionalCount = result.additional![0].paths.length;
-      // Disjoint partition of all 40 paths, each group within the 64-table budget (1 reserved for FROM
-      // + 1 for the paging IdSet join; 3 tables per single-step outer link-table path).
-      expect(anchorCount + additionalCount).to.equal(40);
-      expect(2 + anchorCount * 3).to.be.at.most(64);
-      expect(2 + additionalCount * 3).to.be.at.most(64);
+      // Disjoint partition of all 12 paths, each group within the 64-table budget (3 reserved for the
+      // primary + 1 for paging; each outer link-table path costs 2 relationship tables + 2 target classes × 3).
+      expect(anchorCount + additionalCount).to.equal(12);
+      expect(4 + anchorCount * 8).to.be.at.most(64);
+      expect(4 + additionalCount * 8).to.be.at.most(64);
       const relationshipName = (group: (typeof result.anchor.paths)[number]) => group.path[0].relationshipName;
       const anchorKeys = new Set(result.anchor.paths.map(relationshipName));
       expect(result.additional![0].paths.some((p) => anchorKeys.has(relationshipName(p)))).to.equal(false);
@@ -1284,7 +1314,9 @@ describe("buildBaseQuery", () => {
     });
 
     it("rejects a 1:1 path that cannot fit in an additional group", async () => {
-      const path = makeMultiStepPath(21, "Rel");
+      // An overflow group reserves 4 tables (3 for the primary + 1 paging IdSet), leaving 60. Each outer
+      // link-table step costs 8, so 7 steps fit (56) and 8 (64) can't fit any group.
+      const path = makeMultiStepPath(8, "Rel");
 
       await expect(
         buildBaseQuery({
@@ -1297,7 +1329,9 @@ describe("buildBaseQuery", () => {
     });
 
     it("rejects a 1:many path that cannot fit in its isolated group", async () => {
-      const path = makeMultiStepPath(32, "RelMany");
+      // A 1:many group reserves 4 tables, leaving 60. Each inner link-table step costs 5 (2 relationship
+      // tables + 3 target-class tables), so 12 steps fit and 13 (65) can't.
+      const path = makeMultiStepPath(13, "RelMany");
 
       await expect(
         buildBaseQuery({
@@ -1310,8 +1344,8 @@ describe("buildBaseQuery", () => {
     });
 
     it("isolates a 1:many path (by schema multiplicity) into its own inner-joined group", async () => {
-      const oneToOne = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
-      const oneToMany = [makeStep(primaryClass, "TestSchema.RelMany", "TestSchema.Many")];
+      const oneToOne: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const oneToMany: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelMany", "TestSchema.Many")];
 
       const result = await buildBaseQuery({
         schemaProvider,
@@ -1329,7 +1363,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("isolates a 1:many path forced by a `many` cardinality hint", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
       const cardinalityHints = new Map<string, CardinalityHint>([[serializeRelationshipPath({ path }), "many"]]);
 
       const result = await buildBaseQuery({
@@ -1347,7 +1381,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("keeps a schema-`many` path in the anchor when a `one` hint overrides it", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelMany", "TestSchema.Many")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelMany", "TestSchema.Many")];
       const cardinalityHints = new Map<string, CardinalityHint>([[serializeRelationshipPath({ path }), "one"]]);
 
       const result = await buildBaseQuery({
@@ -1365,7 +1399,7 @@ describe("buildBaseQuery", () => {
 
   describe("selector-driven candidate paths", () => {
     it("joins no path when no property selector reads it or a prefix of it", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
 
       const result = await buildBaseQuery({
         schemaProvider,
@@ -1381,8 +1415,11 @@ describe("buildBaseQuery", () => {
     });
 
     it("joins a selected strict prefix without joining the un-selected 1:many leaf it prefixes", async () => {
-      const prefix = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
-      const path = [...prefix, makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many")];
+      const prefix: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
+      const path: NonEmptyRelationshipPath = [
+        ...prefix,
+        makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many"),
+      ];
       // `targetClassNames` is the near-end primary classes reaching a path, not the path's own far end
       // (unlike `makeSource`'s shortcut elsewhere in this file) — using the primary class here keeps the
       // validated prefix's inherited value unambiguous.
@@ -1410,8 +1447,11 @@ describe("buildBaseQuery", () => {
     });
 
     it("joins a selected 1:1 prefix and its selected 1:many leaf as independent paths", async () => {
-      const prefix = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
-      const path = [...prefix, makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many")];
+      const prefix: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
+      const path: NonEmptyRelationshipPath = [
+        ...prefix,
+        makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many"),
+      ];
       const source: ContentSource = {
         target: { primaryClass },
         resolvedPrimaryClasses: [primaryClass],
@@ -1438,7 +1478,7 @@ describe("buildBaseQuery", () => {
     });
 
     it("joins input-only paths once when multiple external input groups share them", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
       const source = makeSource([]);
       source.resolvedExternalInputs = [
         { providerId: "first_v1", inputKey: "name", paths: [{ path, targetClassNames: [primaryClass] }] },
@@ -1457,8 +1497,8 @@ describe("buildBaseQuery", () => {
     });
 
     it("ignores a propertySelectorPaths entry that is not a prefix of any resolved path", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
-      const unrelated = [makeStep(primaryClass, "TestSchema.RelOther", "TestSchema.Other")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const unrelated: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOther", "TestSchema.Other")];
       const source: ContentSource = {
         target: { primaryClass },
         resolvedPrimaryClasses: [primaryClass],
@@ -1481,23 +1521,12 @@ describe("buildBaseQuery", () => {
       expect(result.anchor.parts.relatedClassAliases.size).to.equal(1);
     });
 
-    it("ignores an empty (direct-property) propertySelectorPaths entry", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
-
-      const result = await buildBaseQuery({
-        schemaProvider,
-        source: makeSource([path]),
-        includeRelatedJoins: true,
-        propertySelectorPaths: [[], path],
-      });
-
-      expect(result.anchor.paths).to.deep.equal([{ path, targetClassNames: ["TestSchema.One"] }]);
-      expect(result.anchor.parts.relatedClassAliases.size).to.equal(1);
-    });
-
     it("joins a prefix once when it is both its own declared path and a longer selected path's prefix", async () => {
-      const prefix = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
-      const path = [...prefix, makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many")];
+      const prefix: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.Mid")];
+      const path: NonEmptyRelationshipPath = [
+        ...prefix,
+        makeStep("TestSchema.Mid", "TestSchema.RelMany", "TestSchema.Many"),
+      ];
       const source: ContentSource = {
         target: { primaryClass },
         resolvedPrimaryClasses: [primaryClass],
@@ -1533,19 +1562,18 @@ describe("buildBaseQuery", () => {
   });
 
   describe("value filters on split paths", () => {
-    function makeIndexedOneToOnePath(index: number): RelationshipPath {
+    function makeIndexedOneToOnePath(index: number): NonEmptyRelationshipPath {
       return [makeStep(primaryClass, `TestSchema.Rel${index}`, `TestSchema.Target${index}`)];
     }
 
-    function makeIndexedOneToOneFilter(path: RelationshipPath, index: number): ContentValueFilter {
+    function makeIndexedOneToOneFilter(path: NonEmptyRelationshipPath, index: number): ContentValueFilter {
       return {
         field: makePropertyField({
           propertyName: "Name",
           propertyClassName: `TestSchema.Target${index}`,
-          pathFromTarget: path,
+          related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
           valueClassNames: [`TestSchema.Target${index}`],
           primaryClassNames: [primaryClass],
-          pathCardinality: "one",
         }),
         operator: "is-equal",
         value: `value-${index}`,
@@ -1553,7 +1581,7 @@ describe("buildBaseQuery", () => {
     }
 
     it("keeps fitting 1:1 filters joined and spills overflow filters to existential subqueries", async () => {
-      const paths = Array.from({ length: 21 }, (_, index) => makeIndexedOneToOnePath(index));
+      const paths = Array.from({ length: 8 }, (_, index) => makeIndexedOneToOnePath(index));
       const oneToOneFilters = paths.map((path, index) => makeIndexedOneToOneFilter(path, index));
       const oneToManyPath = makeOneToManyPath();
       const filters: ContentValueFilter[] = [
@@ -1563,34 +1591,37 @@ describe("buildBaseQuery", () => {
 
       const result = await buildBaseQuery({
         schemaProvider,
-        source: makeSource([paths[20]]),
+        source: makeSource([paths[7]]),
         includeRelatedJoins: true,
-        propertySelectorPaths: [paths[20]],
+        propertySelectorPaths: [paths[7]],
         filters,
       });
 
-      // FROM + the reserved paging IdSet join consume 2 tables, leaving room for 20 three-table outer
-      // link paths. The 21st 1:1 filter and the 1:many filter use independent EXISTS scopes.
-      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(40);
-      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel20]");
+      // The primary (3) + paging IdSet (1) consume 4 tables. An outer link path costs its relationship
+      // (2) + 2 target classes × 3 tables = 8, so 7 paths fit. The 8th 1:1 filter and the
+      // 1:many filter use independent EXISTS scopes.
+      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(14);
+      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel7]");
       expect(result.anchor.parts.joins).to.not.include("[TestSchema].[RelMany]");
-      expect(result.anchor.parts.where).to.include("EXISTS (SELECT 1 FROM [TestSchema].[Rel20]");
+      expect(result.anchor.parts.where).to.include("EXISTS (SELECT 1 FROM [TestSchema].[Rel7]");
       expect(result.anchor.parts.where).to.include("EXISTS (SELECT 1 FROM [TestSchema].[RelMany]");
 
       // Selected overflow path is owned by an additional group instead of being pulled back onto anchor.
       expect(result.anchor.paths).to.deep.equal([]);
       expect(result.additional).to.have.length(1);
-      expect(result.additional![0].paths.map((entry) => entry.path)).to.deep.equal([[...paths[20]]]);
+      expect(result.additional![0].paths.map((entry) => entry.path)).to.deep.equal([[...paths[7]]]);
 
-      // 20 joined + overflow 1:1 + 1:many filters each own a distinct binding index.
-      expect(Object.keys(result.anchor.parts.bindings!)).to.have.length(22);
-      for (let index = 0; index < 22; ++index) {
+      // 7 joined + overflow 1:1 + 1:many filters each own a distinct binding index.
+      expect(Object.keys(result.anchor.parts.bindings!)).to.have.length(9);
+      for (let index = 0; index < 9; ++index) {
         expect(result.anchor.parts.bindings).to.have.property(`${ECSQL_PREFIX}vf${index}`);
       }
     });
 
     it("uses the full JOIN budget in primaries-only mode", async () => {
-      const paths = Array.from({ length: 21 }, (_, index) => makeIndexedOneToOnePath(index));
+      // Primaries-only mode doesn't page through an IdSet, so it reserves 3 tables for FROM, leaving 61.
+      // Each filter path costs 8, so all 7 (56) are joined.
+      const paths = Array.from({ length: 7 }, (_, index) => makeIndexedOneToOnePath(index));
       const result = await buildBaseQuery({
         schemaProvider,
         source: makeSource([]),
@@ -1598,13 +1629,14 @@ describe("buildBaseQuery", () => {
         filters: paths.map((path, index) => makeIndexedOneToOneFilter(path, index)),
       });
 
-      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(42);
-      expect(result.anchor.parts.joins).to.include("[TestSchema].[Rel20]");
+      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(14);
+      expect(result.anchor.parts.joins).to.include("[TestSchema].[Rel6]");
       expect(result.anchor.parts.where).to.not.include("EXISTS");
     });
 
     it("spills overflowing 1:1 filters in primaries-only mode", async () => {
-      const paths = Array.from({ length: 22 }, (_, index) => makeIndexedOneToOnePath(index));
+      // 61 tables remain after FROM, and each path costs 8, so 7 fit (56) and the 8th (64) spills.
+      const paths = Array.from({ length: 8 }, (_, index) => makeIndexedOneToOnePath(index));
       const result = await buildBaseQuery({
         schemaProvider,
         source: makeSource([]),
@@ -1612,23 +1644,24 @@ describe("buildBaseQuery", () => {
         filters: paths.map((path, index) => makeIndexedOneToOneFilter(path, index)),
       });
 
-      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(42);
-      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel21]");
-      expect(result.anchor.parts.where).to.include("EXISTS (SELECT 1 FROM [TestSchema].[Rel21]");
+      expect(trimWhitespace(result.anchor.parts.joins).split("OUTER JOIN").length - 1).to.equal(14);
+      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel7]");
+      expect(result.anchor.parts.where).to.include("EXISTS (SELECT 1 FROM [TestSchema].[Rel7]");
     });
 
     it("evaluates an overflowing 1:1 is-null filter with the aggregate existential form", async () => {
-      const fittingPaths = Array.from({ length: 20 }, (_, index) => makeIndexedOneToOnePath(index));
-      const overflowPath = makeIndexedOneToOnePath(20);
+      // 60 tables remain after the anchor's reserves. Seven filter paths cost 56, so the 8th (the `is-null`
+      // one) spills to an existential subquery.
+      const fittingPaths = Array.from({ length: 7 }, (_, index) => makeIndexedOneToOnePath(index));
+      const overflowPath = makeIndexedOneToOnePath(7);
       const filters = fittingPaths.map((path, index) => makeIndexedOneToOneFilter(path, index));
       filters.push({
         field: makePropertyField({
           propertyName: "Name",
-          propertyClassName: "TestSchema.Target20",
-          pathFromTarget: overflowPath,
-          valueClassNames: ["TestSchema.Target20"],
+          propertyClassName: "TestSchema.Target7",
+          related: { pathFromTarget: overflowPath, pathCardinality: "one", propertyClassKind: "target" },
+          valueClassNames: ["TestSchema.Target7"],
           primaryClassNames: [primaryClass],
-          pathCardinality: "one",
         }),
         operator: "is-null",
       });
@@ -1641,12 +1674,12 @@ describe("buildBaseQuery", () => {
         filters,
       });
 
-      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel20]");
+      expect(result.anchor.parts.joins).to.not.include("[TestSchema].[Rel7]");
       const allPaths = [...fittingPaths, overflowPath];
       const sortedPathKeys = allPaths.map((path) => serializeRelationshipPath({ path })).sort();
-      const targetAlias = (path: RelationshipPath) =>
+      const targetAlias = (path: NonEmptyRelationshipPath) =>
         `${ECSQL_PREFIX}t${sortedPathKeys.indexOf(serializeRelationshipPath({ path }))}`;
-      const relationshipAlias = (path: RelationshipPath) =>
+      const relationshipAlias = (path: NonEmptyRelationshipPath) =>
         `${ECSQL_PREFIX}r${sortedPathKeys.indexOf(serializeRelationshipPath({ path }))}`;
       const joinedPredicates = fittingPaths
         .map((path, index) => `([${targetAlias(path)}].[Name] = :${ECSQL_PREFIX}vf${index})`)
@@ -1655,11 +1688,12 @@ describe("buildBaseQuery", () => {
       expect(trimWhitespace(result.anchor.parts.where!)).to.equal(
         trimWhitespace(`
           WHERE (${joinedPredicates}) AND (
-            (
-              SELECT COUNT(*) = 0 OR COUNT([${targetAlias(overflowPath)}].[Name]) < COUNT(*)
-              FROM [TestSchema].[Rel20] [${relationshipAlias(overflowPath)}]
-              INNER JOIN [TestSchema].[Target20] [${targetAlias(overflowPath)}] ON [${targetAlias(overflowPath)}].[ECInstanceId] = [${relationshipAlias(overflowPath)}].[TargetECInstanceId]
+            EXISTS (
+              SELECT COUNT(*)
+              FROM [TestSchema].[Rel7] [${relationshipAlias(overflowPath)}]
+              INNER JOIN [TestSchema].[Target7] [${targetAlias(overflowPath)}] ON [${targetAlias(overflowPath)}].[ECInstanceId] = [${relationshipAlias(overflowPath)}].[TargetECInstanceId]
               WHERE [${relationshipAlias(overflowPath)}].[SourceECInstanceId] = [this].[ECInstanceId]
+              HAVING COUNT(*) = 0 OR COUNT([${targetAlias(overflowPath)}].[Name]) < COUNT(*)
             )
           )
         `),
@@ -1844,17 +1878,17 @@ describe("buildBaseQuery", () => {
       ]);
       const navSchemaProvider = {
         getSchema: async () => ({ getClass: (className: string) => navClasses.get(className) }),
+        classDerivesFrom: () => false,
         getHiddenClassesTree: async () => [],
       } as unknown as ECSchemaProvider;
 
-      const path = [makeStep(primaryClass, "TestSchema.RelManyNav", "TestSchema.ManyNav")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelManyNav", "TestSchema.ManyNav")];
       const field = makePropertyField({
         propertyName: "Name",
         propertyClassName: "TestSchema.ManyNav",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "many", propertyClassKind: "target" },
         valueClassNames: ["TestSchema.ManyNav"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "many",
       });
 
       const result = await buildBaseQuery({
@@ -1883,10 +1917,9 @@ describe("buildBaseQuery", () => {
       const field = makePropertyField({
         propertyName: "RelProp",
         propertyClassName: "TestSchema.RelMany",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "many", propertyClassKind: "relationship" },
         valueClassNames: ["TestSchema.RelMany"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "many",
       });
 
       const result = await buildBaseQuery({
@@ -1913,15 +1946,14 @@ describe("buildBaseQuery", () => {
     });
 
     it("evaluates a path forced 1:many by a `many` hint with an existential subquery for filtering", async () => {
-      const path = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
+      const path: NonEmptyRelationshipPath = [makeStep(primaryClass, "TestSchema.RelOne", "TestSchema.One")];
       const cardinalityHints = new Map<string, CardinalityHint>([[serializeRelationshipPath({ path }), "many"]]);
       const field = makePropertyField({
         propertyName: "Name",
         propertyClassName: "TestSchema.One",
-        pathFromTarget: path,
+        related: { pathFromTarget: path, pathCardinality: "many", propertyClassKind: "target" },
         valueClassNames: ["TestSchema.One"],
         primaryClassNames: [primaryClass],
-        pathCardinality: "many",
       });
 
       const result = await buildBaseQuery({
@@ -1950,17 +1982,18 @@ describe("buildBaseQuery", () => {
     });
 
     it("keeps a filtered-and-selected path on the anchor even when other selected paths overflow", async () => {
-      const paths = Array.from({ length: 40 }, (_, i) => [
+      // The filtered path costs 8 and is reserved first. Of the 7 other paths, 6 fit in the remaining
+      // budget; ordinary packing would spill the filtered path instead and leave no room for one of them.
+      const paths = Array.from({ length: 8 }, (_, i): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.Rel${i}`, `TestSchema.Target${i}`),
       ]);
       const filteredPath = paths[paths.length - 1];
       const field = makePropertyField({
         propertyName: "Name",
-        propertyClassName: "TestSchema.Target39",
-        pathFromTarget: filteredPath,
-        valueClassNames: ["TestSchema.Target39"],
+        propertyClassName: "TestSchema.Target7",
+        related: { pathFromTarget: filteredPath, pathCardinality: "one", propertyClassKind: "target" },
+        valueClassNames: ["TestSchema.Target7"],
         primaryClassNames: [filteredPath[0].sourceClassName],
-        pathCardinality: "one",
       });
 
       const result = await buildBaseQuery({
@@ -1970,19 +2003,19 @@ describe("buildBaseQuery", () => {
         propertySelectorPaths: paths,
         filters: [{ field, operator: "is-equal", value: "A" }],
       });
-      const relationshipName = (p: { path: RelationshipPath }) => p.path[0].relationshipName;
+      const relationshipName = (p: { path: NonEmptyRelationshipPath }) => p.path[0].relationshipName;
 
-      // All 40 paths are accounted for
+      // All 8 paths are accounted for.
       expect(result.additional).to.have.length(1);
-      expect(result.anchor.paths.length + result.additional![0].paths.length).to.equal(40);
+      expect(result.anchor.paths.length + result.additional![0].paths.length).to.equal(8);
 
       // The filtered path is pre-seeded onto the anchor (its join is already reserved to evaluate the
       // filter), so it is never packed into an overflow group — only the other, unfiltered paths spill.
-      expect(result.anchor.paths.some((p) => relationshipName(p) === "TestSchema.Rel39")).to.equal(true);
-      expect(result.additional![0].paths.some((p) => relationshipName(p) === "TestSchema.Rel39")).to.equal(false);
+      expect(result.anchor.paths.some((p) => relationshipName(p) === "TestSchema.Rel7")).to.equal(true);
+      expect(result.additional![0].paths.some((p) => relationshipName(p) === "TestSchema.Rel7")).to.equal(false);
 
       const aliases = result.anchor.parts.relatedClassAliases.get(
-        "TestSchema.Primary-[TestSchema.Rel39]->TestSchema.Target39",
+        "TestSchema.Primary-[TestSchema.Rel7]->TestSchema.Target7",
       );
       expect(aliases).toBeDefined();
       expect(result.anchor.parts.where).to.equal(`WHERE [${aliases!.target}].[Name] = :${ECSQL_PREFIX}vf0`);
@@ -2010,11 +2043,12 @@ describe("buildBaseQuery", () => {
       expect(result.anchor.parts.joins).to.equal("");
       expect(trimWhitespace(result.anchor.parts.where!)).to.equal(
         trimWhitespace(`
-          WHERE (
-            SELECT COUNT(*) = 0 OR COUNT([${ECSQL_PREFIX}t0].[Name]) < COUNT(*)
+          WHERE EXISTS (
+            SELECT COUNT(*)
             FROM [TestSchema].[RelMany] [${ECSQL_PREFIX}r0]
             INNER JOIN [TestSchema].[Many] [${ECSQL_PREFIX}t0] ON [${ECSQL_PREFIX}t0].[ECInstanceId] = [${ECSQL_PREFIX}r0].[TargetECInstanceId]
             WHERE [${ECSQL_PREFIX}r0].[SourceECInstanceId] = [this].[ECInstanceId]
+            HAVING COUNT(*) = 0 OR COUNT([${ECSQL_PREFIX}t0].[Name]) < COUNT(*)
           )
         `),
       );
@@ -2045,34 +2079,32 @@ describe("buildBaseQuery", () => {
 });
 
 describe("buildTargetScopedQuery", () => {
-  it("evaluates the given and filtered calculated fields on the primary alias", async () => {
-    const createField = (id: string): CalculatedField => ({
+  it("evaluates the given calculated fields on the primary alias", async () => {
+    const field: CalculatedField = {
       category: { type: "target" },
       kind: "calculated",
-      id,
-      label: id,
+      id: "requested",
+      label: "requested",
       type: { kind: "primitive", type: "Double" },
       expression: "this.Length",
       sourceClassName: primaryClass,
       primaryClassNames: [primaryClass],
-    });
-    const requested = createField("requested");
-    const filtered = createField("filtered");
+    };
 
+    const parts = await buildTargetScopedQuery({ schemaProvider, target: { primaryClass }, field });
+
+    expect(parts.calculatedFieldAliases).to.deep.equal(new Map([["requested", "this"]]));
+  });
+
+  it("outer-joins a property field's related path", async () => {
     const parts = await buildTargetScopedQuery({
       schemaProvider,
       target: { primaryClass },
-      paths: [],
-      filters: [{ field: filtered, operator: "greater-than", value: 1 }],
-      calculatedFields: [requested],
+      field: makeOneToOneNameField(),
     });
 
-    expect(parts.calculatedFieldAliases).to.deep.equal(
-      new Map([
-        ["filtered", "this"],
-        ["requested", "this"],
-      ]),
-    );
+    expect(parts.relatedClassAliases.size).to.equal(1);
+    expect(parts.joins).to.contain("LEFT OUTER JOIN [TestSchema].[Target]");
   });
 
   describe("calculated fields declared on a class narrower than the target's", () => {
@@ -2098,9 +2130,7 @@ describe("buildTargetScopedQuery", () => {
       const parts = await buildTargetScopedQuery({
         schemaProvider: narrowingSchemaProvider,
         target: { primaryClass },
-        paths: [],
-        filters: [],
-        calculatedFields: [pumpField],
+        field: pumpField,
         primaryClassScope: { kind: "restricted", classNames: [pump, wall] },
       });
       expect(parts.calculatedFieldAliases).to.deep.equal(new Map([["flow", `${SOURCE_CLASS_ALIAS_PREFIX}0`]]));
@@ -2113,9 +2143,7 @@ describe("buildTargetScopedQuery", () => {
       const parts = await buildTargetScopedQuery({
         schemaProvider: narrowingSchemaProvider,
         target: { primaryClass },
-        paths: [],
-        filters: [],
-        calculatedFields: [pumpField],
+        field: pumpField,
         primaryClassScope: { kind: "restricted", classNames: [wall] },
       });
       expect(parts.calculatedFieldAliases.size).to.equal(0);
@@ -2124,17 +2152,21 @@ describe("buildTargetScopedQuery", () => {
   });
 
   it("uses a plain (polymorphic) FROM class selector by default", async () => {
-    const parts = await buildTargetScopedQuery({ schemaProvider, target: { primaryClass }, paths: [], filters: [] });
+    const parts = await buildTargetScopedQuery({
+      schemaProvider,
+      target: { primaryClass },
+      field: makePropertyField({ propertyName: "Name" }),
+    });
 
     expect(trimWhitespace(parts.from)).to.equal(`FROM [TestSchema].[Primary] [this]`);
+    expect(parts.joins).to.equal("");
   });
 
   it("scopes FROM to exactly the target's primary class for an `exact` scope", async () => {
     const parts = await buildTargetScopedQuery({
       schemaProvider,
       target: { primaryClass },
-      paths: [],
-      filters: [],
+      field: makePropertyField({ propertyName: "Name" }),
       primaryClassScope: { kind: "exact" },
     });
 
@@ -2145,8 +2177,7 @@ describe("buildTargetScopedQuery", () => {
     const parts = await buildTargetScopedQuery({
       schemaProvider,
       target: { primaryClass },
-      paths: [],
-      filters: [],
+      field: makePropertyField({ propertyName: "Name" }),
       primaryClassScope: { kind: "restricted", classNames: ["TestSchema.A1", "TestSchema.A2"] },
     });
 
@@ -2159,27 +2190,11 @@ describe("buildTargetScopedQuery", () => {
     );
   });
 
-  it("ANDs the class restriction with value filters", async () => {
-    const field = makePropertyField({ propertyName: "Name" });
-    const parts = await buildTargetScopedQuery({
-      schemaProvider,
-      target: { primaryClass },
-      paths: [],
-      filters: [{ field, operator: "is-not-null" }],
-      primaryClassScope: { kind: "restricted", classNames: ["TestSchema.A1"] },
-    });
-
-    expect(trimWhitespace(parts.where!)).to.equal(
-      `WHERE ([this].[ECClassId] IS (ONLY [TestSchema].[A1])) AND ([this].[Name] IS NOT NULL)`,
-    );
-  });
-
   it("omits the class restriction when the list is empty", async () => {
     const parts = await buildTargetScopedQuery({
       schemaProvider,
       target: { primaryClass },
-      paths: [],
-      filters: [],
+      field: makePropertyField({ propertyName: "Name" }),
       primaryClassScope: { kind: "restricted", classNames: [] },
     });
 

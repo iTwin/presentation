@@ -32,9 +32,9 @@ To migrate:
 
 - Replace imports of rendering components (`TreeRenderer`, `TreeNodeRenderer`, error renderers, action components) with the StrataKit equivalents imported from `@itwin/presentation-hierarchies-react/stratakit`.
 - Keep importing hooks and utilities (`useTree`, `useIModelTree`, `useIModelUnifiedSelectionTree`, localization helpers, etc.) from the root entry point.
-- Update peer dependencies in your application's `package.json`:
+- Update dependencies in your application's `package.json`:
   - **Remove** `@itwin/itwinui-react` - this package no longer has optional dependency on it. Keep it if other parts of your application still use iTwinUI directly.
-  - **Add** `@mui/material` (`^9.5.0`), `@stratakit/foundations` (`^1.0.4`), `@stratakit/icons` (`^0.4.7`), and `@stratakit/mui` (`^1.2.0`). These are optional peer dependencies required only when using the delivered components.
+  - **Add** `@mui/material` (`^9.5.0`), `@stratakit/foundations` (`^1.0.4`), `@stratakit/icons` (`^1.0.0`), and `@stratakit/mui` (`^1.2.0`). These are optional peer dependencies required only when using the delivered components.
   - **Bump React** to `^18.0.0 || ^19.0.0` if you are still on React `17` — React `17` is no longer supported.
 - **Switch to ESM.** The package no longer ships a CommonJS build and is published as ES modules only. Make sure your application and bundler consume it as ESM; `require("@itwin/presentation-hierarchies-react")` no longer works.
 

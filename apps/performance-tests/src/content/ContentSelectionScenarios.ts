@@ -74,9 +74,9 @@ export const FILTER_SCENARIOS: ContentSelectionScenario[] = [
         primaryClass: meta.physicalElementClassName,
         filterFieldPredicate: (field) =>
           field.propertyName === "UserLabel" &&
-          field.pathCardinality === "many" &&
-          field.pathFromTarget.length === 1 &&
-          field.pathFromTarget[0].targetClassName === meta.groupClassName,
+          field.related?.pathCardinality === "many" &&
+          field.related.pathFromTarget.length === 1 &&
+          field.related.pathFromTarget[0].targetClassName === meta.groupClassName,
         value: meta.groupUserLabel,
         expectedIds,
       });
@@ -95,10 +95,36 @@ export const FILTER_SCENARIOS: ContentSelectionScenario[] = [
         primaryClass: `${schema.name}.${schema.className}`,
         // Type aspects are related to the element through its type.
         filterFieldPredicate: (field) =>
-          field.propertyName === schema.aspectPropertyName && field.pathFromTarget.length === 2,
+          field.propertyName === schema.aspectPropertyName && field.related?.pathFromTarget.length === 2,
         // Aspect values are non-negative.
         value: -1,
         expectedIds: [],
+      });
+    },
+  }),
+
+  defineContentSelectionScenario({
+    name: "type-label filter",
+    imodelName: "50k elements with properties, types and aspects",
+    setup: async (context) => {
+      const { schema, typeClassName, typeUserLabelPrefix, elementCount, typeCount } = context.dataset.meta;
+      const primaryClass = `${schema.name}.${schema.className}` as const;
+      const value = `${typeUserLabelPrefix}_0`;
+      const expectedIds = await queryIds(
+        context.imodelAccess,
+        `SELECT e.ECInstanceId FROM ${primaryClass} e JOIN ${typeClassName} t ON t.ECInstanceId = e.TypeDefinition.Id WHERE t.UserLabel = '${value}'`,
+      );
+      expect(expectedIds).toHaveLength(elementCount / typeCount);
+      return setupFilteredQuery({
+        ...context,
+        primaryClass,
+        filterFieldPredicate: (field) =>
+          field.propertyName === "UserLabel" &&
+          field.related?.pathCardinality === "one" &&
+          field.related.pathFromTarget.length === 1 &&
+          field.related.pathFromTarget[0].targetClassName === typeClassName,
+        value,
+        expectedIds,
       });
     },
   }),

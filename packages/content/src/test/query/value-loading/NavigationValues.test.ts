@@ -7,6 +7,7 @@ import { firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { ECSQL_PREFIX } from "../../../content/InternalUtils.js";
 import { createNavigationValuePopulator } from "../../../content/query/value-loading/NavigationValues.js";
+import { createEntityClass, createMixinClass, createSchemaAccess } from "../../MetadataStubs.js";
 
 import type {
   ECSchemaProvider,
@@ -45,7 +46,14 @@ function createIModelAccess(handler: (query: ECSqlQueryDef) => ECSqlQueryRow[]) 
     };
     return iterator;
   });
-  const imodelAccess = { createQueryReader } as unknown as ECSqlQueryExecutor & ECSchemaProvider;
+  const imodelAccess = {
+    ...createSchemaAccess([
+      createEntityClass({ fullName: "Schema.B" }),
+      createEntityClass({ fullName: "Schema.C" }),
+      createMixinClass({ fullName: "Schema.M" }),
+    ]),
+    createQueryReader,
+  } as unknown as ECSqlQueryExecutor & ECSchemaProvider;
   return { imodelAccess, queries, createQueryReader, getClosedReaders: () => closedReaders };
 }
 
@@ -75,7 +83,6 @@ function selectorsOf(selectorTypes: Record<string, ValueDescriptor>): ContentDef
         id,
         propertyClassName: "Schema.A" as const,
         propertyName: id,
-        pathFromTarget: [],
         type,
         read: (_className: string, value: Value | null) => value ?? undefined,
       },
@@ -279,6 +286,24 @@ describe("createNavigationValuePopulator", () => {
       classAlias: `${ECSQL_PREFIX}nav_target`,
       className: "Schema.B",
     });
+  });
+
+  it("creates label clause without class name for a mixin target class", async () => {
+    const { imodelAccess } = createIModelAccess(() => [targetRow("0x2", "Schema.B", "target")]);
+    const createSelectClause = vi.fn(async ({ classAlias }: { classAlias: string }) => `[${classAlias}].[Label]`);
+    const [row] = await populate({
+      imodelAccess,
+      selectorTypes: { nav: { kind: "navigation", targetClassName: "Schema.M" } },
+      rows: [createRow({ nav: ["0x2"] })],
+      labelsFactory: { createSelectClause },
+    });
+
+    // label clauses are picked by class inheritance, which mixins don't fit into, so all clauses must be considered
+    expect(createSelectClause).toHaveBeenCalledExactlyOnceWith({
+      classAlias: `${ECSQL_PREFIX}nav_target`,
+      className: undefined,
+    });
+    expect(row.get("nav")).to.deep.equal([{ key: { className: "Schema.B", id: "0x2" }, label: "target" }]);
   });
 
   it("releases the lookup query reader", async () => {

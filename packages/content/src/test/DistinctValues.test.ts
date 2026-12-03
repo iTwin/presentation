@@ -18,6 +18,7 @@ import type {
   ECSqlQueryExecutor,
   ECSqlQueryRow,
   IInstanceLabelSelectClauseFactory,
+  NonEmptyArray,
   RelationshipPath,
   Value,
   ValueDescriptor,
@@ -34,10 +35,9 @@ function makePropertyField(props: Partial<PropertyField> & Pick<PropertyField, "
     type: props.type ?? { kind: "primitive", type: "String" },
     propertyClassName: props.propertyClassName ?? "TestSchema.Primary",
     propertyName: props.propertyName,
-    pathFromTarget: props.pathFromTarget ?? [],
+    ...(props.related ? { related: props.related } : {}),
     valueClassNames: props.valueClassNames ?? ["TestSchema.Primary"],
     primaryClassNames: props.primaryClassNames ?? ["TestSchema.Primary"],
-    pathCardinality: "one",
   };
 }
 
@@ -51,6 +51,7 @@ const schemaProvider = {
       fullName: `${schemaName}.${className}`,
       getProperties: () => [],
       isRelationshipClass: () => className.startsWith("Rel"),
+      isMixin: () => className.startsWith("Mixin"),
       source: { multiplicity: { lowerLimit: 0, upperLimit: 1 } },
       target: { multiplicity: { lowerLimit: 0, upperLimit: className.includes("Many") ? 2 : 1 } },
     }),
@@ -378,13 +379,17 @@ describe("getDistinctFieldValues", () => {
       const field = makePropertyField({
         propertyName: "PropRelated",
         propertyClassName: "TestSchema.Target",
-        pathFromTarget: [
-          {
-            sourceClassName: derived.fullName,
-            targetClassName: "TestSchema.Target",
-            relationshipName: "TestSchema.Rel",
-          },
-        ],
+        related: {
+          pathFromTarget: [
+            {
+              sourceClassName: derived.fullName,
+              targetClassName: "TestSchema.Target",
+              relationshipName: "TestSchema.Rel",
+            },
+          ],
+          pathCardinality: "one",
+          propertyClassKind: "target",
+        },
         primaryClassNames: [a1.fullName, a2.fullName],
       });
 
@@ -766,36 +771,45 @@ describe("buildDistinctValuesQuery", () => {
     expect(query.bindings).toBeUndefined();
   });
 
-  it("resolves a related property column against the target alias", async () => {
-    const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")];
-    const field = makePropertyField({
-      propertyName: "Name",
-      propertyClassName: "TestSchema.Target",
-      pathFromTarget: path,
-      valueClassNames: ["TestSchema.Target"],
-    });
+  it.each([
+    { propertyClassKind: "target", propertyClassName: "TestSchema.Target", propertyName: "Name", alias: "t0" },
+    { propertyClassKind: "relationship", propertyClassName: "TestSchema.Rel", propertyName: "Weight", alias: "r0" },
+  ] as const)(
+    "resolves a related property column against the $propertyClassKind alias",
+    async ({ propertyClassKind, propertyClassName, propertyName, alias }) => {
+      const field = makePropertyField({
+        propertyName,
+        propertyClassName,
+        related: {
+          pathFromTarget: [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Target")],
+          pathCardinality: "one",
+          propertyClassKind,
+        },
+        valueClassNames: [propertyClassName],
+      });
 
-    const query = await buildDistinctValuesQuery({
-      schemaProvider,
-      target,
-      field,
-      labelsFactory,
-      primaryClassScope: { kind: "exact" },
-    });
+      const query = await buildDistinctValuesQuery({
+        schemaProvider,
+        target,
+        field,
+        labelsFactory,
+        primaryClassScope: { kind: "exact" },
+      });
 
-    expect(trimWhitespace(query.ecsql)).to.equal(
-      trimWhitespace(`
-        SELECT DISTINCT [${ECSQL_PREFIX}t0].[Name]
-        FROM ONLY [TestSchema].[Primary] [this]
-        LEFT OUTER JOIN (
-          SELECT [${ECSQL_PREFIX}r0].*
-          FROM [TestSchema].[Rel] [${ECSQL_PREFIX}r0]
-          INNER JOIN [TestSchema].[Target] [${ECSQL_PREFIX}t0] ON [${ECSQL_PREFIX}t0].[ECInstanceId] = [${ECSQL_PREFIX}r0].[TargetECInstanceId]
-        ) [${ECSQL_PREFIX}r0] ON [${ECSQL_PREFIX}r0].[SourceECInstanceId] = [this].[ECInstanceId]
-        LEFT OUTER JOIN [TestSchema].[Target] [${ECSQL_PREFIX}t0] ON [${ECSQL_PREFIX}t0].[ECInstanceId] = [${ECSQL_PREFIX}r0].[TargetECInstanceId]
-      `),
-    );
-  });
+      expect(trimWhitespace(query.ecsql)).to.equal(
+        trimWhitespace(`
+          SELECT DISTINCT [${ECSQL_PREFIX}${alias}].[${propertyName}]
+          FROM ONLY [TestSchema].[Primary] [this]
+          LEFT OUTER JOIN (
+            SELECT [${ECSQL_PREFIX}r0].*
+            FROM [TestSchema].[Rel] [${ECSQL_PREFIX}r0]
+            INNER JOIN [TestSchema].[Target] [${ECSQL_PREFIX}t0] ON [${ECSQL_PREFIX}t0].[ECInstanceId] = [${ECSQL_PREFIX}r0].[TargetECInstanceId]
+          ) [${ECSQL_PREFIX}r0] ON [${ECSQL_PREFIX}r0].[SourceECInstanceId] = [this].[ECInstanceId]
+          LEFT OUTER JOIN [TestSchema].[Target] [${ECSQL_PREFIX}t0] ON [${ECSQL_PREFIX}t0].[ECInstanceId] = [${ECSQL_PREFIX}r0].[TargetECInstanceId]
+        `),
+      );
+    },
+  );
 
   it("builds a SELECT DISTINCT for a calculated field, substituting the target alias and merging bindings", async () => {
     const field: CalculatedField = {
@@ -850,11 +864,13 @@ describe("buildDistinctValuesQuery", () => {
   });
 
   it("wraps the inner query's own related path joins when the navigation property itself is related", async () => {
-    const path = [makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Other")];
+    const path: NonEmptyArray<RelationshipPath[number]> = [
+      makeStep(primaryClass, "TestSchema.Rel", "TestSchema.Other"),
+    ];
     const field = makePropertyField({
       propertyName: "Parent",
       propertyClassName: "TestSchema.Other",
-      pathFromTarget: path,
+      related: { pathFromTarget: path, pathCardinality: "one", propertyClassKind: "target" },
       valueClassNames: ["TestSchema.Other"],
       type: { kind: "navigation", targetClassName: "TestSchema.Target" },
     });
@@ -907,6 +923,29 @@ describe("buildDistinctValuesQuery", () => {
       className: "TestSchema.Target",
     });
     expect(query.ecsql).to.include(`'TestSchema.Target' || [navTarget].[Code]`);
+  });
+
+  it("creates the navigation target's label clause without class name when the target class is a mixin", async () => {
+    const field = makePropertyField({
+      propertyName: "Parent",
+      type: { kind: "navigation", targetClassName: "TestSchema.MixinTarget" },
+    });
+    const customLabelsFactory: IInstanceLabelSelectClauseFactory = {
+      createSelectClause: vi.fn(async ({ classAlias }) => `[${classAlias}].[Code]`),
+    };
+
+    await buildDistinctValuesQuery({
+      schemaProvider,
+      target,
+      field,
+      labelsFactory: customLabelsFactory,
+      primaryClassScope: { kind: "exact" },
+    });
+
+    expect(customLabelsFactory.createSelectClause).toHaveBeenCalledWith({
+      classAlias: "navTarget",
+      className: undefined,
+    });
   });
 
   it("selects a whole point column", async () => {

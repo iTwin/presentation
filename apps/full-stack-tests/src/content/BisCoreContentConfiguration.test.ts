@@ -38,7 +38,7 @@ import {
 } from "./Utils.js";
 
 import type { ElementAspectProps, ExternalSourceProps } from "@itwin/core-common";
-import type { RelationshipPath } from "@itwin/presentation-shared";
+import type { NonEmptyRelationshipPath } from "@itwin/presentation-content";
 
 /**
  * `BisCore.RepositoryLink`'s *visible* property-field surface.
@@ -236,7 +236,7 @@ describe("Content", () => {
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
 
-      const uniqueAspectPath: RelationshipPath = [
+      const uniqueAspectPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: uniqueAspectClassName,
@@ -256,7 +256,7 @@ describe("Content", () => {
         ],
       });
 
-      const multiAspectPath: RelationshipPath = [
+      const multiAspectPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: multiAspectClassName,
@@ -277,7 +277,7 @@ describe("Content", () => {
         ],
       });
 
-      const linkPath: RelationshipPath = [
+      const linkPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: "BisCore.RepositoryLink",
@@ -290,7 +290,7 @@ describe("Content", () => {
         expect: repositoryLinkFieldValidators({ category: ["Repository Link"] }),
       });
 
-      const modelSourcePath: RelationshipPath = [
+      const modelSourcePath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: "BisCore.PhysicalModel",
@@ -363,7 +363,7 @@ describe("Content", () => {
       const provider = createContentProvider({ imodelAccess, sources, config });
       const descriptor = await provider.getContentDescriptor();
 
-      const groupLinkPath: RelationshipPath = [
+      const groupLinkPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: "Generic.Group",
@@ -378,7 +378,7 @@ describe("Content", () => {
       ];
       validateVisibleFieldsAtPath({
         descriptor,
-        path: groupLinkPath.slice(0, 1),
+        path: [groupLinkPath[0]],
         expect: [
           PropertyFieldValidator.create({
             propertyClassName: "BisCore.Element",
@@ -407,7 +407,7 @@ describe("Content", () => {
       });
 
       const [item] = await collect(provider.getItems());
-      const groupPath = groupLinkPath.slice(0, 1);
+      const groupPath: NonEmptyRelationshipPath = [groupLinkPath[0]];
       const groupLabelField = getPropertyFieldsByPath(descriptor, groupPath).find(
         (field) => field.propertyName === "UserLabel",
       )!;
@@ -499,7 +499,7 @@ describe("Content", () => {
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
 
-      const externalSourceAspectPath: RelationshipPath = [
+      const externalSourceAspectPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: "BisCore.ExternalSourceAspect",
@@ -521,7 +521,7 @@ describe("Content", () => {
         ],
       });
 
-      const documentLinkPath: RelationshipPath = [
+      const documentLinkPath: NonEmptyRelationshipPath = [
         ...externalSourceAspectPath,
         {
           sourceClassName: "BisCore.ExternalSourceAspect",
@@ -545,7 +545,7 @@ describe("Content", () => {
         }),
       });
 
-      const secondarySourcesPath: RelationshipPath = [
+      const secondarySourcesPath: NonEmptyRelationshipPath = [
         ...externalSourceAspectPath,
         {
           sourceClassName: "BisCore.ExternalSourceAspect",
@@ -568,6 +568,120 @@ describe("Content", () => {
         path: secondarySourcesPath,
         expect: repositoryLinkNameAndPathValidators({ category: ["Source Information", "Secondary Sources"] }),
       });
+    });
+
+    it("filters by type label when related columns exceed the join budget", async () => {
+      const { imodelConnection, matching, different, untyped, nullLabel } = await buildTestIModel(
+        "TypeFilterWithManyAspects",
+        async (imodel, testName) => {
+          const schema = await importSchema(
+            testName,
+            imodel,
+            `
+              <ECSchemaReference name="BisCore" version="01.00.16" alias="bis" />
+              <ECEntityClass typeName="MyElement"><BaseClass>bis:PhysicalElement</BaseClass></ECEntityClass>
+              ${Array.from(
+                { length: 70 },
+                (_, index) => `
+                <ECEntityClass typeName="Aspect${index}">
+                  <BaseClass>bis:ElementUniqueAspect</BaseClass>
+                  <ECProperty propertyName="Value" typeName="int" />
+                </ECEntityClass>
+              `,
+              ).join("")}
+            `,
+          );
+          return withEditTxn(imodel, (txn) => {
+            const categoryKey = insertSpatialCategory({ txn, codeValue: "Category" });
+            const partitionKey = insertPhysicalPartition({ txn, codeValue: "Model", parentId: IModel.rootSubjectId });
+            const modelKey = insertPhysicalSubModel({ txn, modeledElementId: partitionKey.id });
+            const matchingType = insertPhysicalType({ txn, userLabel: "Matching" });
+            const differentType = insertPhysicalType({ txn, userLabel: "Different" });
+            const nullLabelType = insertPhysicalType({ txn });
+            const elementProps = {
+              txn,
+              modelId: modelKey.id,
+              categoryId: categoryKey.id,
+              classFullName: schema.items.MyElement.fullName,
+            };
+            const matchingElement = insertPhysicalElement({
+              ...elementProps,
+              userLabel: "First",
+              typeDefinitionId: matchingType.id,
+            });
+            const differentElement = insertPhysicalElement({ ...elementProps, typeDefinitionId: differentType.id });
+            const untypedElement = insertPhysicalElement(elementProps);
+            const nullLabelElement = insertPhysicalElement({ ...elementProps, typeDefinitionId: nullLabelType.id });
+            for (let index = 0; index < 70; ++index) {
+              for (const id of [matchingElement.id, matchingType.id]) {
+                txn.insertAspect({
+                  classFullName: schema.items[`Aspect${index}`].fullName,
+                  element: { id },
+                  value: index,
+                } as ElementAspectProps);
+              }
+            }
+            return {
+              matching: matchingElement,
+              different: differentElement,
+              untyped: untypedElement,
+              nullLabel: nullLabelElement,
+            };
+          });
+        },
+      );
+
+      const imodelAccess = createContentIModelAccess(imodelConnection);
+      const config = await createIModelContentConfiguration({ imodelAccess });
+      const sources = await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: matching.className }],
+        config,
+      });
+      const provider = createContentProvider({ imodelAccess, sources, config });
+      const labelFields = getPropertyFieldsByName(await provider.getContentDescriptor(), "UserLabel");
+      const typeLabelFields = labelFields.filter(
+        (candidate) => candidate.related?.pathFromTarget[0].relationshipName === "BisCore.PhysicalElementIsOfType",
+      );
+      expect(typeLabelFields).toHaveLength(1);
+      const [typeLabelField] = typeLabelFields;
+
+      const directField = labelFields.find((candidate) => !candidate.related);
+      expect(directField).toBeDefined();
+      if (!directField) {
+        throw new Error("Missing element label field");
+      }
+
+      const scenarios: Array<{
+        filters: NonNullable<Parameters<typeof provider.getSize>[0]>["filters"];
+        ids: string[];
+      }> = [
+        { filters: [{ field: typeLabelField, operator: "is-equal", value: "Matching" }], ids: [matching.id] },
+        { filters: [{ field: typeLabelField, operator: "is-not-equal", value: "Matching" }], ids: [different.id] },
+        { filters: [{ field: typeLabelField, operator: "is-null" }], ids: [untyped.id, nullLabel.id] },
+        { filters: [{ field: typeLabelField, operator: "is-not-null" }], ids: [matching.id, different.id] },
+        { filters: [{ field: typeLabelField, operator: "is-equal", value: "Missing" }], ids: [] },
+        {
+          filters: [
+            { field: typeLabelField, operator: "is-equal", value: "Matching" },
+            { field: directField, operator: "is-equal", value: "First" },
+          ],
+          ids: [matching.id],
+        },
+      ];
+      for (const { filters, ids } of scenarios) {
+        expect(await provider.getSize({ filters })).toBe(ids.length);
+        expect((await collect(provider.getInstanceKeys({ filters }))).map((key) => key.id)).toEqual(ids);
+        expect((await collect(provider.getItems({ filters }))).map((item) => item.primaryKey.id)).toEqual(ids);
+      }
+
+      const sortedItems = await collect(
+        provider.getItems({
+          filters: [{ field: typeLabelField, operator: "is-equal" as const, value: "Matching" }],
+          sorting: [{ field: typeLabelField, direction: "asc" }],
+        }),
+      );
+      expect(sortedItems.map((item) => item.primaryKey.id)).toEqual([matching.id]);
     });
 
     it("adds 3d type-definition fields, keeps the schema-provided PhysicalMaterial label, and hides internal DefinitionElement/TypeDefinitionElement properties", async () => {
@@ -601,7 +715,7 @@ describe("Content", () => {
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
 
-      const typeDefinitionPath: RelationshipPath = [
+      const typeDefinitionPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.PhysicalElement",
           targetClassName: "Generic.PhysicalType",
@@ -647,10 +761,10 @@ describe("Content", () => {
       const descriptor = await createContentProvider({ imodelAccess, sources, config }).getContentDescriptor();
 
       const userLabelFields = getPropertyFieldsByName(descriptor, "UserLabel").filter(
-        (field) => field.pathFromTarget[0]?.relationshipName === "BisCore.PhysicalElementIsOfType",
+        (field) => field.related?.pathFromTarget[0].relationshipName === "BisCore.PhysicalElementIsOfType",
       );
       expect(userLabelFields).toHaveLength(1);
-      expect(userLabelFields[0].pathFromTarget[0].sourceClassName).toBe("BisCore.PhysicalElement");
+      expect(userLabelFields[0].related?.pathFromTarget[0].sourceClassName).toBe("BisCore.PhysicalElement");
       // Both targets reach the type definition and share the field.
       expect(
         sources.map((source) =>
@@ -713,7 +827,7 @@ describe("Content", () => {
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
 
-      const nestedAspectPath: RelationshipPath = [
+      const nestedAspectPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.PhysicalElement",
           targetClassName: "Generic.PhysicalType",
@@ -822,7 +936,7 @@ describe("Content", () => {
           category: fallback,
         }),
       ];
-      const uniquePath: RelationshipPath = [
+      const uniquePath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: uniqueAspectClassName,
@@ -834,7 +948,7 @@ describe("Content", () => {
         path: uniquePath,
         expect: aspectValidators(uniqueAspectClassName, ["Point Control Category"], ["Unique Aspect Class"]),
       });
-      const multiPath: RelationshipPath = [
+      const multiPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.Element",
           targetClassName: multiAspectClassName,
@@ -848,7 +962,7 @@ describe("Content", () => {
         expect: aspectValidators(multiAspectClassName, ["Point Control Category"], ["Multi Aspect Class"]),
       });
       // On the element's type definition (reached recursively), the owning context is its class category.
-      const nestedPath: RelationshipPath = [
+      const nestedPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.PhysicalElement",
           targetClassName: "Generic.PhysicalType",
@@ -872,7 +986,7 @@ describe("Content", () => {
 
       // Placement doesn't change which values are loaded.
       const [item] = await collect(provider.getItems());
-      const valueAt = (path: RelationshipPath, propertyName: string) =>
+      const valueAt = (path: NonEmptyRelationshipPath, propertyName: string) =>
         item.getValue(getPropertyFieldsByPath(descriptor, path).find((f) => f.propertyName === propertyName)!);
       expect(valueAt(uniquePath, "Categorized")).toBe(`unique ${elementClassName}`);
       expect(valueAt(uniquePath, "Uncategorized")).toBe("unique uncategorized");
@@ -920,7 +1034,7 @@ describe("Content", () => {
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
 
-      const typeDefinitionPath: RelationshipPath = [
+      const typeDefinitionPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.GeometricElement2d",
           targetClassName: "Generic.PhysicalType",
@@ -929,7 +1043,7 @@ describe("Content", () => {
       ];
       validateVisibleFieldsAtPath({ descriptor, path: typeDefinitionPath, expect: physicalTypeFieldValidators() });
 
-      const representedElementPath: RelationshipPath = [
+      const representedElementPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.DrawingGraphic",
           targetClassName: "Generic.PhysicalObject",
@@ -1035,7 +1149,7 @@ describe("Content", () => {
 
       // A request for every 3d element reaches the declaration that only applies to graphical elements,
       // and the resolved path starts at the class it applies to.
-      const representedElementPath: RelationshipPath = [
+      const representedElementPath: NonEmptyRelationshipPath = [
         {
           sourceClassName: "BisCore.GraphicalElement3d",
           targetClassName: representedKey.className,

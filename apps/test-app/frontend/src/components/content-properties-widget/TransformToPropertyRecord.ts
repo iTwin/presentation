@@ -107,7 +107,10 @@ function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefin
     ];
   }
   const { fields } = entry;
-  const { pathFromTarget, category } = fields[0];
+  const {
+    related: { pathFromTarget },
+    category,
+  } = fields[0];
   const instances = entry.values.find((itemInstances) => itemInstances.length > 0) ?? [];
   const categoryDefinition = category.type === "category" ? categories[category.id] : undefined;
   if (!categoryDefinition || categoryDefinition.parent) {
