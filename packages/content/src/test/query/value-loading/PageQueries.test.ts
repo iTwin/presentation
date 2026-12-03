@@ -52,12 +52,17 @@ function createProjection(overrides?: {
   sort?: SelectProjection["sort"];
   bindings?: SelectProjection["bindings"];
 }): SelectProjection {
-  const primaryKey = overrides?.primaryKey ?? { className: "pres_primary_class", id: "pres_primary_id" };
+  const primaryKey = overrides?.primaryKey ?? {
+    className: "pres_primary_class_name",
+    classId: "pres_primary_class_id",
+    id: "pres_primary_instance_id",
+  };
   const propertyBlobs = overrides?.propertyBlobs ?? { "Schema.A.Code": "this" };
   const calculatedValues = overrides?.calculatedValues ?? {};
   const sort = overrides?.sort ?? [];
   const select = [
     `ec_classname([this].[ECClassId], 's.c') AS [${primaryKey.className}]`,
+    `[this].[ECClassId] AS [${primaryKey.classId}]`,
     `[this].[ECInstanceId] AS [${primaryKey.id}]`,
     ...[...new Set(Object.values(propertyBlobs))].map((alias) => `[${alias}].$ AS [${alias}]`),
     ...sort.map((entry) => `[this].$->[${entry.fieldId.split(".").pop() ?? entry.fieldId}] AS [${entry.column}]`),
@@ -107,18 +112,19 @@ function createPlan(overrides?: {
 
 describe("buildAnchorPageQuery", () => {
   it("wraps the projection in a derived table with tie-breaker ordering and a page limit", () => {
-    const query = buildAnchorPageQuery({ plan: createPlan(), sorting: [] });
+    const query = buildAnchorPageQuery({ plan: createPlan() });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
           SELECT
-            ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-            [this].[ECInstanceId] AS [pres_primary_id],
+            ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+            [this].[ECClassId] AS [pres_primary_class_id],
+            [this].[ECInstanceId] AS [pres_primary_instance_id],
             [this].$ AS [this]
           FROM [Schema].[A] [this]
         ) [${QUERY_ALIAS}]
-        ORDER BY [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
+        ORDER BY [${QUERY_ALIAS}].[pres_primary_class_id] ASC, [${QUERY_ALIAS}].[pres_primary_instance_id] ASC
         LIMIT ${PAGE_SIZE}
       `),
     );
@@ -127,73 +133,46 @@ describe("buildAnchorPageQuery", () => {
   it("merges group and projection bindings", () => {
     const baseQuery = createBaseQueryGroup({ bindings: { a: { type: "int", value: 1 } } });
     const projection = createProjection({ bindings: { b: { type: "int", value: 2 } } });
-    const query = buildAnchorPageQuery({ plan: createPlan({ anchor: { baseQuery, projection } }), sorting: [] });
+    const query = buildAnchorPageQuery({ plan: createPlan({ anchor: { baseQuery, projection } }) });
     expect(query.bindings).to.deep.equal({ a: { type: "int", value: 1 }, b: { type: "int", value: 2 } });
   });
 
-  it("prepends sort keys before the primary-key tie-breakers", () => {
-    const projection = createProjection({ sort: [sortColumn] });
-    const query = buildAnchorPageQuery({ plan: createPlan({ anchor: { projection } }), sorting });
+  it("continues unsorted keyset paging from the last primary key", () => {
+    const cursor: Cursor = { sortValues: [], primaryKey: { classId: "0x10", id: "0x1" } };
+    const query = buildAnchorPageQuery({ plan: createPlan(), cursor });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
           SELECT
-            ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-            [this].[ECInstanceId] AS [pres_primary_id],
-            [this].$ AS [this],
-            [this].$->[Code] AS [pres_sort_0]
-          FROM [Schema].[A] [this]
-        ) [${QUERY_ALIAS}]
-        ORDER BY [${QUERY_ALIAS}].[pres_sort_0] ASC, [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
-        LIMIT ${PAGE_SIZE}
-      `),
-    );
-  });
-
-  it("adds a keyset WHERE with cursor bindings when a cursor is supplied", () => {
-    const projection = createProjection({ sort: [sortColumn] });
-    const cursor: Cursor = { sortValues: ["A"], primaryKey: { className: "Schema.A", id: "0x1" } };
-    const query = buildAnchorPageQuery({ plan: createPlan({ anchor: { projection } }), sorting, cursor });
-    expect(trimWhitespace(query.ecsql)).to.equal(
-      trimWhitespace(`
-        SELECT [${QUERY_ALIAS}].*
-        FROM (
-          SELECT
-            ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-            [this].[ECInstanceId] AS [pres_primary_id],
-            [this].$ AS [this],
-            [this].$->[Code] AS [pres_sort_0]
+            ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+            [this].[ECClassId] AS [pres_primary_class_id],
+            [this].[ECInstanceId] AS [pres_primary_instance_id],
+            [this].$ AS [this]
           FROM [Schema].[A] [this]
         ) [${QUERY_ALIAS}]
         WHERE
-          [${QUERY_ALIAS}].[pres_sort_0] > :pres_keyset_0
-          OR ([${QUERY_ALIAS}].[pres_sort_0] = :pres_keyset_0 AND [${QUERY_ALIAS}].[pres_primary_class] > :pres_keyset_1)
-          OR ([${QUERY_ALIAS}].[pres_sort_0] = :pres_keyset_0 AND [${QUERY_ALIAS}].[pres_primary_class] = :pres_keyset_1 AND [${QUERY_ALIAS}].[pres_primary_id] > :pres_keyset_2)
-        ORDER BY [${QUERY_ALIAS}].[pres_sort_0] ASC, [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
+          [${QUERY_ALIAS}].[pres_primary_class_id] > :pres_keyset_0
+          OR ([${QUERY_ALIAS}].[pres_primary_class_id] = :pres_keyset_0 AND [${QUERY_ALIAS}].[pres_primary_instance_id] > :pres_keyset_1)
+        ORDER BY [${QUERY_ALIAS}].[pres_primary_class_id] ASC, [${QUERY_ALIAS}].[pres_primary_instance_id] ASC
         LIMIT ${PAGE_SIZE}
       `),
     );
-    // One binding per ordered column: sort key, then the two primary-key tie-breakers.
-    expect(query.bindings).to.deep.include({
-      ["pres_keyset_0"]: { type: "string", value: "A" },
-      ["pres_keyset_1"]: { type: "string", value: "Schema.A" },
-      ["pres_keyset_2"]: { type: "id", value: "0x1" },
+    expect(query.bindings).toEqual({
+      pres_keyset_0: { type: "id", value: "0x10" },
+      pres_keyset_1: { type: "id", value: "0x1" },
     });
   });
 });
 
 describe("buildKeyStreamQuery", () => {
-  it.each<Cursor | undefined>([undefined, { sortValues: ["A"], primaryKey: { className: "Schema.A", id: "0x1" } }])(
-    "rejects an empty plan list with cursor=%j",
-    (cursor) => {
-      expect(() => buildKeyStreamQuery({ plans: [], sorting, cursor })).to.throw(
-        "Cannot build a key stream query without source plans.",
-      );
-    },
-  );
+  it("rejects an empty plan list", () => {
+    expect(() => buildKeyStreamQuery({ plans: [], sorting })).to.throw(
+      "Cannot build a key stream query without source plans.",
+    );
+  });
 
-  it("unions the sources' key streams under a single ordering and page limit", () => {
+  it("unions the sources' key streams under a single ordering without a page limit", () => {
     const query = buildKeyStreamQuery({ plans: [createPlan(), createPlan()], sorting });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
@@ -201,20 +180,21 @@ describe("buildKeyStreamQuery", () => {
         FROM (
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id]
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id]
             FROM [Schema].[A] [this]
           )
           UNION ALL
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id]
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id]
             FROM [Schema].[A] [this]
           )
         ) [${QUERY_ALIAS}]
-        ORDER BY [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
-        LIMIT ${PAGE_SIZE}
+        ORDER BY [${QUERY_ALIAS}].[pres_primary_class_id] ASC, [${QUERY_ALIAS}].[pres_primary_instance_id] ASC
       `),
     );
   });
@@ -236,22 +216,23 @@ describe("buildKeyStreamQuery", () => {
         FROM (
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id]
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id]
             FROM [Schema].[A] [this]
             WHERE [this].Code > :s0_minCode
           )
           UNION ALL
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id]
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id]
             FROM [Schema].[A] [this]
             WHERE [this].Code > :s1_minCode
           )
         ) [${QUERY_ALIAS}]
-        ORDER BY [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
-        LIMIT ${PAGE_SIZE}
+        ORDER BY [${QUERY_ALIAS}].[pres_primary_class_id] ASC, [${QUERY_ALIAS}].[pres_primary_instance_id] ASC
       `),
     );
     expect(Object.keys(query.bindings ?? {})).to.have.members(["s0_minCode", "s1_minCode"]);
@@ -284,44 +265,36 @@ describe("buildKeyStreamQuery", () => {
     },
   );
 
-  it("adds a keyset WHERE seeded from the cursor", () => {
+  it("orders the stream by sort values followed by numeric class and instance ids", () => {
     const makePlan = () =>
       createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } });
-    const cursor: Cursor = { sortValues: ["A"], primaryKey: { className: "Schema.A", id: "0x1" } };
-    const query = buildKeyStreamQuery({ plans: [makePlan(), makePlan()], sorting, cursor });
+    const query = buildKeyStreamQuery({ plans: [makePlan(), makePlan()], sorting });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id],
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id],
               [this].$->[Code] AS [pres_sort_0]
             FROM [Schema].[A] [this]
           )
           UNION ALL
           SELECT * FROM (
             SELECT
-              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-              [this].[ECInstanceId] AS [pres_primary_id],
+              ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+              [this].[ECClassId] AS [pres_primary_class_id],
+              [this].[ECInstanceId] AS [pres_primary_instance_id],
               [this].$->[Code] AS [pres_sort_0]
             FROM [Schema].[A] [this]
           )
         ) [${QUERY_ALIAS}]
-        WHERE
-          [${QUERY_ALIAS}].[pres_sort_0] > :pres_keyset_0
-          OR ([${QUERY_ALIAS}].[pres_sort_0] = :pres_keyset_0 AND [${QUERY_ALIAS}].[pres_primary_class] > :pres_keyset_1)
-          OR ([${QUERY_ALIAS}].[pres_sort_0] = :pres_keyset_0 AND [${QUERY_ALIAS}].[pres_primary_class] = :pres_keyset_1 AND [${QUERY_ALIAS}].[pres_primary_id] > :pres_keyset_2)
-        ORDER BY [${QUERY_ALIAS}].[pres_sort_0] ASC, [${QUERY_ALIAS}].[pres_primary_class] ASC, [${QUERY_ALIAS}].[pres_primary_id] ASC
-        LIMIT ${PAGE_SIZE}
+        ORDER BY [${QUERY_ALIAS}].[pres_sort_0] ASC, [${QUERY_ALIAS}].[pres_primary_class_id] ASC, [${QUERY_ALIAS}].[pres_primary_instance_id] ASC
       `),
     );
-    expect(query.bindings).to.deep.include({
-      ["pres_keyset_0"]: { type: "string", value: "A" },
-      ["pres_keyset_1"]: { type: "string", value: "Schema.A" },
-      ["pres_keyset_2"]: { type: "id", value: "0x1" },
-    });
+    expect(query.bindings).toEqual({});
   });
 
   it("nests the union into groups when there are more sources than a compound SELECT allows", () => {
@@ -334,8 +307,28 @@ describe("buildKeyStreamQuery", () => {
     expect(maxCompoundTerms(query.ecsql)).to.be.at.most(SQLITE_MAX_COMPOUND_SELECT_TERMS);
   });
 
+  it("limits the first batch and resumes the remainder after its last key", () => {
+    const plans = [
+      createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } }),
+    ];
+    expect(buildKeyStreamQuery({ plans, sorting, limit: PAGE_SIZE }).ecsql).toContain(`LIMIT ${PAGE_SIZE}`);
+    const query = buildKeyStreamQuery({
+      plans,
+      sorting,
+      cursor: { sortValues: ["A"], primaryKey: { classId: "0x10", id: "0x1" } },
+    });
+    expect(query.ecsql).not.toContain("LIMIT");
+    expect(query.ecsql).toContain("WHERE");
+    expect(query.bindings).toEqual({
+      pres_keyset_0: { type: "string", value: "A" },
+      pres_keyset_1: { type: "id", value: "0x10" },
+      pres_keyset_2: { type: "id", value: "0x1" },
+    });
+    expect(query.ecsql).toContain("[pres_q].[pres_sort_0] > :pres_keyset_0");
+    expect(query.ecsql).toContain("ORDER BY [pres_q].[pres_sort_0] ASC");
+  });
+
   it("throws when a cursor references a non-primitive sort field", () => {
-    const cursor: Cursor = { sortValues: ["A"], primaryKey: { className: "Schema.A", id: "0x1" } };
     const structSorting: ContentQuerySort[] = [
       {
         field: { ...codeField, type: { kind: "struct", className: "TestSchema.TestStruct", members: [] } },
@@ -346,7 +339,7 @@ describe("buildKeyStreamQuery", () => {
       buildKeyStreamQuery({
         plans: [createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } })],
         sorting: structSorting,
-        cursor,
+        cursor: { sortValues: ["A"], primaryKey: { classId: "0x10", id: "0x1" } },
       }),
     ).toThrow(/not a primitive/);
   });
@@ -361,8 +354,9 @@ describe("buildValueQuery", () => {
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT
-          ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class],
-          [this].[ECInstanceId] AS [pres_primary_id],
+          ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
+          [this].[ECClassId] AS [pres_primary_class_id],
+          [this].[ECInstanceId] AS [pres_primary_instance_id],
           [this].$ AS [this]
         FROM [Schema].[A] [this]
         JOIN IdSet(:pres_page_ids) [pres_page] ON [pres_page].[id] = [this].[ECInstanceId]

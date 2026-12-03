@@ -26,6 +26,73 @@ describe("Content source resolution", () => {
     },
   });
 
+  runContentTest({
+    testName: "500 targets of sibling classes",
+    imodelName: "50k elements in 500 classes",
+    setup: ({ imodelAccess, config, dataset: { meta } }) => ({
+      imodelAccess,
+      config,
+      targets: Array.from({ length: meta.classCount }, (_, i): ContentTarget => ({
+        primaryClass: `${meta.schema.name}.${meta.schema.classNamePrefix}_${i}`,
+      })),
+    }),
+    test: async (props) => {
+      const sources = await resolveContentSources(props);
+      expect(sources.map(({ target }) => target)).toEqual(props.targets);
+      sources.forEach((source) => {
+        expect(source.resolvedPrimaryClasses).toEqual([source.target.primaryClass]);
+        source.resolvedDeclarations.forEach(({ paths }) =>
+          paths.forEach(({ targetClassNames }) => expect(targetClassNames).toEqual([source.target.primaryClass])),
+        );
+      });
+    },
+  });
+
+  runContentTest({
+    testName: "500 targets of sibling classes with instance IDs",
+    imodelName: "50k elements in 500 classes",
+    setup: async ({ imodelAccess, config, dataset: { meta } }) => {
+      const { schema } = meta;
+      const reader = imodelAccess.createQueryReader(
+        {
+          ecsql: `
+            SELECT ec_classname([this].[ECClassId], 's.c'), MIN([this].[ECInstanceId])
+            FROM [${schema.name}].[${schema.baseClassName}] [this]
+            GROUP BY [this].[ECClassId]
+          `,
+        },
+        { rowFormat: "Indexes" },
+      );
+      const idsByClass = new Map<string, string>();
+      for await (const row of reader) {
+        idsByClass.set(row[0] as string, row[1] as string);
+      }
+
+      return {
+        imodelAccess,
+        config,
+        targets: Array.from({ length: meta.classCount }, (_, i): ContentTarget => {
+          const primaryClass = `${schema.name}.${schema.classNamePrefix}_${i}` as ContentTarget["primaryClass"];
+          const instanceId = idsByClass.get(primaryClass);
+          if (!instanceId) {
+            throw new Error(`No instance found for ${primaryClass}`);
+          }
+          return { primaryClass, instanceIds: [instanceId] };
+        }),
+      };
+    },
+    test: async (props) => {
+      const sources = await resolveContentSources(props);
+      expect(sources.map(({ target }) => target)).toEqual(props.targets);
+      sources.forEach((source) => {
+        expect(source.resolvedPrimaryClasses).toEqual([source.target.primaryClass]);
+        source.resolvedDeclarations.forEach(({ paths }) =>
+          paths.forEach(({ targetClassNames }) => expect(targetClassNames).toEqual([source.target.primaryClass])),
+        );
+      });
+    },
+  });
+
   // Filtered targets of the same class can't be proven disjoint without a query, so 10 targets result in
   // 45 pairwise overlap queries. The ID modulo splits the 50k elements of the sealed class into 10
   // equally sized, disjoint scopes.

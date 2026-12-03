@@ -27,7 +27,11 @@ import type { GroupValues } from "../../../content/query/value-loading/RowDecode
 
 const stringType = { kind: "primitive", type: "String" } as const;
 const columnNames: SelectProjection["columnNames"] = {
-  primaryKey: { className: "pres_primary_class", id: "pres_primary_id" },
+  primaryKey: {
+    className: "pres_primary_class_name",
+    classId: "pres_primary_class_id",
+    id: "pres_primary_instance_id",
+  },
   propertyBlobs: { "Schema.A.Code": "this", "Schema.A.Label": "this" },
   calculatedValues: { "calc:score": "pres_calc_0" },
   relatedBlobs: {},
@@ -158,7 +162,10 @@ describe("RowDecoder", () => {
   describe("decodePrimaryKey", () => {
     it("reads the class and instance columns", () => {
       expect(
-        decodePrimaryKey({ row: { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0x1" }, columnNames }),
+        decodePrimaryKey({
+          row: { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0x1" },
+          columnNames,
+        }),
       ).to.deep.equal({ className: "Schema.A", id: "0x1" });
     });
   });
@@ -221,7 +228,7 @@ describe("RowDecoder", () => {
       ({ type, raw, message }) => {
         expect(() =>
           decodeRow({
-            row: { ["pres_primary_class"]: "Schema.A", ["this"]: JSON.stringify({ ["Code"]: raw }) },
+            row: { ["pres_primary_class_name"]: "Schema.A", ["this"]: JSON.stringify({ ["Code"]: raw }) },
             descriptor,
             columnNames,
             decoderTypes: { ...defaultDecoderTypes, "Schema.A.Code": type },
@@ -296,7 +303,7 @@ describe("RowDecoder", () => {
       "decodes schema-described values without requiring a field: $type",
       ({ type, raw, expected }) => {
         const { selectorValues } = decodeRow({
-          row: { ["pres_primary_class"]: "Schema.A", ["this"]: JSON.stringify({ ["Code"]: raw }) },
+          row: { ["pres_primary_class_name"]: "Schema.A", ["this"]: JSON.stringify({ ["Code"]: raw }) },
           descriptor: { ...descriptor, fields: {} },
           columnNames,
           decoderTypes: { ...defaultDecoderTypes, "Schema.A.Code": type },
@@ -308,8 +315,8 @@ describe("RowDecoder", () => {
     it("reads shared-blob property selectors and scalar calculated selectors", () => {
       const { selectorValues: values } = decodeRow({
         row: {
-          ["pres_primary_class"]: "Schema.A",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "Schema.A",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "A1", ["Label"]: "Alpha" }),
           ["pres_calc_0"]: 42,
         },
@@ -325,8 +332,8 @@ describe("RowDecoder", () => {
       // Both property selectors read the `this` column; a single string is parsed once and both reads succeed.
       const { selectorValues: values } = decodeRow({
         row: {
-          ["pres_primary_class"]: "Schema.A",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "Schema.A",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "A1", ["Label"]: "Alpha" }),
         },
         descriptor,
@@ -339,8 +346,8 @@ describe("RowDecoder", () => {
       expect(() =>
         decodeRow({
           row: {
-            ["pres_primary_class"]: "Schema.A",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.A",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: { ["Code"]: "A1", ["Label"]: "Alpha" },
           },
           descriptor,
@@ -351,7 +358,7 @@ describe("RowDecoder", () => {
 
     it("omits property selectors whose blob column is absent", () => {
       const { selectorValues: values } = decodeRow({
-        row: { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0x1", ["this"]: null },
+        row: { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0x1", ["this"]: null },
         descriptor,
         columnNames,
       });
@@ -377,8 +384,8 @@ describe("RowDecoder", () => {
     it("omits property values missing from the blob", () => {
       const { selectorValues: values } = decodeRow({
         row: {
-          ["pres_primary_class"]: "Schema.A",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "Schema.A",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "A1" }),
         },
         descriptor,
@@ -390,7 +397,7 @@ describe("RowDecoder", () => {
     it("throws with column context on malformed JSON", () => {
       expect(() =>
         decodeRow({
-          row: { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0x1", ["this"]: "{not json" },
+          row: { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0x1", ["this"]: "{not json" },
           descriptor,
           columnNames,
         }),
@@ -399,7 +406,7 @@ describe("RowDecoder", () => {
 
     it.each(["null", "[]", "123", '"text"'])("rejects non-object instance JSON: %s", (raw) => {
       expect(() =>
-        decodeRow({ row: { ["pres_primary_class"]: "Schema.A", ["this"]: raw }, descriptor, columnNames }),
+        decodeRow({ row: { ["pres_primary_class_name"]: "Schema.A", ["this"]: raw }, descriptor, columnNames }),
       ).toThrow(/column "this"/);
     });
   });
@@ -829,8 +836,8 @@ describe("RowDecoder", () => {
     };
     const relatedDescriptor = { sources: [], categories: {}, fields: {} } as ContentDescriptor;
     const row = (primaryId: string, related: { id: string; name?: Value; code?: Value } | null) => ({
-      ["pres_primary_class"]: "Schema.A",
-      ["pres_primary_id"]: primaryId,
+      ["pres_primary_class_name"]: "Schema.A",
+      ["pres_primary_instance_id"]: primaryId,
       ["t0"]: related
         ? JSON.stringify({ ["ECInstanceId"]: related.id, ["Name"]: related.name, ["Code"]: related.code })
         : null,
@@ -841,8 +848,8 @@ describe("RowDecoder", () => {
       const byKey = decodeGroupRows({
         rows: [
           {
-            ["pres_primary_class"]: "Schema.A",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.A",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Code"]: "code" }),
             ["pres_calc_0"]: 42,
           },
