@@ -10,17 +10,17 @@ import {
   ECSQL_PREFIX,
   getCategoryContextKey,
   getOrCreate,
-  getStepSourceConstraintClassName,
   isNonEmptyArray,
   PRIMARY_CLASS_ALIAS,
   resolveEffectiveSourceClass,
   toNonEmptyRelationshipPath,
-} from "./InternalUtils.js";
-import { serializeRelationshipPath, toSortedUniqueClassNames } from "./model/Utils.js";
-import { namespaceBindings } from "./query/NamespaceBindings.js";
-import { QUERY_CONCURRENCY } from "./query/QueryConcurrency.js";
-import { buildTargetQueryParts } from "./query/TargetQuery.js";
-import { validateExternalInputs } from "./ValidateExternalInputs.js";
+} from "../InternalUtils.js";
+import { serializeRelationshipPath, toSortedUniqueClassNames } from "../model/Utils.js";
+import { namespaceBindings } from "../query/NamespaceBindings.js";
+import { QUERY_CONCURRENCY } from "../query/QueryConcurrency.js";
+import { buildTargetQueryParts } from "../query/TargetQuery.js";
+import { validateExternalInputs } from "../ValidateExternalInputs.js";
+import { createDeclarationPathsQueries } from "./DeclarationPathsQueries.js";
 
 import type { Observable } from "rxjs";
 import type { Id64String } from "@itwin/core-bentley";
@@ -41,9 +41,10 @@ import type {
   ContentTarget,
   NonEmptyRelationshipPath,
   ResolvedPath,
-} from "./ContentTarget.js";
-import type { ExternalFieldsProvider, InputPropertyDeclaration } from "./extensions/ExternalFieldsProvider.js";
-import type { IModelFieldsProvider, RelatedPropertiesDeclaration } from "./extensions/IModelFieldsProvider.js";
+} from "../ContentTarget.js";
+import type { ExternalFieldsProvider, InputPropertyDeclaration } from "../extensions/ExternalFieldsProvider.js";
+import type { IModelFieldsProvider, RelatedPropertiesDeclaration } from "../extensions/IModelFieldsProvider.js";
+import type { DeclarationPathsQuery } from "./DeclarationPathsQueries.js";
 
 // --- Types ---
 
@@ -339,10 +340,12 @@ async function resolveDeclarationPaths({
   imodelAccess,
   target,
   declaration,
+  queryPaths,
 }: {
   imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
   target: ContentTarget;
   declaration: Pick<RelatedPropertiesDeclaration, "path" | "resolve">;
+  queryPaths: DeclarationPathsQuery;
 }): Promise<ResolvedPath[]> {
   // The declared first-step source restricts which primary instances the path applies to.
   const sourceClassName = await resolveEffectiveSourceClass(
@@ -359,7 +362,22 @@ async function resolveDeclarationPaths({
     return enforceDeclaredSource({ imodelAccess, paths, sourceClassName });
   }
 
-  const joinPath: JoinRelationshipPath = declaration.path.map((step: RelationshipPath[number], i: number) => ({
+  return queryPaths({ target, sourceClassName, path: declaration.path });
+}
+
+// Queries the concrete paths of `path` that instances of `target` reach from `sourceClassName`.
+async function queryDeclarationPaths({
+  imodelAccess,
+  target,
+  sourceClassName,
+  path: declaredPath,
+}: {
+  imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
+  target: ContentTarget;
+  sourceClassName: EC.FullClassNameDotNotation;
+  path: NonEmptyRelationshipPath;
+}): Promise<ResolvedPath[]> {
+  const joinPath: JoinRelationshipPath = declaredPath.map((step: RelationshipPath[number], i: number) => ({
     ...step,
     // Queried from the effective source class, so a navigation property declared on it is reachable.
     ...(i === 0 ? { sourceClassName } : undefined),
@@ -392,7 +410,7 @@ async function resolveDeclarationPaths({
       map((row) => {
         let colIdx = 0;
         const path = [];
-        for (const step of declaration.path) {
+        for (const step of declaredPath) {
           path.push({
             ...step,
             sourceClassName: (colIdx === 0 ? sourceClassName : row[colIdx]) as EC.FullClassNameDotNotation,
@@ -420,10 +438,12 @@ function resolveExternalInputs({
   imodelAccess,
   target,
   externalFieldsProviders,
+  queryPaths,
 }: {
   imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
   target: ContentTarget;
   externalFieldsProviders: ExternalFieldsProvider[];
+  queryPaths: DeclarationPathsQuery;
 }): Observable<ContentSource["resolvedExternalInputs"]> {
   const resolutionCache = new Map<string, Promise<ResolvedPath[]>>();
   return from(externalFieldsProviders).pipe(
@@ -441,7 +461,7 @@ function resolveExternalInputs({
         paths: await getOrCreate({
           map: resolutionCache,
           key: serializeRelationshipPath({ path, includeInstanceFilters: true }),
-          createFunc: async () => resolveDeclarationPaths({ imodelAccess, target, declaration: { path } }),
+          createFunc: async () => resolveDeclarationPaths({ imodelAccess, target, declaration: { path }, queryPaths }),
         }),
       },
     })),
@@ -496,10 +516,12 @@ function resolveBaseGroups({
   imodelAccess,
   providers,
   target,
+  queryPaths,
 }: {
   imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
   providers: IModelFieldsProvider[];
   target: ContentTarget;
+  queryPaths: DeclarationPathsQuery;
 }): Observable<BaseGroupResolution[]> {
   return from(providers).pipe(
     mergeMap(async (provider, providerIdx) => ({
@@ -517,7 +539,7 @@ function resolveBaseGroups({
           providerIdx,
           declarationIndex,
           declaration,
-          paths: await resolveDeclarationPaths({ imodelAccess, target, declaration }),
+          paths: await resolveDeclarationPaths({ imodelAccess, target, declaration, queryPaths }),
         })),
       );
     }),
@@ -709,11 +731,13 @@ async function resolveNestedGroups({
   target,
   nestedProviders,
   baseGroups,
+  queryPaths,
 }: {
   imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
   target: ContentTarget;
   nestedProviders: IModelFieldsProvider[];
   baseGroups: BaseGroupResolution[];
+  queryPaths: DeclarationPathsQuery;
 }): Promise<ResolvedDeclarationGroupOutput[]> {
   if (nestedProviders.length === 0) {
     return [];
@@ -748,7 +772,7 @@ async function resolveNestedGroups({
     if (!cached) {
       // Resolve from the original target rather than the anchor class so its instance IDs and filter
       // constrain the complete relationship chain.
-      cached = resolveDeclarationPaths({ imodelAccess, target, declaration: { path: fullPath } });
+      cached = resolveDeclarationPaths({ imodelAccess, target, declaration: { path: fullPath }, queryPaths });
       resolutionCache.set(key, cached);
     }
     return cached;
@@ -932,18 +956,20 @@ function resolveTarget({
   providers,
   externalFieldsProviders,
   target,
+  queryPaths,
 }: {
   imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
   providers: IModelFieldsProvider[];
   externalFieldsProviders: ExternalFieldsProvider[];
   target: ContentTarget;
+  queryPaths: DeclarationPathsQuery;
 }): Observable<ContentSource> {
   const resolvedPrimaryClasses = from(resolvePrimaryClasses({ imodelAccess, target }));
   const nestedProviders = providers.filter((provider) => provider.applyRecursively === true);
   const startPathsAtConstraints = createPathStartNormalizer(imodelAccess, target);
-  const resolvedDeclarations = resolveBaseGroups({ imodelAccess, providers, target }).pipe(
+  const resolvedDeclarations = resolveBaseGroups({ imodelAccess, providers, target, queryPaths }).pipe(
     mergeMap(async (baseGroups): Promise<ResolvedDeclarationGroupOutput[]> => {
-      const nestedGroups = await resolveNestedGroups({ imodelAccess, target, nestedProviders, baseGroups });
+      const nestedGroups = await resolveNestedGroups({ imodelAccess, target, nestedProviders, baseGroups, queryPaths });
       // Base groups first (provider then declaration order), followed by nested groups in their
       // breadth-first discovery order (shallower anchors first) — see `ContentSource.resolvedDeclarations`.
       // Nested paths are resolved from their prefixes' declared source classes, so paths are moved to
@@ -956,12 +982,39 @@ function resolveTarget({
       );
     }),
   );
-  const resolvedExternalInputs = resolveExternalInputs({ imodelAccess, target, externalFieldsProviders }).pipe(
+  const resolvedExternalInputs = resolveExternalInputs({
+    imodelAccess,
+    target,
+    externalFieldsProviders,
+    queryPaths,
+  }).pipe(
     mergeMap(async (groups) =>
       Promise.all(groups.map(async (group) => ({ ...group, paths: await startPathsAtConstraints(group.paths) }))),
     ),
   );
   return forkJoin({ target: of(target), resolvedPrimaryClasses, resolvedDeclarations, resolvedExternalInputs });
+}
+
+/**
+ * Returns the class the step's relationship allows at the step's starting end — from the source constraint for
+ * a forward step, the target constraint for a reversed one: its abstract class, or its only class. Returns
+ * `undefined` when there's no such single class.
+ *
+ * @throws if the step's relationship isn't a relationship class.
+ */
+async function getStepSourceConstraintClassName(
+  schemaProvider: ECSchemaProvider,
+  step: Pick<RelationshipPath[number], "relationshipName" | "relationshipReverse">,
+): Promise<EC.FullClassNameDotNotation | undefined> {
+  const relationship = await getClass(schemaProvider, step.relationshipName);
+  if (!relationship.isRelationshipClass()) {
+    throw new Error(`Class "${step.relationshipName}" is not a relationship class.`);
+  }
+  const constraint = step.relationshipReverse ? relationship.target : relationship.source;
+  if (constraint.abstractConstraint) {
+    return constraint.abstractConstraint.fullName;
+  }
+  return constraint.constraintClasses.length === 1 ? constraint.constraintClasses[0].fullName : undefined;
 }
 
 /**
@@ -1167,6 +1220,11 @@ export async function resolveContentSourcesImpl(props: {
     return [];
   }
 
+  const pathsQueries = await createDeclarationPathsQueries({
+    imodelAccess: props.imodelAccess,
+    targets: props.targets,
+    queryPaths: queryDeclarationPaths,
+  });
   return lastValueFrom(
     from(props.targets).pipe(
       mergeMap((target, idx) =>
@@ -1175,6 +1233,7 @@ export async function resolveContentSourcesImpl(props: {
           providers: props.imodelFieldsProviders,
           externalFieldsProviders: props.externalFieldsProviders,
           target,
+          queryPaths: pathsQueries[idx],
         }).pipe(map((source) => ({ source, idx }))),
       ),
       toArray(),

@@ -1716,34 +1716,160 @@ describe("Content", () => {
     });
 
     describe("paging", () => {
-      it("pages through more items than a single page holds without gaps or duplicates", async () => {
-        const count = 1050; // exceeds the internal PAGE_SIZE of 1000
-        using setup = await buildTestECDb(async (builder, testName) => {
+      // The page boundary (internal PAGE_SIZE of 1000) must not drop or repeat items, whether the items of a page come
+      // from one class, several classes of one hierarchy, or unrelated classes whose instances share ids.
+
+      // Scores descend in runs of `SCORE_RUN_LENGTH` pairs, so sorted order is the reverse of insertion order. With 520
+      // pairs, ascending runs of equal scores have 300, 300, 300 and 140 items, so the first page boundary (after item
+      // 1000) falls inside the last, partial run (items 900-1039). A run length of 100 would give 200-item runs that end
+      // exactly at the page boundary, so no tie would cross it.
+      const SCORE_RUN_LENGTH = 150;
+      const scoreAt = (pairIndex: number, pairCount: number) =>
+        Math.floor((pairCount - 1 - pairIndex) / SCORE_RUN_LENGTH);
+
+      /** Inserts `perClass` instances of each of two classes deriving from `Base`, alternating, with descending scores. */
+      async function buildClassHierarchyECDb(perClass: number) {
+        return buildTestECDb(async (builder, testName) => {
+          const schema = await importSchema(
+            testName,
+            builder,
+            `
+              <ECEntityClass typeName="Base" modifier="Abstract">
+                <ECProperty propertyName="Score" typeName="int" />
+              </ECEntityClass>
+              <ECEntityClass typeName="Derived1">
+                <BaseClass>Base</BaseClass>
+              </ECEntityClass>
+              <ECEntityClass typeName="Derived2">
+                <BaseClass>Base</BaseClass>
+              </ECEntityClass>
+            `,
+          );
+          const keys: InstanceKey[] = [];
+          for (let i = 0; i < perClass; ++i) {
+            const score = scoreAt(i, perClass);
+            keys.push(builder.insertInstance(schema.items.Derived1.fullName, { score }));
+            keys.push(builder.insertInstance(schema.items.Derived2.fullName, { score }));
+          }
+          return { schema, keys };
+        });
+      }
+
+      /**
+       * Inserts `perClass` pairs of unrelated-class instances sharing an id, with descending scores. An extra, unpaired
+       * instance with the highest score goes first, so an even page boundary falls between the two instances of a pair.
+       */
+      async function buildCollidingIdsECDb(perClass: number) {
+        return buildTestECDb(async (builder, testName) => {
           const schema = await importSchema(
             testName,
             builder,
             `
               <ECEntityClass typeName="A">
-                <ECProperty propertyName="Seq" typeName="int" />
+                <ECProperty propertyName="Score" typeName="int" />
+              </ECEntityClass>
+              <ECEntityClass typeName="B">
+                <ECProperty propertyName="Score" typeName="int" />
               </ECEntityClass>
             `,
           );
-          for (let i = 0; i < count; ++i) {
-            builder.insertInstance(schema.items.A.fullName, { seq: i });
+          const keys = [
+            builder.insertInstance(schema.items.A.fullName, { ecInstanceId: "0x1", score: scoreAt(-1, perClass) }),
+          ];
+          for (let i = 0; i < perClass; ++i) {
+            const ecInstanceId = `0x${(i + 2).toString(16)}`;
+            const score = scoreAt(i, perClass);
+            keys.push(builder.insertInstance(schema.items.A.fullName, { ecInstanceId, score }));
+            keys.push(builder.insertInstance(schema.items.B.fullName, { ecInstanceId, score }));
           }
-          return { schema };
+          return { schema, keys };
         });
-        const imodelAccess = createContentIModelAccess(setup.ecdb);
-        const provider = await createProvider({
-          imodelAccess,
-          targets: [{ primaryClass: setup.schema.items.A.fullName }],
-        });
-        const seqField = getPropertyFieldByName(await provider.getContentDescriptor(), "Seq");
+      }
 
-        const items = await collect(provider.getItems({ sorting: [{ field: seqField, direction: "asc" }] }));
-        expect(items).toHaveLength(count);
-        expect(items.map((item) => item.getValue(seqField))).toEqual(Array.from({ length: count }, (_, i) => i));
-        expect(new Set(items.map((item) => item.primaryKey.id)).size).toBe(count);
+      function expectEachKeyOnce(actual: InstanceKey[], expected: InstanceKey[]) {
+        expect(new Set(actual.map((key) => `${key.className}:${key.id}`)).size).toBe(actual.length);
+        expectKeys(actual, expected);
+      }
+
+      /**
+       * Loads keys sorted ascending by every `Score` field, twice, and checks scores never decrease and both runs return
+       * the same order, so ties are broken the same way on every run.
+       */
+      async function loadKeysSortedByScore(provider: Awaited<ReturnType<typeof createProvider>>) {
+        const scoreFields = getPropertyFieldsByName(await provider.getContentDescriptor(), "Score");
+        const loadKeys = async () =>
+          collect(provider.getItems({ sorting: scoreFields.map((field) => ({ field, direction: "asc" as const })) }));
+        const items = await loadKeys();
+        const scores = items.map((item) =>
+          scoreFields.map((field) => item.getValue(field)).find((value) => value !== undefined),
+        );
+        expect(scores.every((score) => typeof score === "number")).toBe(true);
+        expect(scores).toEqual([...(scores as number[])].sort((a, b) => a - b));
+        expect(new Set(scores).size).toBeGreaterThan(1);
+        const keys = items.map((item) => item.primaryKey);
+        expect((await loadKeys()).map((item) => item.primaryKey)).toEqual(keys);
+        return keys;
+      }
+
+      it("pages through an unsorted polymorphic source", async () => {
+        using setup = await buildClassHierarchyECDb(1050);
+        const provider = await createProvider({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [{ primaryClass: setup.schema.items.Base.fullName }],
+        });
+
+        const items = await collect(provider.getItems());
+        expectEachKeyOnce(
+          items.map((item) => item.primaryKey),
+          setup.keys,
+        );
+      });
+
+      it("pages through unsorted sources of unrelated classes with colliding ids", async () => {
+        using setup = await buildCollidingIdsECDb(1050);
+        const provider = await createProvider({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [{ primaryClass: setup.schema.items.A.fullName }, { primaryClass: setup.schema.items.B.fullName }],
+        });
+
+        const items = await collect(provider.getItems());
+        expectEachKeyOnce(
+          items.map((item) => item.primaryKey),
+          setup.keys,
+        );
+      });
+
+      it("pages through a sorted polymorphic source with equal sort values", async () => {
+        using setup = await buildClassHierarchyECDb(520);
+        const provider = await createProvider({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [{ primaryClass: setup.schema.items.Base.fullName }],
+        });
+
+        expectEachKeyOnce(await loadKeysSortedByScore(provider), setup.keys);
+      });
+
+      it("pages through sorted sources of one class hierarchy with equal sort values", async () => {
+        using setup = await buildClassHierarchyECDb(520);
+        const provider = await createProvider({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [
+            { primaryClass: setup.schema.items.Derived1.fullName },
+            { primaryClass: setup.schema.items.Derived2.fullName },
+          ],
+        });
+
+        expectEachKeyOnce(await loadKeysSortedByScore(provider), setup.keys);
+      });
+
+      it("pages through sorted sources of unrelated classes with colliding ids and equal sort values", async () => {
+        using setup = await buildCollidingIdsECDb(520);
+        const provider = await createProvider({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [{ primaryClass: setup.schema.items.A.fullName }, { primaryClass: setup.schema.items.B.fullName }],
+        });
+
+        expectEachKeyOnce(await loadKeysSortedByScore(provider), setup.keys);
       });
     });
 

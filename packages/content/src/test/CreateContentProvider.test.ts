@@ -294,8 +294,8 @@ describe("createContentProvider", () => {
         (async function* () {
           if (query.ecsql.includes("LIMIT")) {
             yield {
-              ["pres_primary_class"]: "Schema.A",
-              ["pres_primary_id"]: "0x1",
+              ["pres_primary_class_name"]: "Schema.A",
+              ["pres_primary_instance_id"]: "0x1",
               ["this"]: JSON.stringify({ ["Code"]: "A1" }),
             };
           }
@@ -336,8 +336,8 @@ describe("createContentProvider", () => {
         (async function* () {
           if (query.ecsql.includes("LIMIT")) {
             yield {
-              ["pres_primary_class"]: "Schema.A",
-              ["pres_primary_id"]: "0x1",
+              ["pres_primary_class_name"]: "Schema.A",
+              ["pres_primary_instance_id"]: "0x1",
               ["this"]: JSON.stringify({ ["Code"]: "A1" }),
             };
           }
