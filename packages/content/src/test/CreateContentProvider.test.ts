@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, ResolvablePromise } from "presentation-test-utilities";
+import { collect } from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { createContentProvider, resolveContentSources } from "../content/Content.js";
 import * as BuildContentDefinition from "../content/definition-building/BuildContentDefinition.js";
@@ -166,13 +166,14 @@ describe("createContentProvider", () => {
     });
 
     it("runs at most 10 source queries in parallel", async () => {
-      const gates = Array.from({ length: 10 }, () => new ResolvablePromise<void>());
+      // Keep the first ten queries pending so the test can check that the eleventh doesn't start early.
+      const gate = Promise.withResolvers<void>();
       let queryIndex = 0;
       const createQueryReader = vi.fn(() => {
         const index = queryIndex++;
         return (async function* () {
-          if (index < gates.length) {
-            await gates[index];
+          if (index < 10) {
+            await gate.promise;
           }
           yield { 0: 1 };
         })();
@@ -188,9 +189,7 @@ describe("createContentProvider", () => {
 
       const sizePromise = provider.getSize();
       await vi.waitFor(() => expect(createQueryReader).toHaveBeenCalledTimes(10));
-      for (const gate of gates) {
-        await gate.resolve();
-      }
+      gate.resolve();
       await expect(sizePromise).resolves.to.equal(11);
     });
 

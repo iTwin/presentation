@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 /* oxlint-disable @typescript-eslint/no-deprecated */
 
-import { createAsyncIterator, ResolvablePromise } from "presentation-test-utilities";
+import { createAsyncIterator } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CheckBoxState } from "@itwin/components-react";
 import { BeEvent, Logger } from "@itwin/core-bentley";
@@ -120,17 +120,15 @@ describe("TreeDataProvider", () => {
     it("memoizes result", async () => {
       const parentKeys = [createTestECInstancesNodeKeyWithId("0x1"), createTestECInstancesNodeKeyWithId("0x2")];
       const parentNodes = parentKeys.map((key, i) => createTestTreeNodeItem(key, { id: `node_id_${i}` }));
-      const resultContainers = [
-        new ResolvablePromise<{ items: AsyncIterableIterator<Node>; total: number }>(),
-        new ResolvablePromise<{ items: AsyncIterableIterator<Node>; total: number }>(),
-      ];
+      const firstResult = Promise.withResolvers<{ items: AsyncIterableIterator<Node>; total: number }>();
+      const secondResult = Promise.withResolvers<{ items: AsyncIterableIterator<Node>; total: number }>();
 
       presentationManager.getNodesIterator.mockImplementation(async (options) => {
         if (options.parentKey === parentKeys[0]) {
-          return resultContainers[0].promise;
+          return firstResult.promise;
         }
         if (options.parentKey === parentKeys[1]) {
-          return resultContainers[1].promise;
+          return secondResult.promise;
         }
         return { items: createAsyncIterator([]), total: 0 };
       });
@@ -141,12 +139,14 @@ describe("TreeDataProvider", () => {
         provider.getNodesCount(parentNodes[0]),
         provider.getNodesCount(parentNodes[1]),
       ];
-      resultContainers.forEach((c, index) =>
-        c.resolveSync({
-          items: createAsyncIterator([createTestECInstancesNode(), createTestECInstancesNode()]),
-          total: index,
-        }),
-      );
+      firstResult.resolve({
+        items: createAsyncIterator([createTestECInstancesNode(), createTestECInstancesNode()]),
+        total: 0,
+      });
+      secondResult.resolve({
+        items: createAsyncIterator([createTestECInstancesNode(), createTestECInstancesNode()]),
+        total: 1,
+      });
       const results = await Promise.all(promises);
       expect(results[0]).toBe(0);
       expect(results[0]).toBe(results[1]);
@@ -219,28 +219,19 @@ describe("TreeDataProvider", () => {
     it("memoizes result", async () => {
       const parentKeys = [createTestECInstancesNodeKeyWithId("0x1"), createTestECInstancesNodeKeyWithId("0x2")];
       const parentNodes = parentKeys.map((key, i) => createTestTreeNodeItem(key, { id: `node_id_${i}` }));
-      const resultNodesFirstPageContainer0 = new ResolvablePromise<{
-        items: AsyncIterableIterator<Node>;
-        total: number;
-      }>();
-      const resultNodesFirstPageContainer1 = new ResolvablePromise<{
-        items: AsyncIterableIterator<Node>;
-        total: number;
-      }>();
-      const resultNodesNonFirstPageContainer = new ResolvablePromise<{
-        items: AsyncIterableIterator<Node>;
-        total: number;
-      }>();
+      const resultNodesFirstPage0 = Promise.withResolvers<{ items: AsyncIterableIterator<Node>; total: number }>();
+      const resultNodesFirstPage1 = Promise.withResolvers<{ items: AsyncIterableIterator<Node>; total: number }>();
+      const resultNodesNonFirstPage = Promise.withResolvers<{ items: AsyncIterableIterator<Node>; total: number }>();
 
       presentationManager.getNodesIterator.mockImplementation(async ({ paging, parentKey }) => {
         if (paging === undefined && parentKey === parentKeys[0]) {
-          return resultNodesFirstPageContainer0.promise;
+          return resultNodesFirstPage0.promise;
         }
         if (paging?.start === 1 && paging.size === 0 && parentKey === parentKeys[0]) {
-          return resultNodesNonFirstPageContainer.promise;
+          return resultNodesNonFirstPage.promise;
         }
         if (paging?.start === 0 && paging.size === 1 && parentKey === parentKeys[1]) {
-          return resultNodesFirstPageContainer1.promise;
+          return resultNodesFirstPage1.promise;
         }
         return { items: createAsyncIterator([]), total: 0 };
       });
@@ -255,18 +246,9 @@ describe("TreeDataProvider", () => {
         provider.getNodes(parentNodes[1], { start: 0, size: 1 }),
         provider.getNodes(parentNodes[1], { start: 0, size: 1 }),
       ];
-      resultNodesFirstPageContainer0.resolveSync({
-        items: createAsyncIterator([createTestECInstancesNode()]),
-        total: 1,
-      });
-      resultNodesFirstPageContainer1.resolveSync({
-        items: createAsyncIterator([createTestECInstancesNode()]),
-        total: 1,
-      });
-      resultNodesNonFirstPageContainer.resolveSync({
-        items: createAsyncIterator([createTestECInstancesNode()]),
-        total: 1,
-      });
+      resultNodesFirstPage0.resolve({ items: createAsyncIterator([createTestECInstancesNode()]), total: 1 });
+      resultNodesFirstPage1.resolve({ items: createAsyncIterator([createTestECInstancesNode()]), total: 1 });
+      resultNodesNonFirstPage.resolve({ items: createAsyncIterator([createTestECInstancesNode()]), total: 1 });
       const results = await Promise.all(promises);
 
       expect(results[0], "results[0] should eq results[1]").toBe(results[1]);

@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BeDuration } from "@itwin/core-bentley";
 import { RegisteredRuleset } from "@itwin/presentation-common";
@@ -59,16 +58,16 @@ describe("RulesetRegistrationHelper", () => {
   it("disposes ruleset immediately after registration if helper was disposed while registering", async () => {
     const ruleset = createTestRuleset();
     const disposeSpy = vi.fn();
-    const result = new ResolvablePromise<RegisteredRuleset>();
+    const result = Promise.withResolvers<RegisteredRuleset>();
 
-    rulesetManager.add.mockReturnValue(result);
+    rulesetManager.add.mockReturnValue(result.promise);
     {
       using registration = new RulesetRegistrationHelper(ruleset);
       expect(registration.rulesetId).toBe(ruleset.id);
       expect(rulesetManager.add).toHaveBeenCalledWith(ruleset);
     }
     expect(disposeSpy).not.toHaveBeenCalled();
-    await result.resolve(new RegisteredRuleset(ruleset, "test-hash", disposeSpy));
-    expect(disposeSpy).toHaveBeenCalledOnce();
+    result.resolve(new RegisteredRuleset(ruleset, "test-hash", disposeSpy));
+    await vi.waitFor(() => expect(disposeSpy).toHaveBeenCalledOnce());
   });
 });
