@@ -20,9 +20,10 @@ import {
   partitionPathsByJoinBudget,
   resolveClassTableCounts,
 } from "./QueryLimits.js";
-import { buildTargetQueryParts } from "./TargetQuery.js";
+import { buildTargetQueryParts, TARGET_FILTER_JOIN_ALIAS } from "./TargetQuery.js";
 import { buildValueFilterClause, buildValueFilterClauses } from "./ValueFilters.js";
 
+import type { Id64String } from "@itwin/core-bentley";
 import type {
   DeepReadonly,
   EC,
@@ -46,10 +47,8 @@ import type { JoinBudget, RelationshipPathJoinInfo } from "./QueryLimits.js";
 
 /**
  * Tables reserved for the `IdSet` join `buildValueQuery` (PageQueries.ts) appends when paging a group's
- * values by primary key — outside the joins `BaseQueryParts` itself renders, so nothing here otherwise
- * accounts for it. Every additional group's value query needs it, and so does the anchor's whenever
- * `pageMultiSourceSorted` pages it the same way. Primaries-only readers build directly from the anchor
- * and do not append this join. Keep in sync with `buildValueQuery`.
+ * values by primary key when there is no target ID set to reuse. Additional groups and sorted anchor
+ * value queries use this join; primaries-only readers do not. Keep in sync with `buildValueQuery`.
  */
 const PAGE_ID_SET_JOIN_TABLES = 1;
 
@@ -68,6 +67,11 @@ export interface BaseQueryParts {
   /** Complete WHERE clause with ANDed conditions, or undefined. */
   where?: string;
   bindings?: Record<string, ECSqlBinding>;
+  /**
+   * The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs.
+   * Paged value queries rebind it to the page's IDs instead of joining another `IdSet`.
+   */
+  instanceIds?: { binding: string; ids: ReadonlySet<Id64String> };
   /** Alias of the primary class. Always `"this"`. */
   primaryClassAlias: string;
   /**
@@ -191,6 +195,10 @@ export async function buildBaseQuery(
   const includeRelatedJoins = props.includeRelatedJoins === true;
 
   const targetQuery = buildTargetQueryParts(source.target);
+  // Built once here so all of the source's groups share it.
+  const instanceIds = source.target.instanceIds
+    ? { binding: TARGET_FILTER_JOIN_ALIAS, ids: new Set(source.target.instanceIds) }
+    : undefined;
   // A calculated field not applying to this source has no value, and a field declared on a class narrower
   // than the primary class is evaluated against one shared, typed join of that class.
   const calculatedFieldSources = await resolveCalculatedFieldSources({
@@ -289,8 +297,8 @@ export async function buildBaseQuery(
     joinType: "inner" | "outer";
     includePrimaryFilters: boolean;
     existentialFilterPathKeys: Set<string>;
-  }): Promise<BaseQueryParts> =>
-    buildQueryParts({
+  }): Promise<BaseQueryParts> => {
+    const parts = await buildQueryParts({
       targetQuery,
       filters,
       relatedClassAliases,
@@ -299,6 +307,8 @@ export async function buildBaseQuery(
       calculatedFieldSources,
       ...groupProps,
     });
+    return { ...parts, ...(instanceIds ? { instanceIds } : undefined) };
+  };
 
   // The primary class, target IdSet and sort paths cannot spill. Sort paths
   // must stay on the anchor for ORDER BY, so reserve their complete cost before packing optional 1:1
@@ -309,7 +319,9 @@ export async function buildBaseQuery(
     0,
   );
   const fixedReserves =
-    targetTablesCount + calculatedSourceTablesCount + (includeRelatedJoins ? PAGE_ID_SET_JOIN_TABLES : 0);
+    targetTablesCount +
+    calculatedSourceTablesCount +
+    (includeRelatedJoins && !source.target.instanceIds ? PAGE_ID_SET_JOIN_TABLES : 0);
   // One shared, running budget for everything the anchor joins — sort paths, then budget-fitting 1:1
   // filter paths, then (below, related-columns mode only) selected 1:1 paths — so a path sharing a
   // prefix with one already added costs only its own unshared suffix, not its full cost again.
@@ -375,7 +387,7 @@ export async function buildBaseQuery(
     // An overflow partition is its own outer-joined group sharing only FROM + the target filter — no
     // sort paths — so it gets a fresh, more modestly reserved budget of its own.
     // The source-class joins stay on the anchor, so an overflow group doesn't reserve them.
-    overflowReservedTables: targetTablesCount + PAGE_ID_SET_JOIN_TABLES,
+    overflowReservedTables: targetTablesCount + (source.target.instanceIds ? 0 : PAGE_ID_SET_JOIN_TABLES),
   });
   const anchorPaths = [...preSeededPaths, ...packedAnchorPaths];
 
