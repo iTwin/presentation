@@ -20,9 +20,7 @@ const COMMON_PATHS = [
   "apps/performance-tests/src/setup.ts",
   "apps/performance-tests/src/util/**",
   "apps/performance-tests/tools/**",
-  "packages/core-interop/**",
-  "packages/shared/**",
-  "packages/test-utilities/**",
+  "packages/{core-interop,shared,test-utilities}/{src/**,package.json,tsconfig*.json,types.d.ts}",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
@@ -37,19 +35,28 @@ const SUITES = [
     id: "content",
     name: "Content",
     shards: 8,
-    paths: ["apps/performance-tests/src/content/**", "packages/content/**"],
+    paths: [
+      "apps/performance-tests/src/content/**",
+      "packages/content/{src/**,package.json,tsconfig*.json,types.d.ts}",
+    ],
   },
   {
     id: "hierarchies",
     name: "Hierarchies",
     shards: 4,
-    paths: ["apps/performance-tests/src/hierarchies/**", "packages/hierarchies/**", "packages/tree-definitions/**"],
+    paths: [
+      "apps/performance-tests/src/hierarchies/**",
+      "packages/{hierarchies,tree-definitions}/{src/**,package.json,tsconfig*.json,types.d.ts}",
+    ],
   },
   {
     id: "unified-selection",
     name: "Unified selection",
     shards: 2,
-    paths: ["apps/performance-tests/src/unified-selection/**", "packages/unified-selection/**"],
+    paths: [
+      "apps/performance-tests/src/unified-selection/**",
+      "packages/unified-selection/{src/**,package.json,tsconfig*.json,types.d.ts}",
+    ],
   },
 ];
 
@@ -61,7 +68,7 @@ if (base && !/^0+$/.test(base)) {
   try {
     changedFiles = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", range], { encoding: "utf8" })
       .split("\0")
-      .filter(Boolean);
+      .filter((file) => file && !matchesGlob(file, "packages/*/src/test/**"));
   } catch (error) {
     if (eventName !== "push") {
       throw error;
