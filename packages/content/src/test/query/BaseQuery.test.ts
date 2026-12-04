@@ -46,7 +46,7 @@ const schemaProvider = {
     }),
   }),
   // Costs every test class like an aspect (3 tables); the join-budget arithmetic in the tests below assumes it.
-  classDerivesFrom: (_derived: string, base: string) => base === "BisCore.ElementAspect",
+  classDerivesFrom: (derived: string, base: string) => derived === base || base === "BisCore.ElementAspect",
   getHiddenClassesTree: async () => [],
 } as unknown as ECSchemaProvider;
 const primaryClass: EC.FullClassNameDotNotation = "TestSchema.Primary";
@@ -1878,7 +1878,7 @@ describe("buildBaseQuery", () => {
       ]);
       const navSchemaProvider = {
         getSchema: async () => ({ getClass: (className: string) => navClasses.get(className) }),
-        classDerivesFrom: () => false,
+        classDerivesFrom: (derived: string, base: string) => derived === base,
         getHiddenClassesTree: async () => [],
       } as unknown as ECSchemaProvider;
 
