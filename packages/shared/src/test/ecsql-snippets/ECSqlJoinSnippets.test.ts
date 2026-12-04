@@ -76,7 +76,7 @@ describe("createRelationshipPathJoinClause", () => {
         is: (fullClassName) => fullClassName === baseRelationship.fullName,
       });
 
-      const result = await createRelationshipPathJoinClause({
+      const joinInfo = await createRelationshipPathJoinInfo({
         schemaProvider,
         path: [
           {
@@ -86,14 +86,21 @@ describe("createRelationshipPathJoinClause", () => {
             relationshipAlias: "r",
             targetClassName: targetClass.fullName,
             targetAlias: "t",
+            joinType: "outer",
           },
         ],
       });
+      expect(joinInfo.steps[0].relationshipClassIdSelector).toBe(
+        `IIF([t].[ECInstanceId] IS NOT NULL, [s].[${navigationProperty.name}].[RelECClassId], NULL)`,
+      );
 
-      expect(trimWhitespace(result.joins)).toBe(
-        trimWhitespace(
-          `INNER JOIN [${schemaName}].[PhysicalType] [t] ON [t].[ECInstanceId] = [s].[${navigationProperty.name}].[Id] AND [s].[${navigationProperty.name}].[RelECClassId] IS ([${schemaName}].[DerivedTypeRelationship])`,
-        ),
+      const { joins } = createRelationshipPathJoinClause(joinInfo);
+      expect(trimWhitespace(joins)).toBe(
+        trimWhitespace(`
+          LEFT OUTER JOIN [${schemaName}].[PhysicalType] [t]
+          ON [t].[ECInstanceId] = [s].[${navigationProperty.name}].[Id]
+            AND [s].[${navigationProperty.name}].[RelECClassId] IS ([${schemaName}].[DerivedTypeRelationship])
+        `),
       );
     });
 

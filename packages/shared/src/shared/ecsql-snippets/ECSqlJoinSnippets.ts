@@ -4,7 +4,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { getClass } from "../Metadata.js";
-import { createClassSelector, createRawPropertyValueSelector } from "./ECSqlValueSelectorSnippets.js";
+import {
+  createClassSelector,
+  createNullableSelector,
+  createRawPropertyValueSelector,
+} from "./ECSqlValueSelectorSnippets.js";
 
 import type { ECSqlBinding } from "../ECSqlCore.js";
 import type { EC, ECSchemaProvider, RelationshipPath, RelationshipPathStep } from "../Metadata.js";
@@ -167,7 +171,7 @@ export async function createRelationshipPathJoinInfo(
       // navigation property in the join condition below.
       const navigationValueAlias =
         isNavigationPropertyForward === !step.relationshipReverse ? prev.alias : step.targetAlias;
-      const relationshipClassIdSelector = createRawPropertyValueSelector(
+      const rawRelationshipClassIdSelector = createRawPropertyValueSelector(
         navigationValueAlias,
         navigationProperty.name,
         "RelECClassId",
@@ -175,7 +179,13 @@ export async function createRelationshipPathJoinInfo(
       const relationshipClassFilter =
         step.relationship.fullName === navigationProperty.relationshipClass.fullName
           ? ""
-          : ` AND ${relationshipClassIdSelector} IS (${createClassSelector(step.relationship.fullName)})`;
+          : ` AND ${rawRelationshipClassIdSelector} IS (${createClassSelector(step.relationship.fullName)})`;
+      const relationshipClassIdSelector = relationshipClassFilter
+        ? createNullableSelector({
+            checkSelector: `${createRawPropertyValueSelector(step.targetAlias, "ECInstanceId")} IS NOT NULL`,
+            valueSelector: rawRelationshipClassIdSelector,
+          })
+        : rawRelationshipClassIdSelector;
 
       const joinCondition =
         isNavigationPropertyForward === !step.relationshipReverse
