@@ -133,7 +133,7 @@ export const StrataKitTreeRenderer: FC<
     const flatItems = useFlatTreeItems(rootNodes);
     const errorNodes = useErrorNodes(rootNodes);
     const parentRef = useRef<HTMLDivElement>(null);
-    const { onPlaceholderFocus, onPlaceholderBlur } = usePlaceholderFocus(flatItems, parentRef);
+    const placeholderProps = usePlaceholderFocus(flatItems, parentRef);
 
     // oxlint-disable-next-line react-hooks/incompatible-library
     const virtualizer = useVirtualizer({
@@ -142,8 +142,11 @@ export const StrataKitTreeRenderer: FC<
       getItemKey: useCallback((index: number) => flatItems[index].id, [flatItems]),
       estimateSize: () => 28,
       overscan: 10,
+      directDomUpdates: true,
+      directDomUpdatesMode: "transform",
     });
     const items = virtualizer.getVirtualItems();
+    const treeRootRef = useMergedRefs(treeRootProps?.ref, virtualizer.containerRef);
     const expandAndScrollToNode = useExpandAndScrollToNode({ rootNodes, flatItems, expandNode, virtualizer });
 
     const renameContext = useTreeNodeRenameContextValue({ getEditingProps });
@@ -165,7 +168,9 @@ export const StrataKitTreeRenderer: FC<
     const errorRendererProps: TreeErrorRendererProps = {
       treeLabel,
       errorNodes,
-      scrollToNode: (node) => expandAndScrollToNode({ nodePredicate: (n) => n.id === node.id }),
+      scrollToNode: useEvent<TreeErrorRendererProps["scrollToNode"]>((node) =>
+        expandAndScrollToNode({ nodePredicate: (n) => n.id === node.id }),
+      ),
       getHierarchyLevelDetails,
       filterHierarchyLevel,
       reloadTree: useCallback<TreeErrorRendererProps["reloadTree"]>(
@@ -194,17 +199,12 @@ export const StrataKitTreeRenderer: FC<
 
     return (
       <TreeContextMenuProvider>
-        {errorRenderer ? errorRenderer(errorRendererProps) : <TreeErrorRenderer {...errorRendererProps} />}
+        <ErrorRenderer {...errorRendererProps} errorRenderer={errorRenderer} />
         <div id={id} style={{ height: "100%", width: "100%", overflowY: "auto", position: "relative" }} ref={parentRef}>
           <Tree.Root
             {...treeRootProps}
-            style={{
-              height: virtualizer.getTotalSize(),
-              minHeight: "100%",
-              width: "100%",
-              position: "relative",
-              overflow: "hidden",
-            }}
+            ref={treeRootRef}
+            style={{ minHeight: "100%", width: "100%", position: "relative", overflow: "hidden" }}
           >
             <TreeNodeRenameContextProvider value={renameContext}>
               {items.map((virtualizedItem) => {
@@ -215,9 +215,8 @@ export const StrataKitTreeRenderer: FC<
                     ref={virtualizer.measureElement}
                     key={virtualizedItem.key}
                     data-index={virtualizedItem.index}
-                    start={virtualizedItem.start}
                     item={item}
-                    placeholderProps={{ onFocus: onPlaceholderFocus, onBlur: onPlaceholderBlur }}
+                    placeholderProps={placeholderProps}
                     selected={selected}
                     expandNode={expandNode}
                     reloadTree={reloadTree}
@@ -365,14 +364,14 @@ function findPathToNode(rootNodes: TreeNode[], nodePredicate: (node: TreeNode) =
 
 function usePlaceholderFocus(flatItems: FlatTreeItem[], parentRef: { current: HTMLDivElement | null }) {
   const focusedParentId = useRef<string | undefined>(undefined);
-  const onPlaceholderFocus = useCallback(
+  const onFocus = useCallback(
     (event: Parameters<NonNullable<StrataKitTreeItemProps["onFocus"]>>[0]) => {
       const index = Number(event.currentTarget.dataset.index);
       focusedParentId.current = flatItems[index - 1]?.id;
     },
     [flatItems],
   );
-  const onPlaceholderBlur = useCallback(() => {
+  const onBlur = useCallback(() => {
     focusedParentId.current = undefined;
   }, []);
 
@@ -401,39 +400,43 @@ function usePlaceholderFocus(flatItems: FlatTreeItem[], parentRef: { current: HT
     focusedParentId.current = undefined;
   }, [flatItems, parentRef]);
 
-  return { onPlaceholderFocus, onPlaceholderBlur };
+  // a new object on every render would make the memoized rows re-render with every tree render
+  return useMemo(() => ({ onFocus, onBlur }), [onFocus, onBlur]);
 }
 
+const ErrorRenderer = memo(function ErrorRenderer({
+  errorRenderer,
+  ...props
+}: TreeErrorRendererProps & Pick<TreeRendererOwnProps, "errorRenderer">) {
+  return errorRenderer ? errorRenderer(props) : <TreeErrorRenderer {...props} />;
+});
+
 type VirtualTreeItemProps = Omit<HierarchyNodeItemProps, "item"> & {
-  start: number;
   "data-index": number;
   item: FlatTreeItem;
   placeholderProps: Pick<StrataKitTreeItemProps, "onFocus" | "onBlur">;
 };
 
+// the virtualizer positions items by setting their `transform` directly on the element
+const virtualItemStyle: CSSProperties = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  width: "100%",
+  willChange: "transform",
+};
+
 const VirtualTreeItem = memo(
   forwardRef<HTMLElement, VirtualTreeItemProps>(function VirtualTreeItem(
-    { start, item, placeholderProps, ...props },
+    { item, placeholderProps, ...props },
     forwardedRef,
   ) {
-    const style: CSSProperties = useMemo(
-      () => ({
-        position: "absolute",
-        top: 0,
-        left: 0,
-        width: "100%",
-        transform: `translateY(${start}px)`,
-        willChange: "transform",
-      }),
-      [start],
-    );
-
     if (isPlaceholderItem(item)) {
       return (
         <PlaceholderNode
           ref={forwardedRef}
           data-index={props["data-index"]}
-          style={style}
+          style={virtualItemStyle}
           aria-level={item.level}
           aria-posinset={1}
           aria-setsize={1}
@@ -442,7 +445,7 @@ const VirtualTreeItem = memo(
       );
     }
 
-    return <HierarchyNodeItem {...props} ref={forwardedRef} style={style} item={item} />;
+    return <HierarchyNodeItem {...props} ref={forwardedRef} style={virtualItemStyle} item={item} />;
   }),
 );
 

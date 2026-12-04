@@ -32,7 +32,8 @@ const COMMON_PATHS = [
 ];
 
 const SUITES = [
-  // `shards` is the number of parallel jobs to split the suite's test files across.
+  // `shards` is the number of parallel jobs to split the suite's test files across. Suites with `browser` set
+  // run their tests in a browser and don't use datasets.
   {
     id: "content",
     name: "Content",
@@ -50,6 +51,13 @@ const SUITES = [
     name: "Unified selection",
     shards: 2,
     paths: ["apps/performance-tests/src/unified-selection/**", "packages/unified-selection/**"],
+  },
+  {
+    id: "hierarchies-react",
+    name: "Hierarchies React",
+    shards: 1,
+    browser: true,
+    paths: ["apps/performance-tests/src/hierarchies-react/**", "packages/hierarchies-react/**"],
   },
 ];
 
@@ -73,14 +81,14 @@ if (base && !/^0+$/.test(base)) {
 const suites = SUITES.filter(
   ({ paths }) =>
     !changedFiles || changedFiles.some((file) => [...COMMON_PATHS, ...paths].some((glob) => matchesGlob(file, glob))),
-).map(({ id, name, shards: requestedShards }) => {
+).map(({ id, name, shards: requestedShards, browser = false }) => {
   const directory = `apps/performance-tests/src/${id}`;
-  const headFiles = globSync(`${directory}/**/*.test.ts`);
+  const headFiles = globSync(`${directory}/**/*.test.{ts,tsx}`);
   const baseFiles =
     eventName === "pull_request" && base
       ? execFileSync("git", ["ls-tree", "-r", "--name-only", base, "--", directory], { encoding: "utf8" })
           .split("\n")
-          .filter((file) => file.endsWith(".test.ts"))
+          .filter((file) => /\.test\.tsx?$/.test(file))
       : [];
   const files = [...new Set([...headFiles, ...baseFiles])].sort((a, b) => a.localeCompare(b));
   if (files.length === 0) {
@@ -90,6 +98,7 @@ const suites = SUITES.filter(
   return {
     id,
     name,
+    browser,
     shards: Array.from({ length: count }, (_, index) => ({
       index: index + 1,
       files: files

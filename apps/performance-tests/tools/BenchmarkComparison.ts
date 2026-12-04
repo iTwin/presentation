@@ -20,7 +20,7 @@ interface Metric {
 const BLOCKING_SUFFIX = " (P95 of main thread blocks)";
 const ROUNDS = 3;
 
-/** Reads the duration/blocking pairs written by TestReporter. */
+/** Reads the duration metrics written by TestReporter, each optionally followed by its blocking metric. */
 export function readResults(file: string): Metric[] {
   const data: unknown = JSON.parse(readFileSync(file, "utf8"));
   if (!Array.isArray(data)) {
@@ -58,12 +58,28 @@ export function readResults(file: string): Metric[] {
         : {}),
     };
   });
-  for (let index = 0; index < metrics.length; index += 2) {
-    if (metrics[index + 1]?.name !== `${metrics[index].name}${BLOCKING_SUFFIX}`) {
-      throw new Error(`Missing blocking metric for "${metrics[index].name}" in ${file}.`);
+  for (const [index, metric] of metrics.entries()) {
+    if (
+      metric.name.endsWith(BLOCKING_SUFFIX) &&
+      metrics[index - 1]?.name !== metric.name.slice(0, -BLOCKING_SUFFIX.length)
+    ) {
+      throw new Error(`Blocking metric "${metric.name}" doesn't follow its duration metric in ${file}.`);
     }
   }
   return metrics;
+}
+
+/** Groups metrics by test: each test's duration metric, followed by its blocking metric, if any. */
+function groupByTest(metrics: Metric[]): Map<string, Metric[]> {
+  const tests = new Map<string, Metric[]>();
+  for (const metric of metrics) {
+    if (metric.name.endsWith(BLOCKING_SUFFIX)) {
+      tests.get(metric.name.slice(0, -BLOCKING_SUFFIX.length))?.push(metric);
+    } else {
+      tests.set(metric.name, [metric]);
+    }
+  }
+  return tests;
 }
 
 /** Retains each test's fastest duration and the blocking measurement from that same round. */
@@ -71,17 +87,16 @@ export function selectFastest(rounds: Metric[][]): Metric[] {
   if (rounds.length === 0 || rounds.some((round) => round.length === 0)) {
     throw new Error("Every benchmark round must contain results.");
   }
-  const best = new Map<string, [Metric, Metric]>();
+  const best = new Map<string, Metric[]>();
   for (const [roundIndex, metrics] of rounds.entries()) {
-    const names = metrics.filter((_, index) => index % 2 === 0).map(({ name }) => name);
-    if (roundIndex > 0 && (names.length !== best.size || names.some((name) => !best.has(name)))) {
+    const tests = groupByTest(metrics);
+    if (roundIndex > 0 && (tests.size !== best.size || [...tests.keys()].some((name) => !best.has(name)))) {
       throw new Error("Benchmark tests changed between rounds of the same revision.");
     }
-    for (let index = 0; index < metrics.length; index += 2) {
-      const duration = metrics[index];
-      const previous = best.get(duration.name);
-      if (!previous || duration.value < previous[0].value) {
-        best.set(duration.name, [duration, metrics[index + 1]]);
+    for (const [name, testMetrics] of tests) {
+      const previous = best.get(name);
+      if (!previous || testMetrics[0].value < previous[0].value) {
+        best.set(name, testMetrics);
       }
     }
   }

@@ -44,6 +44,7 @@
         "packages/hierarchies-react/**",
         "packages/unified-selection-react/**",
         "apps/full-stack-tests/**",
+        "apps/performance-tests/**",
         "apps/test-app/frontend/**"
       ],
       "plugins": ["react"],
