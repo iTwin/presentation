@@ -145,7 +145,7 @@ export async function createRelationshipPathJoinInfo(
   const bindings: Record<string, ECSqlBinding> = {};
   for (const stepDef of props.path) {
     const step = await getRelationshipPathStepClasses(props.schemaProvider, stepDef);
-    const navigationProperty = getNavigationProperty(step);
+    const navigationProperty = await getNavigationProperty(props.schemaProvider, step);
     const filterCondition = resolveInstanceFilterCondition(step);
     // Source/target `ECClassId` selectors are resolved the same way regardless of how the
     // relationship is represented: read from the source/target aliases actually joined for this step.
@@ -167,17 +167,22 @@ export async function createRelationshipPathJoinInfo(
       // navigation property in the join condition below.
       const navigationValueAlias =
         isNavigationPropertyForward === !step.relationshipReverse ? prev.alias : step.targetAlias;
+      const relationshipClassIdSelector = createRawPropertyValueSelector(
+        navigationValueAlias,
+        navigationProperty.name,
+        "RelECClassId",
+      );
+      const relationshipClassFilter =
+        step.relationship.fullName === navigationProperty.relationshipClass.fullName
+          ? ""
+          : ` AND ${relationshipClassIdSelector} IS (${createClassSelector(step.relationship.fullName)})`;
 
       const joinCondition =
         isNavigationPropertyForward === !step.relationshipReverse
-          ? `${createRawPropertyValueSelector(step.targetAlias, "ECInstanceId")} = ${createRawPropertyValueSelector(prev.alias, navigationProperty.name, "Id")}${filterCondition}`
-          : `${createRawPropertyValueSelector(step.targetAlias, navigationProperty.name, "Id")} = ${createRawPropertyValueSelector(prev.alias, prev.joinPropertyName)}${filterCondition}`;
+          ? `${createRawPropertyValueSelector(step.targetAlias, "ECInstanceId")} = ${createRawPropertyValueSelector(prev.alias, navigationProperty.name, "Id")}${filterCondition}${relationshipClassFilter}`
+          : `${createRawPropertyValueSelector(step.targetAlias, navigationProperty.name, "Id")} = ${createRawPropertyValueSelector(prev.alias, prev.joinPropertyName)}${filterCondition}${relationshipClassFilter}`;
       steps.push({
-        relationshipClassIdSelector: createRawPropertyValueSelector(
-          navigationValueAlias,
-          navigationProperty.name,
-          "RelECClassId",
-        ),
+        relationshipClassIdSelector,
         sourceClassIdSelector,
         targetClassIdSelector,
         joins: [
@@ -362,7 +367,10 @@ async function getRelationshipPathStepClasses(
   };
 }
 
-function getNavigationProperty(step: ResolvedRelationshipPathStep): EC.NavigationProperty | undefined {
+async function getNavigationProperty(
+  schemaProvider: ECSchemaProvider,
+  step: ResolvedRelationshipPathStep,
+): Promise<EC.NavigationProperty | undefined> {
   const source = !step.relationshipReverse ? step.source : step.target;
   const target = !step.relationshipReverse ? step.target : step.source;
   for (const prop of source.getProperties()) {
@@ -370,7 +378,7 @@ function getNavigationProperty(step: ResolvedRelationshipPathStep): EC.Navigatio
     if (
       prop.isNavigation() &&
       prop.direction === "Forward" &&
-      prop.relationshipClass.fullName === step.relationship.fullName
+      (await schemaProvider.classDerivesFrom(step.relationship.fullName, prop.relationshipClass.fullName))
     ) {
       return prop;
     }
@@ -380,7 +388,7 @@ function getNavigationProperty(step: ResolvedRelationshipPathStep): EC.Navigatio
     if (
       prop.isNavigation() &&
       prop.direction === "Backward" &&
-      prop.relationshipClass.fullName === step.relationship.fullName
+      (await schemaProvider.classDerivesFrom(step.relationship.fullName, prop.relationshipClass.fullName))
     ) {
       return prop;
     }

@@ -57,6 +57,46 @@ describe("createRelationshipPathJoinClause", () => {
       );
     });
 
+    it("creates a navigation property join for a derived relationship", async () => {
+      const {
+        sourceClass,
+        targetClass,
+        relationship: baseRelationship,
+        navigationProperty,
+      } = await setupNavigationPropertyRelationshipClasses({
+        navigationPropertyDirection: "Forward",
+        navigationPropertyName: "TypeDefinition",
+        source: "Element",
+        target: "PhysicalType",
+        relationship: "BaseTypeRelationship",
+      });
+      const relationship = schemaProvider.stubRelationshipClass({
+        schemaName,
+        className: "DerivedTypeRelationship",
+        is: (fullClassName) => fullClassName === baseRelationship.fullName,
+      });
+
+      const result = await createRelationshipPathJoinClause({
+        schemaProvider,
+        path: [
+          {
+            sourceClassName: sourceClass.fullName,
+            sourceAlias: "s",
+            relationshipName: relationship.fullName,
+            relationshipAlias: "r",
+            targetClassName: targetClass.fullName,
+            targetAlias: "t",
+          },
+        ],
+      });
+
+      expect(trimWhitespace(result.joins)).toBe(
+        trimWhitespace(
+          `INNER JOIN [${schemaName}].[PhysicalType] [t] ON [t].[ECInstanceId] = [s].[${navigationProperty.name}].[Id] AND [s].[${navigationProperty.name}].[RelECClassId] IS ([${schemaName}].[DerivedTypeRelationship])`,
+        ),
+      );
+    });
+
     it("creates a forward join on forward navigation property with backward relationship", async () => {
       const { sourceClass, targetClass, relationship } = await setupNavigationPropertyRelationshipClasses({
         navigationPropertyDirection: "Forward",
