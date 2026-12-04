@@ -118,27 +118,35 @@ export function buildKeyStreamQuery(props: {
 }
 
 /**
- * Builds a group's value query restricted to a page of primary keys via an `IdSet` join.
+ * Builds a group's value query restricted to a page of primary keys via a single `IdSet` join.
+ * The supplied page IDs must already be scoped to the group's target.
  */
 export function buildValueQuery(props: {
   baseQuery: BaseQueryGroup;
   projection: SelectProjection;
-  ids: Id64String[];
+  pageIds: Id64String[];
 }): ECSqlQueryDef {
-  const { baseQuery, projection, ids } = props;
+  const { baseQuery, projection, pageIds } = props;
   const idsetBinding = "pres_page_ids";
   const bindings: Record<string, ECSqlBinding> = {};
   mergeBindings(bindings, baseQuery.parts.bindings);
   mergeBindings(bindings, projection.bindings);
-  mergeBindings(bindings, { [idsetBinding]: { type: "idset", value: ids } });
+  const joins = [baseQuery.parts.joins];
+  const { instanceIds } = baseQuery.parts;
+  if (instanceIds) {
+    // The query already starts from the target's `IdSet`; narrowing it to the page avoids a second one.
+    bindings[instanceIds.binding] = { type: "idset", value: pageIds };
+  } else {
+    mergeBindings(bindings, { [idsetBinding]: { type: "idset", value: pageIds } });
+    joins.push(
+      `JOIN IdSet(:${idsetBinding}) [pres_page] ON [pres_page].[id] = [${baseQuery.parts.primaryClassAlias}].[ECInstanceId]`,
+    );
+  }
   return {
     ecsql: selectFragments({
       select: projection.clauses.select,
       from: baseQuery.parts.from,
-      joins: [
-        baseQuery.parts.joins,
-        `JOIN IdSet(:${idsetBinding}) [pres_page] ON [pres_page].[id] = [${baseQuery.parts.primaryClassAlias}].[ECInstanceId]`,
-      ],
+      joins,
       where: baseQuery.parts.where,
     }),
     bindings,
