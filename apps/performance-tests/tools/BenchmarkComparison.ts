@@ -189,18 +189,43 @@ export function formatComparison(name: string, base: Metric[], head: Metric[]): 
         status = "〰️";
       }
     }
-    return `| ${escape(metricName)} | ${a ? a.value.toFixed(0) : "-"} | ${b ? b.value.toFixed(0) : "-"} | ${change} | ${status} |`;
+    return {
+      isUnchanged: status === "🟰" || status === "〰️",
+      row: `| ${escape(metricName)} | ${a ? a.value.toFixed(0) : "-"} | ${b ? b.value.toFixed(0) : "-"} | ${change} | ${status} |`,
+    };
   });
+  const table = (tableRows: string[]) => [
+    "| Test / metric | Base (ms) | PR (ms) | Change | Status |",
+    "| --- | ---: | ---: | ---: | :---: |",
+    ...tableRows,
+  ];
+  const changed = rows.filter(({ isUnchanged }) => !isUnchanged).map(({ row }) => row);
+  const unchanged = rows.filter(({ isUnchanged }) => isUnchanged).map(({ row }) => row);
   return [
     `## ${escape(name)} benchmark`,
     "",
+    ...(changed.length ? table(changed) : ["No significant changes."]),
+    "",
+    ...(unchanged.length
+      ? [
+          "<details>",
+          `<summary>No change (${unchanged.length})</summary>`,
+          "",
+          ...table(unchanged),
+          "",
+          "</details>",
+          "",
+        ]
+      : []),
+    "<details>",
+    "<summary>About this comparison</summary>",
+    "",
     `A/B/A/B/A/B on the same runner per shard. Each test uses its fastest of ${ROUNDS} runs; blocking metrics come from that same run.`,
     "Timings are rounded to the nearest millisecond; percentages and status use unrounded values. Negative changes are faster. Percentages require matching A/B invocation IDs; tests measured on different runners or without provenance have no comparison, nor do new and removed tests.",
+    "",
     "🟰 unchanged; 🚨 slower; ✅ faster; 〰️ below threshold. Slower and faster require a change greater than both 10% and 50 ms.",
     "",
-    "| Test / metric | Base (ms) | PR (ms) | Change | Status |",
-    "| --- | ---: | ---: | ---: | :---: |",
-    ...rows,
+    "</details>",
     "",
   ].join("\n");
 }
