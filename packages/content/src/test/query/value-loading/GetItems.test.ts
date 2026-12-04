@@ -21,11 +21,11 @@ import type { Id64String } from "@itwin/core-bentley";
 import type {
   EC,
   ECSqlQueryDef,
+  ECSqlQueryExecutor,
   ECSqlQueryRow,
   IInstanceLabelSelectClauseFactory,
-  RelationshipPath,
 } from "@itwin/presentation-shared";
-import type { ContentSource } from "../../../content/ContentTarget.js";
+import type { ContentSource, NonEmptyRelationshipPath } from "../../../content/ContentTarget.js";
 import type {
   ContentDefinition,
   PropertySelectorDefinition,
@@ -35,6 +35,9 @@ import type { ContentDescriptor } from "../../../content/model/ContentDescriptor
 import type { ContentQuerySort } from "../../../content/query/SelectBuilder.js";
 import type { PropertyValueReader } from "../../../content/query/value-loading/RowDecoder.js";
 
+/** Gives each fixture class a distinct `ECClassId`, which paging uses in its keyset cursor. */
+const CLASS_IDS: Record<string, Id64String> = { ["Schema.A"]: "0xa", ["Schema.B"]: "0xb" };
+
 const readProperty: PropertyValueReader = (_className, value) => value ?? undefined;
 
 /** Builds a property selector definition, defaulting to the pass-through reader and a string type. */
@@ -42,13 +45,7 @@ function propertySelector(
   props: Pick<PropertySelectorDefinition, "id" | "propertyClassName" | "propertyName"> &
     Partial<Pick<PropertySelectorDefinition, "pathFromTarget" | "type" | "read">>,
 ): PropertySelectorDefinition {
-  return {
-    kind: "property",
-    pathFromTarget: [],
-    type: { kind: "primitive", type: "String" },
-    read: readProperty,
-    ...props,
-  };
+  return { kind: "property", type: { kind: "primitive", type: "String" }, read: readProperty, ...props };
 }
 
 /**
@@ -87,8 +84,6 @@ const codeField: PropertyField = {
   type: { kind: "primitive", type: "String" },
   propertyClassName: "Schema.A",
   propertyName: "Code",
-  pathFromTarget: [],
-  pathCardinality: "one",
   valueClassNames: ["Schema.A", "Schema.B"],
   primaryClassNames: ["Schema.A"],
 };
@@ -139,8 +134,6 @@ const navField: PropertyField = {
   type: { kind: "navigation", targetClassName: "Schema.Target" },
   propertyClassName: "Schema.A",
   propertyName: "Nav",
-  pathFromTarget: [],
-  pathCardinality: "one",
   valueClassNames: ["Schema.A", "Schema.B"],
   primaryClassNames: ["Schema.A"],
 };
@@ -171,8 +164,9 @@ const navLabelsFactory: IInstanceLabelSelectClauseFactory = {
 /** A primary row whose `$` blob carries a navigation target id, as the row decoder leaves it. */
 function navValueRow(id: Id64String, targetId: Id64String | undefined): ECSqlQueryRow {
   return {
-    ["pres_primary_class"]: "Schema.A",
-    ["pres_primary_id"]: id,
+    ["pres_primary_class_name"]: "Schema.A",
+    ["pres_primary_class_id"]: CLASS_IDS["Schema.A"],
+    ["pres_primary_instance_id"]: id,
     ["this"]: JSON.stringify(targetId === undefined ? {} : { ["Nav"]: targetId }),
   };
 }
@@ -187,7 +181,7 @@ function navTargetRow(id: Id64String, className: string, label: string): ECSqlQu
   return [id, className, label];
 }
 
-const manyPath: RelationshipPath = [
+const manyPath: NonEmptyRelationshipPath = [
   { sourceClassName: "TestSchema.Primary", relationshipName: "TestSchema.RelMany", targetClassName: "TestSchema.Many" },
 ];
 
@@ -199,8 +193,6 @@ const relCodeField: PropertyField = {
   type: { kind: "primitive", type: "String" },
   propertyClassName: "TestSchema.Primary",
   propertyName: "Code",
-  pathFromTarget: [],
-  pathCardinality: "one",
   valueClassNames: ["TestSchema.Primary"],
   primaryClassNames: ["TestSchema.Primary"],
 };
@@ -213,8 +205,7 @@ const relNameField: PropertyField = {
   type: { kind: "primitive", type: "String" },
   propertyClassName: "TestSchema.Many",
   propertyName: "Name",
-  pathFromTarget: manyPath,
-  pathCardinality: "many",
+  related: { pathFromTarget: manyPath, pathCardinality: "many", propertyClassKind: "target" },
   valueClassNames: ["TestSchema.Many"],
   primaryClassNames: ["TestSchema.Primary"],
 };
@@ -298,8 +289,9 @@ function createSource(primaryClass: ContentSource["target"]["primaryClass"]): Co
 
 function valueRow(className: EC.FullClassNameDotNotation, id: Id64String, code: string, sort?: string): ECSqlQueryRow {
   const row: ECSqlQueryRow = {
-    ["pres_primary_class"]: className,
-    ["pres_primary_id"]: id,
+    ["pres_primary_class_name"]: className,
+    ["pres_primary_class_id"]: CLASS_IDS[className],
+    ["pres_primary_instance_id"]: id,
     ["this"]: JSON.stringify({ ["Code"]: code }),
   };
   if (sort !== undefined) {
@@ -309,7 +301,41 @@ function valueRow(className: EC.FullClassNameDotNotation, id: Id64String, code: 
 }
 
 function keyRow(className: EC.FullClassNameDotNotation, id: Id64String, sort: string): ECSqlQueryRow {
-  return { ["pres_primary_class"]: className, ["pres_primary_id"]: id, ["pres_sort_0"]: sort };
+  return {
+    ["pres_primary_class_name"]: className,
+    ["pres_primary_class_id"]: CLASS_IDS[className],
+    ["pres_primary_instance_id"]: id,
+    ["pres_sort_0"]: sort,
+  };
+}
+
+// Sorted paging runs three kinds of queries: a first-page key query with `LIMIT`, an unlimited remainder key query
+// that is read in batches, and value queries restricted to a batch of keys via `IdSet`. Tests that control
+// remainder reads mock only the remainder key query and let the fixture serve the rest.
+
+/** Loads values for a batch of primary keys, restricted via an `IdSet` join. */
+function isValueQuery(query: ECSqlQueryDef): boolean {
+  return query.ecsql.includes("IdSet");
+}
+
+/** Reads the first page of sorted keys, bounded by `LIMIT`. */
+function isFirstPageKeyQuery(query: ECSqlQueryDef): boolean {
+  return query.ecsql.includes("LIMIT") && !isValueQuery(query);
+}
+
+/** Streams the sorted keys after the first page, without `LIMIT`. */
+function isRemainderKeyQuery(query: ECSqlQueryDef): boolean {
+  return !isFirstPageKeyQuery(query) && !isValueQuery(query);
+}
+
+/** Reads keys of multiple sources, combined with `UNION ALL`. */
+function isMultiSourceKeyQuery(query: ECSqlQueryDef): boolean {
+  return query.ecsql.includes("UNION ALL");
+}
+
+/** Continues after a previous page, using a keyset cursor predicate. */
+function isNextPageQuery(query: ECSqlQueryDef): boolean {
+  return query.ecsql.includes("WHERE");
 }
 
 function createIModelAccess(handler: (query: ECSqlQueryDef) => ECSqlQueryRow[]) {
@@ -339,7 +365,10 @@ function createIModelAccess(handler: (query: ECSqlQueryDef) => ECSqlQueryRow[]) 
   });
   const classA = createEntityClass({ fullName: "Schema.A", properties: [codeProperty], derivedClasses: [classB] });
   classB.baseClass = classA;
-  const imodelAccess = { ...createSchemaAccess([classA, classB]), createQueryReader };
+  const imodelAccess = {
+    ...createSchemaAccess([classA, classB, createEntityClass({ fullName: "Schema.Target" })]),
+    createQueryReader,
+  };
   return {
     imodelAccess,
     queries,
@@ -388,7 +417,7 @@ describe("getItems", () => {
       valueRow("Schema.A", `0x${index + 1}`, `C${index}`),
     );
     const { imodelAccess, queries } = createIModelAccess((query) =>
-      query.ecsql.includes("WHERE") ? [valueRow("Schema.A", "0xffff", "last")] : firstPage,
+      isNextPageQuery(query) ? [valueRow("Schema.A", "0xffff", "last")] : firstPage,
     );
     const items = await collect(
       getItems({
@@ -399,10 +428,14 @@ describe("getItems", () => {
     );
 
     expect(items).to.have.lengthOf(PAGE_SIZE + 1);
-    // The second page carries a keyset WHERE seeded with the previous page's final primary key.
+    // The second page carries a keyset WHERE seeded with the previous page's final primary key: its class id, then
+    // its instance id.
     expect(queries).to.have.lengthOf(2);
-    expect(queries[1].ecsql).to.contain("WHERE");
-    expect(queries[1].bindings).to.deep.include({ ["pres_keyset_1"]: { type: "id", value: `0x${PAGE_SIZE}` } });
+    expect(queries[1].ecsql).to.contain("[pres_q].[pres_primary_class_id] > :pres_keyset_0");
+    expect(queries[1].bindings).to.deep.include({
+      ["pres_keyset_0"]: { type: "id", value: CLASS_IDS["Schema.A"] },
+      ["pres_keyset_1"]: { type: "id", value: `0x${PAGE_SIZE}` },
+    });
   });
 
   it("enumerates multiple unsorted sources with a per-source query", async () => {
@@ -419,12 +452,12 @@ describe("getItems", () => {
 
     expect(items.map((item) => item.primaryKey.id)).to.deep.equal(["0x1", "0x2"]);
     expect(queries).to.have.lengthOf(2);
-    expect(queries.every((query) => !query.ecsql.includes("UNION ALL"))).to.equal(true);
+    expect(queries.every((query) => !isMultiSourceKeyQuery(query))).to.equal(true);
   });
 
   it("orders multiple sorted sources with a two-phase key stream and value fetch", async () => {
     const { imodelAccess, queries } = createIModelAccess((query) => {
-      if (query.ecsql.includes("UNION ALL")) {
+      if (isMultiSourceKeyQuery(query)) {
         // Key stream: globally ordered keys interleaving both sources.
         return [keyRow("Schema.A", "0x1", "A"), keyRow("Schema.B", "0x2", "B"), keyRow("Schema.A", "0x3", "C")];
       }
@@ -446,7 +479,7 @@ describe("getItems", () => {
     expect(items.map((item) => item.getValue(codeField))).to.deep.equal(["A", "B", "C"]);
     // One key-stream query plus one value query per source.
     expect(queries[0].ecsql).to.contain("UNION ALL");
-    expect(queries.filter((query) => query.ecsql.includes("IdSet"))).to.have.lengthOf(2);
+    expect(queries.filter(isValueQuery)).to.have.lengthOf(2);
   });
 
   it("closes every query reader it opens", async () => {
@@ -465,7 +498,7 @@ describe("getItems", () => {
 
   it("throws when a page row carries malformed instance JSON", async () => {
     const { imodelAccess } = createIModelAccess(() => [
-      { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0x1", ["this"]: "{broken" },
+      { ["pres_primary_class_name"]: "Schema.A", ["pres_primary_instance_id"]: "0x1", ["this"]: "{broken" },
     ]);
     await expect(
       collect(
@@ -527,7 +560,7 @@ describe("getItems", () => {
   it("yields a keyed instance even when no source supplies its values", async () => {
     const sorting: ContentQuerySort[] = [{ field: codeField, direction: "asc" }];
     const { imodelAccess } = createIModelAccess((query) =>
-      query.ecsql.includes("UNION ALL") ? [keyRow("Schema.A", "0x1", "A")] : [],
+      isMultiSourceKeyQuery(query) ? [keyRow("Schema.A", "0x1", "A")] : [],
     );
     const items = await collect(
       getItems({
@@ -541,14 +574,14 @@ describe("getItems", () => {
     expect(items[0].getValue(codeField)).to.equal(undefined);
   });
 
-  it("advances the sorted key stream to the next page via a cursor", async () => {
+  it("switches from a bounded first key page to one streaming reader and restricts value batches", async () => {
     const sorting: ContentQuerySort[] = [{ field: codeField, direction: "asc" }];
     const firstKeys = Array.from({ length: PAGE_SIZE }, (_, index) =>
       keyRow("Schema.A", `0x${index + 1}`, `C${index}`),
     );
     const { imodelAccess, queries } = createIModelAccess((query) => {
-      if (query.ecsql.includes("UNION ALL")) {
-        return query.ecsql.includes("WHERE") ? [keyRow("Schema.A", "0xffff", "Z")] : firstKeys;
+      if (isMultiSourceKeyQuery(query)) {
+        return isFirstPageKeyQuery(query) ? firstKeys : [keyRow("Schema.A", "0xffff", "Z")];
       }
       return [];
     });
@@ -561,22 +594,35 @@ describe("getItems", () => {
       }),
     );
     expect(items).to.have.lengthOf(PAGE_SIZE + 1);
-    const keyStreamQueries = queries.filter((query) => query.ecsql.includes("UNION ALL"));
+    const keyStreamQueries = queries.filter(isMultiSourceKeyQuery);
     expect(keyStreamQueries).to.have.lengthOf(2);
-    expect(keyStreamQueries[1].ecsql).to.contain("WHERE");
+    expect(keyStreamQueries[0].ecsql).to.contain(`LIMIT ${PAGE_SIZE}`);
+    expect(keyStreamQueries[1].ecsql).not.to.contain("LIMIT");
+    // The streaming remainder starts after the first page's final row: its sort value, class id, then instance id.
+    expect(keyStreamQueries[1].ecsql).to.contain("[pres_q].[pres_primary_class_id] > :pres_keyset_1");
+    expect(keyStreamQueries[1].bindings).to.deep.include({
+      ["pres_keyset_0"]: { type: "string", value: `C${PAGE_SIZE - 1}` },
+      ["pres_keyset_1"]: { type: "id", value: CLASS_IDS["Schema.A"] },
+      ["pres_keyset_2"]: { type: "id", value: `0x${PAGE_SIZE}` },
+    });
+
+    const valueQueries = queries.filter(isValueQuery);
+    expect(valueQueries).to.have.lengthOf(4);
+    expect(valueQueries[0].bindings).to.deep.include({
+      pres_page_ids: { type: "idset", value: firstKeys.map((row) => row.pres_primary_instance_id) },
+    });
+    expect(valueQueries[2].bindings).to.deep.include({ pres_page_ids: { type: "idset", value: ["0xffff"] } });
   });
 
-  it("treats a null sort column as an undefined sort value in the next-page cursor", async () => {
+  it("preserves null sort values across sorted key-stream batches", async () => {
     const sorting: ContentQuerySort[] = [{ field: codeField, direction: "asc" }];
-    // A full first page whose final row (the cursor seed) carries a null sort value.
-    const firstKeys = Array.from({ length: PAGE_SIZE }, (_, index) =>
-      index < PAGE_SIZE - 1
-        ? keyRow("Schema.A", `0x${index + 1}`, `C${index}`)
-        : { ["pres_primary_class"]: "Schema.A", ["pres_primary_id"]: "0xffff", ["pres_sort_0"]: null },
-    );
+    const firstKeys: ECSqlQueryRow[] = Array.from({ length: PAGE_SIZE + 1 }, (_, index) => ({
+      ...keyRow("Schema.A", `0x${index + 1}`, ""),
+      pres_sort_0: null,
+    }));
     const { imodelAccess, queries } = createIModelAccess((query) => {
-      if (query.ecsql.includes("UNION ALL")) {
-        return query.ecsql.includes("WHERE") ? [] : firstKeys;
+      if (isMultiSourceKeyQuery(query)) {
+        return isFirstPageKeyQuery(query) ? firstKeys.slice(0, PAGE_SIZE) : firstKeys.slice(PAGE_SIZE);
       }
       return [];
     });
@@ -588,11 +634,240 @@ describe("getItems", () => {
         sorting,
       }),
     );
-    expect(items).to.have.lengthOf(PAGE_SIZE);
-    expect(items[items.length - 1].primaryKey.id).to.equal("0xffff");
-    // The cursor built from the null-sorted last row pages with an `IS NULL` keyset predicate.
-    const keyStreamQueries = queries.filter((query) => query.ecsql.includes("UNION ALL"));
-    expect(keyStreamQueries[1].ecsql).to.contain("IS NULL");
+    expect(items.map((item) => item.primaryKey.id)).to.deep.equal(firstKeys.map((row) => row.pres_primary_instance_id));
+
+    const keyStreamQueries = queries.filter(isMultiSourceKeyQuery);
+    expect(keyStreamQueries).to.have.lengthOf(2);
+    expect(keyStreamQueries[1].ecsql).toContain("IS NULL");
+  });
+
+  it.each([0, 1, PAGE_SIZE, PAGE_SIZE + 1, PAGE_SIZE * 3 + 1])(
+    "streams %i single-source sorted rows in bounded batches",
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, index) => valueRow("Schema.A", `0x${index + 1}`, "same", "same"));
+      const helper = createIModelAccess((query) => {
+        const ids = query.bindings && !Array.isArray(query.bindings) ? query.bindings.pres_page_ids : undefined;
+        if (ids?.type === "idset") {
+          const batchIds = new Set(ids.value);
+          return rows.filter((row) => batchIds.has(row.pres_primary_instance_id)).reverse();
+        }
+        return isFirstPageKeyQuery(query) ? rows.slice(0, PAGE_SIZE) : rows.slice(PAGE_SIZE);
+      });
+      const getValues = vi.fn(async ({ items: batch }: { items: unknown[] }) => batch.map(() => ({ status: "ok" })));
+
+      const items = await collect(
+        getItems({
+          imodelAccess: helper.imodelAccess,
+          getContentDefinition: async () => createExternalStatusDefinition(getValues),
+          sources: [createSource("Schema.A")],
+          sorting: [{ field: codeField, direction: "desc" }],
+        }),
+      );
+      expect(items.map((item) => item.primaryKey.id)).toEqual(rows.map((row) => row.pres_primary_instance_id));
+
+      const keyQueries = helper.queries.filter((query) => !isValueQuery(query));
+      expect(helper.queries).toHaveLength(1 + Math.ceil(count / PAGE_SIZE) + (count >= PAGE_SIZE ? 1 : 0));
+      for (const keyQuery of keyQueries) {
+        expect(keyQuery.ecsql).toContain(
+          `ORDER BY [${ECSQL_PREFIX}q].[${ECSQL_PREFIX}sort_0] DESC, [${ECSQL_PREFIX}q].[${ECSQL_PREFIX}primary_class_id] ASC, [${ECSQL_PREFIX}q].[${ECSQL_PREFIX}primary_instance_id] ASC`,
+        );
+      }
+      expect(keyQueries[0].ecsql).toContain(`LIMIT ${PAGE_SIZE}`);
+      expect(keyQueries[0].ecsql).not.toContain("[this].$ AS [this]");
+      for (const keyQuery of keyQueries.slice(1)) {
+        expect(keyQuery.ecsql).not.toContain(`LIMIT`);
+      }
+
+      expect(items.map((item) => item.getValue(codeField))).toEqual(rows.map(() => "same"));
+      const actualBatchSizes = getValues.mock.calls.map(([call]) => call.items.length);
+      const expectedBatchSizes = Array.from({ length: Math.ceil(count / PAGE_SIZE) }, (_, index) =>
+        Math.min(PAGE_SIZE, count - index * PAGE_SIZE),
+      );
+      expect(actualBatchSizes).toEqual(expectedBatchSizes);
+      expect(helper.getClosedReaders()).toBe(helper.getOpenReaders());
+    },
+  );
+
+  it.each([false, true])(
+    "cancels the sorted reader once on early termination, multi-source=%s",
+    async (multiSource) => {
+      const rows = Array.from({ length: PAGE_SIZE * 3 }, (_, index) => valueRow("Schema.A", `0x${index + 1}`, "same"));
+      const helper = createIModelAccess((query) => {
+        if (!isValueQuery(query)) {
+          return isFirstPageKeyQuery(query) ? rows.slice(0, PAGE_SIZE) : rows.slice(PAGE_SIZE);
+        }
+        if (query.ecsql.includes("[Schema].[B]")) {
+          return [];
+        }
+        const ids = query.bindings && !Array.isArray(query.bindings) ? query.bindings.pres_page_ids : undefined;
+        const batchIds = new Set(ids?.type === "idset" ? ids.value : []);
+        return rows.filter((row) => batchIds.has(row.pres_primary_instance_id));
+      });
+      const iterator = getItems({
+        imodelAccess: helper.imodelAccess,
+        getContentDefinition: async () => createTestDefinition(descriptor),
+        sources: multiSource ? [createSource("Schema.A"), createSource("Schema.B")] : [createSource("Schema.A")],
+        sorting: [{ field: codeField, direction: "asc" }],
+      })[Symbol.asyncIterator]();
+      expect((await iterator.next()).done).toBe(false);
+      await iterator.return?.();
+
+      expect(helper.getClosedReaders()).toBe(helper.getOpenReaders());
+
+      const keyQueries = helper.queries.filter((query) => !isValueQuery(query));
+      expect(keyQueries, "only the first-page and streaming remainder key queries should run").toHaveLength(2);
+      expect(keyQueries[0].ecsql).toContain(`LIMIT ${PAGE_SIZE}`);
+      expect(keyQueries[1].ecsql).not.toContain("LIMIT");
+    },
+  );
+
+  it.each([false, true])("propagates sorted reader failures and closes it once, streaming=%s", async (streaming) => {
+    const firstPage = Array.from({ length: PAGE_SIZE }, (_, index) => keyRow("Schema.A", `0x${index + 1}`, "same"));
+    const helper = createIModelAccess((query) => (isFirstPageKeyQuery(query) ? firstPage : []));
+    const failed = Promise.withResolvers<void>();
+    const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const imodelAccess = {
+      ...helper.imodelAccess,
+      createQueryReader: (query: ECSqlQueryDef) =>
+        streaming && !isRemainderKeyQuery(query)
+          ? helper.imodelAccess.createQueryReader(query)
+          : {
+              [Symbol.asyncIterator]() {
+                return this;
+              },
+              next: async () => {
+                failed.resolve();
+                throw new Error("reader failed");
+              },
+              return: close,
+            },
+    };
+    await expect(
+      collect(
+        getItems({
+          imodelAccess,
+          getContentDefinition: async () =>
+            createExternalStatusDefinition(async ({ items: batch }) => {
+              await failed.promise;
+              return batch.map(() => ({ status: "ok" }));
+            }),
+          sources: [createSource("Schema.A")],
+          sorting: [{ field: codeField, direction: "asc" }],
+        }),
+      ),
+    ).rejects.toThrow("reader failed");
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefetches during first-page enrichment without making the first items wait for the pending reader", async () => {
+    const firstPage = Array.from({ length: PAGE_SIZE }, (_, index) => keyRow("Schema.A", `0x${index + 1}`, "same"));
+    const helper = createIModelAccess((query) => (isFirstPageKeyQuery(query) ? firstPage : []));
+    // The remainder read never completes until after cancellation.
+    const pending = Promise.withResolvers<IteratorResult<ECSqlQueryRow>>();
+    const next = vi.fn(async () => pending.promise);
+    const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const createQueryReader: ECSqlQueryExecutor["createQueryReader"] = (query) =>
+      !isRemainderKeyQuery(query)
+        ? helper.imodelAccess.createQueryReader(query)
+        : {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next,
+            return: close,
+          };
+    let remainderReadsWhenEnrichmentStarted: number | undefined;
+    const iterator = getItems({
+      imodelAccess: { ...helper.imodelAccess, createQueryReader },
+      getContentDefinition: async () =>
+        createExternalStatusDefinition(async ({ items: batch }) => {
+          remainderReadsWhenEnrichmentStarted ??= next.mock.calls.length;
+          return batch.map(() => ({ status: "ok" }));
+        }),
+      sources: [createSource("Schema.A")],
+      sorting: [{ field: codeField, direction: "asc" }],
+    })[Symbol.asyncIterator]();
+
+    // Getting an item while the remainder read is still pending shows the first page doesn't wait for it.
+    expect((await iterator.next()).done).toBe(false);
+    expect(remainderReadsWhenEnrichmentStarted, "remainder read should start before first-page enrichment").toBe(1);
+
+    await iterator.return?.();
+    expect(close).toHaveBeenCalledTimes(1);
+
+    // A read that completes after cancellation must not start another one.
+    pending.resolve({ done: false, value: keyRow("Schema.A", "0xffff", "same") });
+    // The reader awaited this promise first, so its continuation runs before ours.
+    await next.mock.results[0].value;
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads one key batch ahead while each batch loads values", async () => {
+    const firstPage = Array.from({ length: PAGE_SIZE }, (_, index) => keyRow("Schema.A", `0x${index + 1}`, "same"));
+    const helper = createIModelAccess((query) => (isFirstPageKeyQuery(query) ? firstPage : []));
+    // Resolved when the remainder reader finishes reading the batch that follows each value batch.
+    const nextBatchRead = [Promise.withResolvers<void>(), Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    let remainderRowsRead = 0;
+    const createQueryReader: ECSqlQueryExecutor["createQueryReader"] = (query) =>
+      !isRemainderKeyQuery(query)
+        ? helper.imodelAccess.createQueryReader(query)
+        : (async function* () {
+            for (let index = 0; index < PAGE_SIZE * 2; ++index) {
+              if (++remainderRowsRead % PAGE_SIZE === 0) {
+                nextBatchRead[remainderRowsRead / PAGE_SIZE - 1].resolve();
+              }
+              yield keyRow("Schema.A", `0x${PAGE_SIZE + index + 1}`, "same");
+            }
+            nextBatchRead[2].resolve();
+          })();
+    const progressAtValuesCall: Array<{ remainderRowsRead: number; valueQueries: number }> = [];
+    const getValues = vi.fn(async ({ items: batch }: { items: unknown[] }) => {
+      // Keep each batch's values pending until the next key batch has been read alongside them.
+      await nextBatchRead[progressAtValuesCall.length].promise;
+      progressAtValuesCall.push({ remainderRowsRead, valueQueries: helper.queries.filter(isValueQuery).length });
+      return batch.map(() => ({ status: "ok" }));
+    });
+    const items = await collect(
+      getItems({
+        imodelAccess: { ...helper.imodelAccess, createQueryReader },
+        getContentDefinition: async () => createExternalStatusDefinition(getValues),
+        sources: [createSource("Schema.A")],
+        sorting: [{ field: codeField, direction: "asc" }],
+      }),
+    );
+    expect(items.map((item) => item.primaryKey.id)).toEqual(
+      Array.from({ length: PAGE_SIZE * 3 }, (_, index) => `0x${index + 1}`),
+    );
+    // Each batch's values see exactly the next key batch read, and the next value query only starts after them.
+    expect(progressAtValuesCall).toEqual([
+      { remainderRowsRead: PAGE_SIZE, valueQueries: 1 },
+      { remainderRowsRead: PAGE_SIZE * 2, valueQueries: 2 },
+      { remainderRowsRead: PAGE_SIZE * 2, valueQueries: 3 },
+    ]);
+  });
+
+  it.each([false, true])("supports sorted readers without a return method, streaming=%s", async (streaming) => {
+    const firstPage = Array.from({ length: PAGE_SIZE }, (_, index) => keyRow("Schema.A", `0x${index + 1}`, "same"));
+    const helper = createIModelAccess((query) => (isFirstPageKeyQuery(query) ? firstPage : []));
+    const createQueryReader: ECSqlQueryExecutor["createQueryReader"] = (query) =>
+      streaming && !isRemainderKeyQuery(query)
+        ? helper.imodelAccess.createQueryReader(query)
+        : {
+            [Symbol.asyncIterator]() {
+              return this;
+            },
+            next: async () => ({ done: true, value: undefined }),
+          };
+    expect(
+      await collect(
+        getItems({
+          imodelAccess: { ...helper.imodelAccess, createQueryReader },
+          getContentDefinition: async () => createTestDefinition(descriptor),
+          sources: [createSource("Schema.A")],
+          sorting: [{ field: codeField, direction: "asc" }],
+        }),
+      ),
+    ).toHaveLength(streaming ? PAGE_SIZE : 0);
   });
 
   it("keeps values separate for an id shared by two different-class sorted sources", async () => {
@@ -613,14 +888,14 @@ describe("getItems", () => {
     } as unknown as ContentDescriptor;
     const sorting: ContentQuerySort[] = [{ field: codeField, direction: "asc" }];
     const { imodelAccess } = createIModelAccess((query) => {
-      if (query.ecsql.includes("UNION ALL")) {
+      if (isMultiSourceKeyQuery(query)) {
         return [keyRow("Schema.A", "0x1", "A"), keyRow("Schema.B", "0x1", "B")];
       }
       if (query.ecsql.includes("[Schema].[A]")) {
         return [
           {
-            ["pres_primary_class"]: "Schema.A",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.A",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           },
         ];
@@ -628,8 +903,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("[Schema].[B]")) {
         return [
           {
-            ["pres_primary_class"]: "Schema.B",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "Schema.B",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Label"]: "label-1" }),
           },
         ];
@@ -674,8 +949,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — carries only the related `Name` blob.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -684,8 +959,8 @@ describe("getItems", () => {
       // Anchor page query — carries only the primary `Code` blob.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -703,8 +978,12 @@ describe("getItems", () => {
   });
 
   it("loads the same related property separately through differently filtered paths", async () => {
-    const filteredManyPathA: RelationshipPath = [{ ...manyPath[0], instanceFilter: { expression: "this.Kind = 1" } }];
-    const filteredManyPathB: RelationshipPath = [{ ...manyPath[0], instanceFilter: { expression: "this.Kind = 2" } }];
+    const filteredManyPathA: NonEmptyRelationshipPath = [
+      { ...manyPath[0], instanceFilter: { expression: "this.Kind = 1" } },
+    ];
+    const filteredManyPathB: NonEmptyRelationshipPath = [
+      { ...manyPath[0], instanceFilter: { expression: "this.Kind = 2" } },
+    ];
     const filteredNameFieldA: PropertyField = {
       ...relNameField,
       id: PropertyField.computeId({
@@ -712,7 +991,7 @@ describe("getItems", () => {
         propertyName: "Name",
         pathFromTarget: filteredManyPathA,
       }),
-      pathFromTarget: filteredManyPathA,
+      related: { pathFromTarget: filteredManyPathA, pathCardinality: "many", propertyClassKind: "target" },
     };
     const filteredNameFieldB: PropertyField = {
       ...relNameField,
@@ -721,7 +1000,7 @@ describe("getItems", () => {
         propertyName: "Name",
         pathFromTarget: filteredManyPathB,
       }),
-      pathFromTarget: filteredManyPathB,
+      related: { pathFromTarget: filteredManyPathB, pathCardinality: "many", propertyClassKind: "target" },
     };
     const filteredPathsDescriptor = {
       sources: [],
@@ -750,8 +1029,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("Kind = 1")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "first" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -760,8 +1039,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("Kind = 2")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t1"]: JSON.stringify({ ["ECInstanceId"]: "0x3", ["Name"]: "second" }),
             ["pres_t1_cls"]: "TestSchema.Many",
           },
@@ -769,8 +1048,8 @@ describe("getItems", () => {
       }
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -816,14 +1095,14 @@ describe("getItems", () => {
         // Additional (1:many) group value query — two rows for the same primary, one missing `Name`.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x3" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -831,8 +1110,8 @@ describe("getItems", () => {
       }
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -879,8 +1158,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — the provider's "name" input is read from here.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -889,8 +1168,8 @@ describe("getItems", () => {
       // Anchor page query — the provider's "code" input is read from here.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
         },
       ];
@@ -941,14 +1220,20 @@ describe("getItems", () => {
   it("merges anchor and additional group values fetched for a sorted key", async () => {
     const sorting: ContentQuerySort[] = [{ field: relCodeField, direction: "asc" }];
     const { imodelAccess } = createRelationalIModelAccess((query) => {
-      if (query.ecsql.includes("UNION ALL")) {
-        return [{ ["pres_primary_class"]: "TestSchema.Primary", ["pres_primary_id"]: "0x1", ["pres_sort_0"]: "A" }];
+      if (isMultiSourceKeyQuery(query)) {
+        return [
+          {
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
+            ["pres_sort_0"]: "A",
+          },
+        ];
       }
       if (query.ecsql.includes("pres_t0")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -957,8 +1242,8 @@ describe("getItems", () => {
       if (query.ecsql.includes("[TestSchema].[Primary]")) {
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           },
         ];
@@ -984,7 +1269,7 @@ describe("getItems", () => {
   it("owns a sort-only related path on the anchor even though it is not any group's leaf path", async () => {
     // Joined solely to evaluate ORDER BY — no field/selector reads it, so it can never be a leaf path of
     // any group and must fall to `assignPathOwnership`'s second pass (first-resolvable-group tie-break).
-    const sortOnlyPath = [
+    const sortOnlyPath: NonEmptyRelationshipPath = [
       {
         sourceClassName: "TestSchema.Primary",
         relationshipName: "TestSchema.RelSort",
@@ -999,8 +1284,7 @@ describe("getItems", () => {
       type: { kind: "primitive", type: "String" },
       propertyClassName: "TestSchema.Sort",
       propertyName: "Name",
-      pathFromTarget: sortOnlyPath as PropertyField["pathFromTarget"],
-      pathCardinality: "one",
+      related: { pathFromTarget: sortOnlyPath, pathCardinality: "one", propertyClassKind: "target" },
       valueClassNames: ["TestSchema.Sort"],
       primaryClassNames: ["TestSchema.Primary"],
     };
@@ -1009,8 +1293,8 @@ describe("getItems", () => {
         // Additional (1:many) group value query — carries only the related `Name` blob.
         return [
           {
-            ["pres_primary_class"]: "TestSchema.Primary",
-            ["pres_primary_id"]: "0x1",
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
             ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0x2", ["Name"]: "name-1" }),
             ["pres_t0_cls"]: "TestSchema.Many",
           },
@@ -1019,8 +1303,8 @@ describe("getItems", () => {
       // Anchor page query — carries the primary `Code` blob and the sort-only path's ORDER BY column.
       return [
         {
-          ["pres_primary_class"]: "TestSchema.Primary",
-          ["pres_primary_id"]: "0x1",
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
           ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
           ["pres_sort_0"]: "sort-value",
         },
@@ -1102,7 +1386,7 @@ describe("getItems", () => {
       valueRow("Schema.A", `0x${index + 1}`, `C${index}`),
     );
     const { imodelAccess } = createIModelAccess((query) =>
-      query.ecsql.includes("WHERE") ? [valueRow("Schema.A", "0xffff", "last")] : firstPage,
+      isNextPageQuery(query) ? [valueRow("Schema.A", "0xffff", "last")] : firstPage,
     );
     await collect(
       getItems({
@@ -1202,7 +1486,7 @@ describe("getItems", () => {
         if (isNavLookup(query)) {
           return [navTargetRow("0x10", "Schema.Target", "Target label")];
         }
-        return query.ecsql.includes("WHERE") ? [navValueRow("0xffff", "0x10")] : firstPage;
+        return isNextPageQuery(query) ? [navValueRow("0xffff", "0x10")] : firstPage;
       });
       const items = await collect(
         getItems({
@@ -1226,7 +1510,7 @@ describe("getItems", () => {
         if (isNavLookup(query)) {
           return [navTargetRow("0x10", "Schema.Target", "Target label")];
         }
-        if (query.ecsql.includes("UNION ALL")) {
+        if (isMultiSourceKeyQuery(query)) {
           return [keyRow("Schema.A", "0x1", "A"), keyRow("Schema.A", "0x2", "B")];
         }
         // Both primaries belong to the `Schema.A` source, so only its value query returns rows.

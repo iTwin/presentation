@@ -3,7 +3,21 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { concatMap, defer, EMPTY, expand, finalize, forkJoin, from, map, mergeMap, of, toArray } from "rxjs";
+import {
+  concatMap,
+  connect,
+  defer,
+  EMPTY,
+  expand,
+  finalize,
+  forkJoin,
+  from,
+  map,
+  merge,
+  mergeMap,
+  of,
+  toArray,
+} from "rxjs";
 import { assert } from "@itwin/core-bentley";
 import {
   eachValueFrom,
@@ -53,9 +67,9 @@ import type { Cursor, PlannedGroup, SourcePlan } from "./PageQueries.js";
 import type { ContentValuesProjector, GroupValues } from "./RowDecoder.js";
 
 /**
- * Loads content items for the configured sources, paging with a keyset cursor and stitching SQL-backed
- * values into `ContentItem` accessors. Once a page's SQL-backed values are stitched, navigation property
- * values are loaded into full `NavigationValue`s and every configured external fields provider is called
+ * Loads content items in bounded batches, streaming sorted keys and keyset-paging unsorted queries.
+ * Stitches SQL-backed values into `ContentItem` accessors. Once a batch's SQL-backed values are stitched,
+ * navigation property values are loaded into full `NavigationValue`s and every configured external fields provider is called
  * once with that page's pre-extracted input values, whose declared fields are merged in before the items
  * are emitted.
  */
@@ -97,9 +111,12 @@ function loadItems(props: {
         ),
         toArray(),
         mergeMap((plans) => {
-          if (plans.length <= 1 || !hasSort) {
-            // Zero or one source (sorted or not) and multi-source unsorted both page each source's anchor directly and
-            // stitch its additional groups; multi-source unsorted pages the sources concurrently (up to QUERY_CONCURRENCY).
+          if (plans.length === 0) {
+            return EMPTY;
+          }
+
+          if (!hasSort) {
+            // Unsorted sources page their anchors concurrently, up to QUERY_CONCURRENCY.
             return from(plans).pipe(
               mergeMap(
                 (plan) =>
@@ -108,7 +125,6 @@ function loadItems(props: {
                     descriptor,
                     projectContentValues,
                     plan,
-                    sorting,
                     populateNavigationValues,
                     populateExternalValues,
                   }),
@@ -116,9 +132,8 @@ function loadItems(props: {
               ),
             );
           }
-
-          // Multiple sources sorted by a shared key: order and page globally with the two-phase key stream.
-          return pageMultiSourceSorted({
+          // Sort only keys, not instance blobs, then load values for each bounded batch of keys.
+          return streamSorted({
             imodelAccess,
             descriptor,
             projectContentValues,
@@ -145,8 +160,7 @@ async function createSourcePlan(props: {
   const { imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs } = props;
   const propertySelectorPaths = Object.values(selectors)
     .filter((selector): selector is PropertySelectorDefinition => selector.kind === "property")
-    .map((selector) => selector.pathFromTarget)
-    .filter((path) => path.length > 0);
+    .flatMap((selector) => (selector.pathFromTarget ? [selector.pathFromTarget] : []));
   const { anchor, additional = [] } = await buildBaseQuery({
     schemaProvider: imodelAccess,
     source,
@@ -165,7 +179,6 @@ async function createSourcePlan(props: {
       schemaProvider: imodelAccess,
       selectors,
       group: anchor,
-      sorting,
       ownedPathKeys: ownedPathKeys.anchor,
     }),
     buildSelectProjection({
@@ -216,9 +229,8 @@ function assignPathOwnership(
 ): { anchor: Set<string>; additional: Set<string>[] } {
   const groups = [anchor, ...additional];
   const owned = groups.map(() => new Set<string>());
-  // Direct properties and calculated selectors share the key `""` (a direct property's empty
-  // `pathFromTarget` serializes to `""`, and neither kind can overflow into another group), so it is
-  // seeded onto the anchor alone.
+  // Direct properties have no `pathFromTarget`, which serializes to `""`. Calculated selectors use the
+  // same key. Neither kind can overflow into another group, so only the anchor owns this key.
   owned[0].add("");
   const claimed = new Set<string>([""]);
   for (const [index, group] of groups.entries()) {
@@ -252,22 +264,14 @@ function pageAnchor(props: {
   descriptor: ContentDescriptor;
   projectContentValues: ContentValuesProjector;
   plan: SourcePlan;
-  sorting: ContentQuerySort[];
   populateNavigationValues: NavigationValuePopulator | undefined;
   populateExternalValues: ExternalValuePopulator | undefined;
 }): Observable<ContentItem> {
-  const {
-    imodelAccess,
-    descriptor,
-    projectContentValues,
-    plan,
-    sorting,
-    populateNavigationValues,
-    populateExternalValues,
-  } = props;
+  const { imodelAccess, descriptor, projectContentValues, plan, populateNavigationValues, populateExternalValues } =
+    props;
   const { columnNames } = plan.anchor.projection;
   const fetchPage = (cursor: Cursor | undefined): Observable<PageResult> =>
-    readRows(imodelAccess, buildAnchorPageQuery({ plan, sorting, cursor })).pipe(
+    readRows(imodelAccess, buildAnchorPageQuery({ plan, cursor })).pipe(
       mergeMap((anchorRows) =>
         fetchGroupRows({
           imodelAccess,
@@ -282,7 +286,7 @@ function pageAnchor(props: {
           return {
             primaryKey,
             values: valuesByKey.get(toInstanceKeyString(primaryKey))!,
-            sortValues: readSortValues({ row, sort: plan.anchor.projection.sort }),
+            cursor: readCursor({ row, projection: plan.anchor.projection }),
           };
         });
       }),
@@ -298,8 +302,7 @@ function pageAnchor(props: {
             if (decoded.length < PAGE_SIZE) {
               return { items, next: undefined };
             }
-            const last = decoded[decoded.length - 1];
-            return { items, next: { sortValues: last.sortValues, primaryKey: last.primaryKey } };
+            return { items, next: decoded[decoded.length - 1].cursor };
           }),
         ),
       ),
@@ -311,12 +314,7 @@ function pageAnchor(props: {
   );
 }
 
-interface KeyPage {
-  keys: InstanceKey[];
-  next: Cursor | undefined;
-}
-
-function pageMultiSourceSorted(props: {
+function streamSorted(props: {
   imodelAccess: ECSchemaProvider & ECSqlQueryExecutor;
   descriptor: ContentDescriptor;
   projectContentValues: ContentValuesProjector;
@@ -335,30 +333,12 @@ function pageMultiSourceSorted(props: {
     populateExternalValues,
   } = props;
   const keyProjection = plans[0].anchor.keyProjection;
+  const groups = plans.flatMap((plan) => [plan.anchor, ...plan.additional]);
 
-  // Phase 1: page the globally ordered key stream. The next cursor is derived from the key rows alone, so
-  // this can advance ahead of value loading.
-  const fetchKeyPage = (cursor: Cursor | undefined): Observable<KeyPage> =>
-    readRows(imodelAccess, buildKeyStreamQuery({ plans, sorting, cursor })).pipe(
-      map((keyRows) => {
-        const keys = keyRows.map((row) => decodePrimaryKey({ row, columnNames: keyProjection.columnNames }));
-        if (keyRows.length < PAGE_SIZE) {
-          return { keys, next: undefined };
-        }
-        // Only the final row seeds the next keyset cursor, so decode sort values for it alone.
-        const lastRow = keyRows[keyRows.length - 1];
-        const next: Cursor = {
-          primaryKey: keys[keys.length - 1],
-          sortValues: readSortValues({ row: lastRow, sort: keyProjection.sort }),
-        };
-        return { keys, next };
-      }),
-    );
-
-  // Phase 2: for a page's keys, pull every plan's anchor and additional groups by an IdSet restriction and
+  // For a batch's keys, pull every plan's anchor and additional groups by an IdSet restriction and
   // stitch their values by id. All groups across all plans share a single QUERY_CONCURRENCY budget.
-  const fetchValues = (keys: InstanceKey[]): Observable<ContentItem[]> => {
-    const groups = plans.flatMap((plan) => [plan.anchor, ...plan.additional]);
+  const fetchValues = (rows: ECSqlQueryRow[]): Observable<ContentItem[]> => {
+    const keys = rows.map((row) => decodePrimaryKey({ row, columnNames: keyProjection.columnNames }));
     return fetchGroupRows({ imodelAccess, groups, ids: keys.map((key) => key.id) }).pipe(
       mergeMap((rowsByGroup) => {
         const valuesByKey = stitchPlans({ plans, rowsByGroup });
@@ -379,15 +359,59 @@ function pageMultiSourceSorted(props: {
     );
   };
 
-  // Overlap the phases: load the current page's values while prefetching the next page's keys, bounding the
-  // prefetch to a single page ahead.
-  const step = (page: KeyPage): Observable<{ items: ContentItem[]; next: KeyPage | undefined }> =>
-    forkJoin({ items: fetchValues(page.keys), next: page.next ? fetchKeyPage(page.next) : of(undefined) });
+  // Keep the first request bounded: an unbounded sort can make first-page-only requests more expensive.
+  return readRows(imodelAccess, buildKeyStreamQuery({ plans, sorting, limit: PAGE_SIZE })).pipe(
+    mergeMap((firstRows) => {
+      if (firstRows.length !== PAGE_SIZE) {
+        return fetchValues(firstRows).pipe(concatMap((items) => from(items)));
+      }
 
-  return fetchKeyPage(undefined).pipe(
-    mergeMap(step),
-    expand((result) => (result.next ? step(result.next) : EMPTY)),
-    concatMap((result) => from(result.items)),
+      // Keep the remainder reader open. While a batch loads values, read the next key batch; move on only once
+      // both finish, so at most one key batch is read ahead and one batch's values load at a time.
+      return defer(() => {
+        const reader = imodelAccess.createQueryReader(
+          buildKeyStreamQuery({
+            plans,
+            sorting,
+            cursor: readCursor({ row: firstRows[firstRows.length - 1], projection: keyProjection }),
+          }),
+          { rowFormat: "ECSqlPropertyNames" },
+        );
+        let closed = false;
+        const readBatch = () =>
+          defer(async () => {
+            const rows: ECSqlQueryRow[] = [];
+            while (!closed && rows.length < PAGE_SIZE) {
+              const result = await reader.next();
+              if (result.done) {
+                break;
+              }
+              rows.push(result.value);
+            }
+            return rows;
+          });
+        const loadBatch = (rows: ECSqlQueryRow[]): Observable<{ items?: ContentItem[]; next?: ECSqlQueryRow[] }> =>
+          rows.length < PAGE_SIZE
+            ? fetchValues(rows).pipe(map((items) => ({ items })))
+            : fetchValues(rows).pipe(
+                // Emit items as soon as values load, without waiting for the next key batch.
+                connect((values) =>
+                  merge(
+                    values.pipe(map((items) => ({ items }))),
+                    forkJoin([values, readBatch()]).pipe(map(([, next]) => ({ next }))),
+                  ),
+                ),
+              );
+        return loadBatch(firstRows).pipe(
+          expand((step) => (step.next ? loadBatch(step.next) : EMPTY)),
+          concatMap((step) => (step.items ? from(step.items) : EMPTY)),
+          finalize(() => {
+            closed = true;
+            void reader.return?.(undefined);
+          }),
+        );
+      });
+    }),
   );
 }
 
@@ -500,14 +524,18 @@ function stitchPlans(props: {
   return result;
 }
 
-function readSortValues(props: {
-  row: ECSqlQueryRow;
-  sort: SelectProjection["sort"];
-}): Array<PrimitiveValue | undefined> {
-  return props.sort.map(({ column }) => {
-    const value = props.row[column];
-    return value === null ? undefined : (value as PrimitiveValue);
-  });
+function readCursor(props: { row: ECSqlQueryRow; projection: SelectProjection }): Cursor {
+  const { row, projection } = props;
+  return {
+    sortValues: projection.sort.map(({ column }) => {
+      const value = row[column];
+      return value === null ? undefined : (value as PrimitiveValue);
+    }),
+    primaryKey: {
+      classId: row[projection.columnNames.primaryKey.classId],
+      id: row[projection.columnNames.primaryKey.id],
+    },
+  };
 }
 
 // Emits the whole page as a single array rather than streaming rows: callers batch the value-fetch by
@@ -515,9 +543,10 @@ function readSortValues(props: {
 function readRows(imodelAccess: ECSqlQueryExecutor, query: ECSqlQueryDef): Observable<ECSqlQueryRow[]> {
   return defer(() => {
     const reader = imodelAccess.createQueryReader(query, { rowFormat: "ECSqlPropertyNames" });
-    return from(reader).pipe(
+    const rows = { [Symbol.asyncIterator]: () => ({ next: reader.next.bind(reader) }) };
+    return from(rows).pipe(
       toArray(),
-      // Calling `return()` on the iterator cancels the query on the backend and frees its resources.
+      // Own cancellation here so for-await cleanup cannot call `return()` a second time on unsubscribe.
       finalize(() => void reader.return?.(undefined)),
     );
   });

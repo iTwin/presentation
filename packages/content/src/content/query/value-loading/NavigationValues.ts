@@ -6,7 +6,7 @@
 import { defer, finalize, from, map, mergeMap, of, toArray } from "rxjs";
 import { assert } from "@itwin/core-bentley";
 import { ECSql, parseInstanceLabel } from "@itwin/presentation-shared";
-import { ECSQL_PREFIX, getOrCreate } from "../../InternalUtils.js";
+import { ECSQL_PREFIX, getLabelSelectClauseClassName, getOrCreate } from "../../InternalUtils.js";
 import { QUERY_CONCURRENCY } from "../QueryConcurrency.js";
 
 import type { Observable } from "rxjs";
@@ -143,7 +143,11 @@ function createTargetLoader(props: {
     getOrCreate({
       map: labelSelectors,
       key: className,
-      createFunc: async () => labelsFactory.createSelectClause({ classAlias: TARGET_ALIAS, className }),
+      createFunc: async () =>
+        labelsFactory.createSelectClause({
+          classAlias: TARGET_ALIAS,
+          className: await getLabelSelectClauseClassName(imodelAccess, className),
+        }),
     });
 
   return (requestedIds) =>

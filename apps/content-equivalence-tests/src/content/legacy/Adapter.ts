@@ -11,8 +11,8 @@ import {
   KeySet,
   RuleTypes,
 } from "@itwin/presentation-common";
-import { mapConcurrently } from "../Concurrency.js";
-import { CAPTURE_FORMAT_VERSION } from "../Persistence.js";
+import { mapConcurrently } from "../../Concurrency.js";
+import { CAPTURE_FORMAT_VERSION } from "../../Persistence.js";
 
 import type { IModelDb } from "@itwin/core-backend";
 import type { BackendDiagnosticsOptions } from "@itwin/presentation-backend";
@@ -28,8 +28,8 @@ import type {
   AllElementsDescriptorScenario,
   CaptureEnvelope,
   SampledElementsScenario,
-  Scenario,
-} from "../Persistence.js";
+  ContentScenario,
+} from "../../Persistence.js";
 
 const RULESET_ID = "content-output-equivalence";
 
@@ -154,7 +154,7 @@ const DIAGNOSTICS_OPTIONS: BackendDiagnosticsOptions | undefined = process.env.E
 export async function captureLegacy(props: {
   imodel: IModelDb;
   signal: AbortSignal;
-  scenario: Scenario;
+  scenario: ContentScenario;
   implementationFingerprint: string;
   imodelFingerprint: string;
 }): Promise<LegacyCapture> {

@@ -6,8 +6,8 @@
 import { ResolvablePromise } from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { trimWhitespace } from "@itwin/presentation-shared";
-import { resolveContentSources } from "../content/Content.js";
-import { TARGET_FILTER_JOIN_ALIAS } from "../content/query/TargetQuery.js";
+import { resolveContentSources } from "../../content/Content.js";
+import { TARGET_FILTER_JOIN_ALIAS } from "../../content/query/TargetQuery.js";
 
 import type {
   EC,
@@ -17,9 +17,12 @@ import type {
   ECSqlQueryRow,
   RelationshipPath,
 } from "@itwin/presentation-shared";
-import type { ContentTarget, ResolvedPath } from "../content/ContentTarget.js";
-import type { ExternalFieldsProvider } from "../content/extensions/ExternalFieldsProvider.js";
-import type { IModelFieldsProvider, RelatedPropertiesDeclaration } from "../content/extensions/IModelFieldsProvider.js";
+import type { ContentTarget, NonEmptyRelationshipPath, ResolvedPath } from "../../content/ContentTarget.js";
+import type { ExternalFieldsProvider } from "../../content/extensions/ExternalFieldsProvider.js";
+import type {
+  IModelFieldsProvider,
+  RelatedPropertiesDeclaration,
+} from "../../content/extensions/IModelFieldsProvider.js";
 
 // Mock `ECSql.createRelationshipPathJoinInfo` / `ECSql.createRelationshipPathJoinClause` because the
 // real implementations require a functioning ECSchemaProvider that returns actual schema metadata to
@@ -56,22 +59,23 @@ vi.mock("@itwin/presentation-shared", async (importOriginal) => {
   };
 });
 
-function createMockGetSchema(derivedClasses: Record<string, string[]> = {}) {
+function createMockGetSchema(derivedClasses: Record<string, string[]> = {}, baseClasses: Record<string, string> = {}) {
+  const createClass = (fullName: string): unknown => {
+    const derived = derivedClasses[fullName] ?? [];
+    const isRelationship = fullName.split(".")[1].includes("Rel");
+    const baseClassName = baseClasses[fullName];
+    return {
+      fullName,
+      ...(baseClassName ? { baseClass: createClass(baseClassName) } : {}),
+      getDerivedClassNames: () => derived,
+      isEntityClass: () => !isRelationship,
+      isRelationshipClass: () => isRelationship,
+      ...(isRelationship ? { source: { constraintClasses: [] }, target: { constraintClasses: [] } } : {}),
+    };
+  };
   return vi.fn(
     async (schemaName: string) =>
-      ({
-        getClass: (className: string) => {
-          const fullName = `${schemaName}.${className}`;
-          const derived = derivedClasses[fullName] ?? [];
-          const isRelationship = className.includes("Rel");
-          return {
-            fullName,
-            getDerivedClassNames: () => derived,
-            isRelationshipClass: () => isRelationship,
-            ...(isRelationship ? { source: { constraintClasses: [] }, target: { constraintClasses: [] } } : {}),
-          };
-        },
-      }) as unknown as EC.Schema,
+      ({ getClass: (className: string) => createClass(`${schemaName}.${className}`) }) as unknown as EC.Schema,
   );
 }
 
@@ -210,7 +214,7 @@ describe("resolveContentSources", () => {
     });
 
     it("omits declaration when resolution query returns no rows", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -229,7 +233,7 @@ describe("resolveContentSources", () => {
     });
 
     it("propagates error when query reader throws", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -252,7 +256,7 @@ describe("resolveContentSources", () => {
     });
 
     it("propagates error when hidden classes of the declared final target can't be determined", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -271,7 +275,7 @@ describe("resolveContentSources", () => {
 
   describe("single-step path resolution", () => {
     it("resolves a single-step path to concrete classes from query results", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -320,7 +324,7 @@ describe("resolveContentSources", () => {
     });
 
     it("resolves multiple rows to multiple concrete paths", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -381,7 +385,7 @@ describe("resolveContentSources", () => {
 
   describe("concrete relationship class resolution", () => {
     it("projects and groups by the concrete relationship class in the resolution query", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -410,7 +414,7 @@ describe("resolveContentSources", () => {
     });
 
     it("resolves distinct relationship subclasses of the same source/target as separate paths", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -459,7 +463,7 @@ describe("resolveContentSources", () => {
     it("projects the first step's relationship class and instance out of the anchoring subquery for multi-step paths", async () => {
       // A 2-step path makes the subquery-anchor strategy applicable; its first step's relationship
       // class and instance are resolved inside the anchoring subquery.
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -496,7 +500,7 @@ describe("resolveContentSources", () => {
 
   describe("multi-step path resolution", () => {
     it("resolves a multi-step path with correct source/target from each row", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -557,7 +561,7 @@ describe("resolveContentSources", () => {
     });
 
     it("resolves a three-step path triggering all strategies", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -636,7 +640,7 @@ describe("resolveContentSources", () => {
 
   describe("content-target class capture", () => {
     it("splits the aggregated near-end class list for a path", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -679,7 +683,7 @@ describe("resolveContentSources", () => {
     });
 
     it("keeps separate near-end sets for distinct downstream chains", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -777,14 +781,14 @@ describe("resolveContentSources", () => {
 
   describe("multiple providers", () => {
     it("collects declarations from all applicable providers", async () => {
-      const pathA: RelationshipPath = [
+      const pathA: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
           relationshipName: "TestSchema.RelAB",
         },
       ];
-      const pathB: RelationshipPath = [
+      const pathB: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassC",
@@ -842,7 +846,7 @@ describe("resolveContentSources", () => {
     });
 
     it("skips providers that return undefined and includes those that contribute", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -867,7 +871,7 @@ describe("resolveContentSources", () => {
     });
 
     it("preserves provider and declaration order even when later providers resolve faster", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -901,7 +905,7 @@ describe("resolveContentSources", () => {
 
   describe("instance IDs filter", () => {
     it("passes idset binding in the resolution query when instanceIds are provided", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -933,7 +937,7 @@ describe("resolveContentSources", () => {
 
   describe("instance filter expression", () => {
     it("includes the filter expression in the resolution query", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -961,7 +965,7 @@ describe("resolveContentSources", () => {
     });
 
     it("groups the instance filter before excluding hidden classes of the final target", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -987,7 +991,7 @@ describe("resolveContentSources", () => {
     });
 
     it("replaces custom primaryClassAlias in expression", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -1014,7 +1018,7 @@ describe("resolveContentSources", () => {
     });
 
     it("replaces bracket-quoted primaryClassAlias in expression", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -1041,7 +1045,7 @@ describe("resolveContentSources", () => {
     });
 
     it("passes bindings through all strategies for multi-step paths", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -1093,7 +1097,7 @@ describe("resolveContentSources", () => {
 
   describe("declared source class", () => {
     const target: ContentTarget = { primaryClass: "TestSchema.Base" };
-    const createPath = (sourceClassName: EC.FullClassNameDotNotation): RelationshipPath => [
+    const createPath = (sourceClassName: EC.FullClassNameDotNotation): NonEmptyRelationshipPath => [
       { sourceClassName, targetClassName: "TestSchema.ClassB", relationshipName: "TestSchema.RelAB" },
     ];
     const pathRow = { 0: "TestSchema.Pump", 1: "TestSchema.ConcreteRelAB", 2: "TestSchema.ConcreteB" };
@@ -1101,7 +1105,7 @@ describe("resolveContentSources", () => {
     // The source resolution is expected to produce for the declaration `test_v1`/0 on `Base`.
     function createExpectedSource(props: {
       target?: ContentTarget;
-      path?: RelationshipPath;
+      path?: NonEmptyRelationshipPath;
       targetClassNames?: EC.FullClassNameDotNotation[];
     }) {
       return {
@@ -1120,7 +1124,7 @@ describe("resolveContentSources", () => {
       };
     }
 
-    const resolvedPath = (sourceClassName: EC.FullClassNameDotNotation): RelationshipPath => [
+    const resolvedPath = (sourceClassName: EC.FullClassNameDotNotation): NonEmptyRelationshipPath => [
       { sourceClassName, targetClassName: "TestSchema.ConcreteB", relationshipName: "TestSchema.ConcreteRelAB" },
     ];
 
@@ -1320,7 +1324,9 @@ describe("resolveContentSources", () => {
 
     it("rejects a declaration without path steps", async () => {
       const imodelAccess = createAccess({});
-      const provider = createMockIModelFieldsProvider("test_v1", { relatedProperties: [{ path: [] }] });
+      const provider = createMockIModelFieldsProvider("test_v1", {
+        relatedProperties: [{ path: [] as unknown as NonEmptyRelationshipPath }],
+      });
 
       await expect(
         resolveContentSources({ imodelAccess, targets: [target], config: { imodelFieldsProviders: [provider] } }),
@@ -1333,7 +1339,9 @@ describe("resolveContentSources", () => {
         relatedProperties: [
           {
             path: createPath("TestSchema.Base"),
-            resolve: async () => [{ path: [], targetClassNames: ["TestSchema.Base" as const] }],
+            resolve: async () => [
+              { path: [] as unknown as NonEmptyRelationshipPath, targetClassNames: ["TestSchema.Base" as const] },
+            ],
           },
         ],
       });
@@ -1381,7 +1389,7 @@ describe("resolveContentSources", () => {
     });
 
     it("calls provider getContribution once per target", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -1402,16 +1410,225 @@ describe("resolveContentSources", () => {
     });
   });
 
+  describe("targets of sibling classes", () => {
+    // `Base` <- `Mid` <- `ClassA` <- `ConcreteA`,
+    //           `Mid` <- `ClassB`,
+    // `Base` <- `Other`
+    const baseClasses = {
+      "TestSchema.Mid": "TestSchema.Base",
+      "TestSchema.ClassA": "TestSchema.Mid",
+      "TestSchema.ConcreteA": "TestSchema.ClassA",
+      "TestSchema.ClassB": "TestSchema.Mid",
+      "TestSchema.Other": "TestSchema.Base",
+    };
+    const createProvider = (targetClassNames: EC.FullClassNameDotNotation[]) =>
+      createMockIModelFieldsProvider("test_v1", ({ target }) => ({
+        relatedProperties: targetClassNames.map((targetClassName) => ({
+          path: [{ sourceClassName: target.primaryClass, targetClassName, relationshipName: "TestSchema.RelAB" }],
+        })),
+      }));
+    const createIModelAccess = (routeRows: (ecsql: string) => ECSqlQueryRow[]) => ({
+      createQueryReader: vi.fn((query: ECSqlQueryDef) =>
+        (async function* () {
+          yield* routeRows(query.ecsql);
+        })(),
+      ),
+      getSchema: createMockGetSchema({}, baseClasses),
+      classDerivesFrom: vi.fn(async () => false),
+      getHiddenClassesTree: vi.fn(async () => []),
+    });
+    const getPathQueries = (imodelAccess: ECSqlQueryExecutor) =>
+      vi
+        .mocked(imodelAccess.createQueryReader)
+        .mock.calls.map(([query]) => query)
+        .filter((query) => query.ecsql.includes("[r0]"));
+
+    it("resolves paths with one query from their nearest common base class and splits them by target", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? [
+              { 0: "TestSchema.ConcreteA,TestSchema.ClassB", 1: "TestSchema.ConcreteRelAB", 2: "TestSchema.Target" },
+              { 0: "TestSchema.ClassB", 1: "TestSchema.ConcreteRelAB", 2: "TestSchema.Target2" },
+            ]
+          : [],
+      );
+
+      const result = await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: "TestSchema.ClassA" }, { primaryClass: "TestSchema.ClassB" }],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(1);
+      expect(pathQueries[0].ecsql).to.include("FROM [TestSchema].[Mid] [this]");
+      expect(pathQueries[0].ecsql).to.include(
+        "WHERE [this].[ECClassId] IS ([TestSchema].[ClassA], [TestSchema].[ClassB])",
+      );
+      const step = (sourceClassName: string, targetClassName: string) => ({
+        sourceClassName,
+        relationshipName: "TestSchema.ConcreteRelAB",
+        targetClassName,
+      });
+      expect(result.map((source) => source.resolvedDeclarations)).to.deep.equal([
+        [
+          {
+            providerId: "test_v1",
+            declarationIndex: 0,
+            paths: [
+              { path: [step("TestSchema.ClassA", "TestSchema.Target")], targetClassNames: ["TestSchema.ConcreteA"] },
+            ],
+          },
+        ],
+        [
+          {
+            providerId: "test_v1",
+            declarationIndex: 0,
+            paths: [
+              { path: [step("TestSchema.ClassB", "TestSchema.Target")], targetClassNames: ["TestSchema.ClassB"] },
+              { path: [step("TestSchema.ClassB", "TestSchema.Target2")], targetClassNames: ["TestSchema.ClassB"] },
+            ],
+          },
+        ],
+      ]);
+    });
+
+    it("queries a path from the target's class when other targets don't request it", async () => {
+      const provider = createMockIModelFieldsProvider("test_v1", {
+        relatedProperties: [
+          {
+            path: [
+              {
+                sourceClassName: "TestSchema.ClassA",
+                targetClassName: "TestSchema.Target",
+                relationshipName: "TestSchema.RelAB",
+              },
+            ],
+          },
+        ],
+      });
+      const imodelAccess = createIModelAccess(() => []);
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: "TestSchema.ClassA" }, { primaryClass: "TestSchema.ClassB" }],
+        config: { imodelFieldsProviders: [provider] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(1);
+      expect(pathQueries[0].ecsql).to.include("FROM [TestSchema].[ClassA] [this]");
+      expect(pathQueries[0].ecsql).not.to.include("[ECClassId] IS (");
+    });
+
+    it.each<[string, ContentTarget[]]>([
+      ["related classes", [{ primaryClass: "TestSchema.Mid" }, { primaryClass: "TestSchema.ClassA" }]],
+      [
+        "the same class",
+        [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1"] },
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x2"] },
+        ],
+      ],
+      [
+        "classes with instance filters",
+        [
+          { primaryClass: "TestSchema.ClassA", instanceFilter: { expression: "this.Prop = 1" } },
+          { primaryClass: "TestSchema.ClassB", instanceFilter: { expression: "this.Prop = 1" } },
+        ],
+      ],
+      ["non-entity classes", [{ primaryClass: "TestSchema.RelX" }, { primaryClass: "TestSchema.RelY" }]],
+    ])("resolves targets of %s separately", async (_, targets) => {
+      const imodelAccess = createIModelAccess(() => []);
+
+      await resolveContentSources({
+        imodelAccess,
+        targets,
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      pathQueries.forEach((query) => expect(query.ecsql).not.to.include("[ECClassId] IS ("));
+    });
+
+    it("merges only instance IDs that belong to the target of their class", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? []
+          : [
+              // The `ClassA` target requested `0x1`, and it's a `ClassA` instance
+              { 0: "0x1", 1: "TestSchema.ConcreteA" },
+              // The `ClassA` target requested `0x2`, but it's a `ClassB` instance, so the target doesn't get it
+              { 0: "0x2", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x3`, and it's a `ClassB` instance
+              { 0: "0x3", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x4`, but it's an `Other` instance, so the target doesn't get it
+              { 0: "0x4", 1: "TestSchema.Other" },
+            ],
+      );
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1", "0x2"] },
+          { primaryClass: "TestSchema.ClassB", instanceIds: ["0x3", "0x4"] },
+        ],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target", "TestSchema.Target2"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      pathQueries.forEach((query) => {
+        expect(query.ecsql).to.include("[TestSchema].[Mid] [this]");
+        expect(query.ecsql).to.include("[this].[ECClassId] IS ([TestSchema].[ClassA], [TestSchema].[ClassB])");
+        expect(query.bindings).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1", "0x3"] } });
+      });
+    });
+
+    it("doesn't merge queries when an instance of another target's class has a requested ID", async () => {
+      const imodelAccess = createIModelAccess((ecsql) =>
+        ecsql.includes("[r0]")
+          ? []
+          : [
+              // The `ClassA` target requested `0x1`, and it's a `ClassA` instance
+              { 0: "0x1", 1: "TestSchema.ClassA" },
+              // A `ClassB` instance also has `0x1`. The `ClassB` target didn't request it, but a merged query
+              // would match it by its ID.
+              { 0: "0x1", 1: "TestSchema.ClassB" },
+              // The `ClassB` target requested `0x2`, and it's a `ClassB` instance
+              { 0: "0x2", 1: "TestSchema.ClassB" },
+            ],
+      );
+
+      await resolveContentSources({
+        imodelAccess,
+        targets: [
+          { primaryClass: "TestSchema.ClassA", instanceIds: ["0x1"] },
+          { primaryClass: "TestSchema.ClassB", instanceIds: ["0x2"] },
+        ],
+        config: { imodelFieldsProviders: [createProvider(["TestSchema.Target"])] },
+      });
+
+      const pathQueries = getPathQueries(imodelAccess);
+      expect(pathQueries).to.have.length(2);
+      const getBindings = (className: string) =>
+        pathQueries.find((query) => query.ecsql.includes(`[TestSchema].[${className}] [this]`))?.bindings;
+      expect(getBindings("ClassA")).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1"] } });
+      expect(getBindings("ClassB")).to.deep.equal({ [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x2"] } });
+    });
+  });
+
   describe("multiple declarations", () => {
     it("resolves multiple declarations from one provider with correct declarationIndex", async () => {
-      const pathA: RelationshipPath = [
+      const pathA: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
           relationshipName: "TestSchema.RelAB",
         },
       ];
-      const pathB: RelationshipPath = [
+      const pathB: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassC",
@@ -1437,14 +1654,14 @@ describe("resolveContentSources", () => {
     });
 
     it("omits declarations with empty results but keeps those with results", async () => {
-      const pathA: RelationshipPath = [
+      const pathA: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
           relationshipName: "TestSchema.RelAB",
         },
       ];
-      const pathB: RelationshipPath = [
+      const pathB: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassC",
@@ -2058,7 +2275,9 @@ describe("resolveContentSources", () => {
       const provider: IModelFieldsProvider = {
         id: "providerX_v1",
         applyRecursively: true,
-        getContribution: vi.fn(async () => ({ relatedProperties: [{ path: [xToX] }] })),
+        getContribution: vi.fn(async () => ({
+          relatedProperties: [{ path: [xToX] satisfies NonEmptyRelationshipPath }],
+        })),
       };
       // Every query — regardless of how many steps it joins — resolves to the same self-referencing
       // class, so an unguarded implementation would recurse forever; only the cycle guard stops it.
@@ -2153,7 +2372,7 @@ describe("resolveContentSources", () => {
       const narrowBToC: RelationshipPath[number] = { ...bToC, sourceClassName: "TestSchema.NarrowB" };
       const unrelatedBToC: RelationshipPath[number] = { ...bToC, sourceClassName: "TestSchema.Unrelated" };
 
-      async function resolveNested(declaredPath: RelationshipPath) {
+      async function resolveNested(declaredPath: NonEmptyRelationshipPath) {
         const providerA = createMockIModelFieldsProvider("providerA_v1", { relatedProperties: [{ path: [aToB] }] });
         const providerB: IModelFieldsProvider = {
           id: "providerB_v1",
@@ -2213,7 +2432,9 @@ describe("resolveContentSources", () => {
           id: "providerB_v1",
           applyRecursively: true,
           async getContribution({ target }) {
-            return target.primaryClass === "TestSchema.ClassB" ? { relatedProperties: [{ path: [] }] } : undefined;
+            return target.primaryClass === "TestSchema.ClassB"
+              ? { relatedProperties: [{ path: [] as unknown as NonEmptyRelationshipPath }] }
+              : undefined;
           },
         };
         const imodelAccess = createRoutedIModelAccess({
@@ -2778,7 +2999,7 @@ describe("resolveContentSources", () => {
                     {
                       path: [
                         { sourceClassName, targetClassName: "TestSchema.ClassC", relationshipName: "TestSchema.RelBC" },
-                      ] satisfies RelationshipPath,
+                      ] satisfies NonEmptyRelationshipPath,
                     },
                   ],
                 }
@@ -3063,7 +3284,10 @@ describe("resolveContentSources", () => {
             relationshipName: "TestSchema.RelDE",
           };
           // A second parent declaration, one step longer so its query can be told apart.
-          const longerParentDeclaration = { ...parentDeclaration, path: [...parentDeclaration.path, dToE] };
+          const longerParentDeclaration: RelatedPropertiesDeclaration = {
+            ...parentDeclaration,
+            path: [...parentDeclaration.path, dToE],
+          };
           const imodelAccess = createRoutedIModelAccess({
             routeRows: (ecsql) => {
               switch (countSteps(ecsql)) {
@@ -3826,7 +4050,7 @@ describe("resolveContentSources", () => {
     const constraintClass = (fullName: string) => ({ fullName }) as unknown as EC.EntityClass;
 
     it("starts a resolved path at the source constraint's abstract class", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -3860,7 +4084,7 @@ describe("resolveContentSources", () => {
     });
 
     it("starts a resolved reversed path at the target constraint's single class", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -3891,7 +4115,7 @@ describe("resolveContentSources", () => {
     });
 
     it("keeps the declared source class when the constraint names several classes", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -3920,7 +4144,7 @@ describe("resolveContentSources", () => {
     });
 
     it("keeps the source class of a path declared from a class narrower than the target's", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA1",
           targetClassName: "TestSchema.ClassB",
@@ -3950,7 +4174,7 @@ describe("resolveContentSources", () => {
     });
 
     it("starts a path declared from a class narrower than the target's at a narrower constraint class", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA1",
           targetClassName: "TestSchema.ClassB",
@@ -3983,7 +4207,7 @@ describe("resolveContentSources", () => {
     });
 
     it("keeps the source class of a path declared from a class narrower than the target's when the constraint is unrelated to it", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA1",
           targetClassName: "TestSchema.ClassB",
@@ -4014,7 +4238,7 @@ describe("resolveContentSources", () => {
     });
 
     it("throws when a resolved path's first step isn't a relationship class", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",
@@ -4072,7 +4296,7 @@ describe("resolveContentSources", () => {
     });
 
     it("starts resolved external input paths at the constraint class", async () => {
-      const path: RelationshipPath = [
+      const path: NonEmptyRelationshipPath = [
         {
           sourceClassName: "TestSchema.ClassA",
           targetClassName: "TestSchema.ClassB",

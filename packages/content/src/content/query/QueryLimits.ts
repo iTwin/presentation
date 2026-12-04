@@ -23,9 +23,10 @@ export const SQLITE_MAX_JOIN_TABLES = 64;
 export const SQLITE_MAX_COMPOUND_SELECT_TERMS = 500;
 
 /**
- * Number of items the content loader fetches per page. The loader pages itself with a keyset cursor
- * and a `LIMIT` of this size so the frontend query executor never has to page (and OFFSET) our queries
- * internally: each query it runs already fits in one page, bounding time-to-first-value.
+ * Number of items the content loader stitches and enriches per batch. Unsorted queries use a keyset
+ * cursor and SQL `LIMIT` to avoid reader OFFSET paging. Sorted queries limit the first key batch for
+ * first-page latency, then keep one reader open for the remainder so the backend can retain its sort.
+ * Native cursor retention is opportunistic; expiry, eviction or disabled cursors can cause OFFSET fallback.
  */
 export const PAGE_SIZE = 1000;
 

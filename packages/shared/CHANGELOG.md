@@ -1,5 +1,25 @@
 # @itwin/presentation-shared
 
+## 3.0.0
+
+### Major Changes
+
+- [#1731](https://github.com/iTwin/presentation/pull/1731): `StructValueDescriptor`: Add a required `className` property with the full name of the struct class that defines the value's shape, so consumers can identify the struct type without re-reading schema.
+  
+  This is a breaking change for code that creates `StructValueDescriptor` objects - they now need to specify `className`.
+
+### Minor Changes
+
+- [#1754](https://github.com/iTwin/presentation/pull/1754): Added `ContinuableAsyncIterableIterator` interface - an async iterator that tracks its position and returns an opaque token through `getContinuationToken`, which can be used to request a new iterator that continues from the value following the last returned one.
+- [#1763](https://github.com/iTwin/presentation/pull/1763): Added `NonEmptyArray<T>` type for arrays that are guaranteed to have at least one element.
+  
+  `DeepReadonly` now preserves tuple lengths and element positions. For example, `DeepReadonly<[string, number]>` resolves to `readonly [string, number]`, and `DeepReadonly<NonEmptyArray<T>>` retains its required first element.
+
+### Patch Changes
+
+- [#1765](https://github.com/iTwin/presentation/pull/1765): Bump iTwin.js Core dependencies to `^5.15.2`.
+- [#1766](https://github.com/iTwin/presentation/pull/1766): Instance label select clauses now read properties using ECSQL instance property access (`$->Prop?`), so labels can be selected through a base class or mixin alias, or with no `className` at all.
+
 ## 2.2.1
 
 ### Patch Changes

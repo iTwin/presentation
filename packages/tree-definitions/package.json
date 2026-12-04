@@ -1,6 +1,6 @@
 {
   "name": "@itwin/presentation-tree-definitions",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Reusable tree hierarchy definitions for iTwin Presentation",
   "license": "MIT",
   "author": {
@@ -33,7 +33,6 @@
   },
   "dependencies": {
     "@itwin/core-bentley": "catalog:itwinjs-core",
-    "@itwin/core-common": "catalog:itwinjs-core",
     "@itwin/presentation-hierarchies": "workspace:^",
     "@itwin/presentation-shared": "workspace:^",
     "rxjs": "catalog:rxjs"

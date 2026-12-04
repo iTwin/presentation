@@ -11,8 +11,8 @@ import {
   getClass,
   parseInstanceLabel,
 } from "@itwin/presentation-shared";
-import { mergeBindings, stableStringify } from "./InternalUtils.js";
-import { buildTargetScopedQuery, classifyRelationshipClasses, resolveFieldSelector } from "./query/BaseQuery.js";
+import { getLabelSelectClauseClassName, mergeBindings, stableStringify } from "./InternalUtils.js";
+import { buildTargetScopedQuery, resolveFieldSelector } from "./query/BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./query/QueryConcurrency.js";
 
 import type { Observable } from "rxjs";
@@ -110,16 +110,11 @@ export async function buildDistinctValuesQuery(props: {
   }
 
   const parts = await buildTargetScopedQuery({ schemaProvider, target, field, primaryClassScope });
-  const relationshipPropertyClasses =
-    field.kind === "property" && field.pathFromTarget.length > 0
-      ? await classifyRelationshipClasses(schemaProvider, [field.propertyClassName])
-      : new Set<EC.FullClassNameDotNotation>();
 
   const resolved = resolveFieldSelector({
     field,
     relatedClassAliases: parts.relatedClassAliases,
     calculatedFieldAliases: parts.calculatedFieldAliases,
-    isRelationshipClass: (className) => relationshipPropertyClasses.has(className),
   });
 
   const bindings: Record<string, ECSqlBinding> = { ...parts.bindings };
@@ -137,6 +132,7 @@ export async function buildDistinctValuesQuery(props: {
     innerEcsql,
     targetClassName: navigationTargetClassName,
     labelsFactory: props.labelsFactory,
+    schemaProvider,
   });
   return { ecsql, ...(Object.keys(bindings).length > 0 ? { bindings } : undefined) };
 }
@@ -152,10 +148,11 @@ async function buildNavigationValuesQuery(props: {
   innerEcsql: string;
   targetClassName: EC.FullClassNameDotNotation;
   labelsFactory: IInstanceLabelSelectClauseFactory;
+  schemaProvider: ECSchemaProvider;
 }): Promise<string> {
   const labelSelector = await props.labelsFactory.createSelectClause({
     classAlias: NAVIGATION_TARGET_ALIAS,
-    className: props.targetClassName,
+    className: await getLabelSelectClauseClassName(props.schemaProvider, props.targetClassName),
   });
   return `
     SELECT [${NAVIGATION_IDS_ALIAS}].[id], ec_classname([${NAVIGATION_TARGET_ALIAS}].[ECClassId], 's.c'), ${labelSelector}
@@ -302,7 +299,7 @@ async function resolveQueryAnchors(props: {
       : [];
   }
 
-  const anchors = [field.pathFromTarget.length > 0 ? field.pathFromTarget[0].sourceClassName : field.propertyClassName];
+  const anchors = [field.related ? field.related.pathFromTarget[0].sourceClassName : field.propertyClassName];
   const paths = await Promise.all(
     field.primaryClassNames.map(async (className) => buildAccessiblePath(schemaProvider, className, anchors)),
   );

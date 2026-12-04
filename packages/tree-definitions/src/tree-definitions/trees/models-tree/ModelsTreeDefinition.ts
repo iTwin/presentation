@@ -21,7 +21,6 @@ import {
   takeUntil,
 } from "rxjs";
 import { assert, Guid } from "@itwin/core-bentley";
-import { IModel } from "@itwin/core-common";
 import {
   createPredicateBasedHierarchyDefinition,
   HierarchyNode,
@@ -39,6 +38,7 @@ import {
   getOptimalBatchSize,
   groupingNodeDataFromChildren,
   mergeWithDefaults,
+  ROOT_SUBJECT_ID,
 } from "../../shared/Utils.js";
 import { ModelsTreeNodeInternal } from "./ModelsTreeNodeInternal.js";
 
@@ -491,7 +491,7 @@ export class ModelsTreeDefinition implements HierarchyDefinition, PathBasedHiera
   private async createRootNodesQuery(requestProps: ModelsTreeChildrenQueryProps) {
     return this.createSubjectChildrenQuery({
       ...requestProps,
-      parentNodeInstanceIds: this.#hierarchyConfig.subjects.root === "exclude" ? [IModel.rootSubjectId] : [],
+      parentNodeInstanceIds: this.#hierarchyConfig.subjects.root === "exclude" ? [ROOT_SUBJECT_ID] : [],
     });
   }
 
@@ -528,7 +528,7 @@ export class ModelsTreeDefinition implements HierarchyDefinition, PathBasedHiera
             subjectWhichAreParents: toObservable(this.#idsProvider.getParentSubjectIds()),
           }),
         )
-      : { childSubjectIds: [IModel.rootSubjectId], childModelIds: [], subjectWhichAreParents: [IModel.rootSubjectId] };
+      : { childSubjectIds: [ROOT_SUBJECT_ID], childModelIds: [], subjectWhichAreParents: [ROOT_SUBJECT_ID] };
     const defs = new Array<HierarchyNodesDefinition>();
     if (childSubjectIds.length) {
       defs.push({
@@ -556,10 +556,10 @@ export class ModelsTreeDefinition implements HierarchyDefinition, PathBasedHiera
                   ? { grouping: { byLabel: { action: "merge", groupId: "subject" } } }
                   : {}),
                 extendedData: {
-                  isRootSubject: { selector: `IIF(this.ECInstanceId = ${IModel.rootSubjectId}, true, false)` },
+                  isRootSubject: { selector: `IIF(this.ECInstanceId = ${ROOT_SUBJECT_ID}, true, false)` },
                   type: "subject",
                 },
-                autoExpand: { selector: `IIF(this.ECInstanceId = ${IModel.rootSubjectId}, true, false)` },
+                autoExpand: { selector: `IIF(this.ECInstanceId = ${ROOT_SUBJECT_ID}, true, false)` },
                 supportsFiltering: this.supportsFiltering(),
               })}
             FROM ${subjectFilterClauses.from} this

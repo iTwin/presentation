@@ -5,6 +5,7 @@
 
 import { describe, expect } from "vitest";
 import { SnapshotDb } from "@itwin/core-backend";
+import { createStreamingIModelHierarchyProvider } from "@itwin/presentation-hierarchies";
 import { createModelsTree } from "@itwin/presentation-tree-definitions";
 import { Datasets } from "../util/Datasets.js";
 import { run } from "../util/TestUtilities.js";
@@ -38,6 +39,54 @@ describe("models tree", () => {
       const provider = await StatelessHierarchyProvider.create({ iModel, getHierarchyFactory });
       const result = await provider.loadHierarchy();
       expect(result).toBeGreaterThan(0);
+    },
+  });
+
+  run({
+    testName: "full streaming (Baytown)",
+    setup,
+    cleanup,
+    test: async (iModel) => {
+      const imodelAccess = await StatelessHierarchyProvider.createIModelAccess(iModel);
+      using provider = createStreamingIModelHierarchyProvider({
+        imodelAccess,
+        hierarchyDefinition: getHierarchyFactory(imodelAccess),
+      });
+      const result = await new StatelessHierarchyProvider(provider).loadHierarchy();
+      expect(result).toBeGreaterThan(0);
+    },
+  });
+
+  const singleClassElementsDataset = () => Datasets.getDataset({ name: "50k single-class elements" });
+  const setup50kElements = () => SnapshotDb.openFile(singleClassElementsDataset().imodelPath);
+  // root subject, model and category nodes above the element nodes
+  const singleClassElementsAncestorNodesCount = 3;
+
+  run({
+    testName: "full (50k single-class elements)",
+    setup: setup50kElements,
+    cleanup,
+    test: async (iModel) => {
+      // all elements are in a single hierarchy level, so the limit has to fit all of them
+      const provider = await StatelessHierarchyProvider.create({ iModel, getHierarchyFactory, rowLimit: 100_000 });
+      const result = await provider.loadHierarchy();
+      // + 1 class grouping node for the elements
+      expect(result).toBe(singleClassElementsDataset().meta.elementCount + singleClassElementsAncestorNodesCount + 1);
+    },
+  });
+
+  run({
+    testName: "full streaming (50k single-class elements)",
+    setup: setup50kElements,
+    cleanup,
+    test: async (iModel) => {
+      const imodelAccess = await StatelessHierarchyProvider.createIModelAccess(iModel);
+      using provider = createStreamingIModelHierarchyProvider({
+        imodelAccess,
+        hierarchyDefinition: getHierarchyFactory(imodelAccess),
+      });
+      const result = await new StatelessHierarchyProvider(provider).loadHierarchy();
+      expect(result).toBe(singleClassElementsDataset().meta.elementCount + singleClassElementsAncestorNodesCount);
     },
   });
 

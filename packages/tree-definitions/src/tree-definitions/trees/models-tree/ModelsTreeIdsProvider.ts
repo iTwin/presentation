@@ -5,14 +5,19 @@
 
 import { defer, filter, forkJoin, from, map, mergeMap, reduce, shareReplay } from "rxjs";
 import { assert, Guid, Id64 } from "@itwin/core-bentley";
-import { IModel } from "@itwin/core-common";
 import { ECSql } from "@itwin/presentation-shared";
 import { CLASS_NAMES } from "../../shared/ClassNameDefinitions.js";
 import { combineDataStates, DataStateTracker } from "../../shared/idsProviders/DataStateTracker.js";
 import { normalizeSharedIdsProviderConfig } from "../../shared/idsProviders/SharedIdsProvider.js";
 import { toObservable, toPromise } from "../../shared/Rxjs.js";
 import { catchBeSQLiteInterrupts } from "../../shared/TreeErrors.js";
-import { createWhereClause, getOrCreate, mergeWithDefaults, validateIdsProviderConfig } from "../../shared/Utils.js";
+import {
+  createWhereClause,
+  getOrCreate,
+  mergeWithDefaults,
+  ROOT_SUBJECT_ID,
+  validateIdsProviderConfig,
+} from "../../shared/Utils.js";
 import { defaultHierarchyConfiguration } from "./ModelsTreeDefinition.js";
 
 import type { Observable } from "rxjs";
@@ -385,7 +390,7 @@ export function createModelsTreeIdsProvider({
         }
         let currParentId: SubjectId | undefined = targetSubjectId;
         while (currParentId) {
-          if (hierarchyConfig.subjects.root === "exclude" && currParentId === IModel.rootSubjectId) {
+          if (hierarchyConfig.subjects.root === "exclude" && currParentId === ROOT_SUBJECT_ID) {
             break;
           }
           const parentInfo = subjectInfos.get(currParentId);

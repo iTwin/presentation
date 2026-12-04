@@ -19,7 +19,7 @@ export { createBisInstanceLabelSelectClauseFactory } from "./shared/instance-lab
 export { createIModelInstanceLabelSelectClauseFactory } from "./shared/instance-label-factory-impls/IModelInstanceLabelSelectClauseFactory.js";
 export type { ILogger, LogFunction, LogLevel } from "./shared/Logging.js";
 export { NOOP_LOGGER } from "./shared/Logging.js";
-export type { ArrayElement, DeepReadonly, OmitOverUnion, Props } from "./shared/MappedTypes.js";
+export type { ArrayElement, DeepReadonly, NonEmptyArray, OmitOverUnion, Props } from "./shared/MappedTypes.js";
 export type {
   ArrayValueDescriptor,
   EC,
@@ -52,3 +52,4 @@ export { InstanceKey, PrimitiveValue, TypedPrimitiveValue } from "./shared/Value
 export type { ArrayValue, StructValue, NavigationValue, Value, Point2dValue, Point3dValue } from "./shared/Values.js";
 export type { Event, RaisableEvent, EventArgs, EventListener } from "./shared/Event.js";
 export type { Subscribable } from "./shared/EachValueFrom.js";
+export type { ContinuableAsyncIterableIterator } from "./shared/ContinuableAsyncIterableIterator.js";

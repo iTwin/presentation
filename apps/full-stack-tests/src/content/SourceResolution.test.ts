@@ -14,8 +14,8 @@ import { initialize, terminate } from "../IntegrationTests.js";
 import { importSchema } from "../SchemaUtils.js";
 import { createContentIModelAccess } from "./Utils.js";
 
-import type { ContentSource, ContentTarget } from "@itwin/presentation-content";
-import type { EC, RelationshipPath } from "@itwin/presentation-shared";
+import type { ContentSource, ContentTarget, NonEmptyRelationshipPath } from "@itwin/presentation-content";
+import type { EC } from "@itwin/presentation-shared";
 
 describe("Content", () => {
   describe("Source resolution", () => {
@@ -338,6 +338,295 @@ describe("Content", () => {
       expect([...pathToB2!.targetClassNames].sort()).toEqual(
         [setup.schema.items.A2.fullName, setup.schema.items.A3.fullName].sort(),
       );
+    });
+
+    describe("sibling targets resolved together", () => {
+      // A
+      //  ├─ A1 ── A11
+      //  ├─ A2
+      //  └─ A3 (no related instances)
+      // A1 --AtoB--> B1, A11 --AtoB--> B2, A2 --AtoB--> B2, B2 --BtoC--> C
+      let setup: Awaited<ReturnType<typeof createSetup>>;
+
+      beforeAll(async () => {
+        setup = await createSetup();
+        return () => setup[Symbol.dispose]();
+      });
+
+      async function createSetup() {
+        return buildTestECDb("SourceResolution_sibling_targets", async (builder, testName) => {
+          const s = await importSchema(
+            testName,
+            builder,
+            `
+              <ECEntityClass typeName="A">
+                <ECCustomAttributes>
+                  <ClassMap xmlns="ECDbMap.02.00.01">
+                    <MapStrategy>TablePerHierarchy</MapStrategy>
+                  </ClassMap>
+                </ECCustomAttributes>
+                <ECProperty propertyName="PropA" typeName="string" />
+              </ECEntityClass>
+              <ECEntityClass typeName="A1"><BaseClass>A</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="A11"><BaseClass>A1</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="A2"><BaseClass>A</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="A3"><BaseClass>A</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="B">
+                <ECCustomAttributes>
+                  <ClassMap xmlns="ECDbMap.02.00.01">
+                    <MapStrategy>TablePerHierarchy</MapStrategy>
+                  </ClassMap>
+                </ECCustomAttributes>
+                <ECProperty propertyName="PropB" typeName="string" />
+              </ECEntityClass>
+              <ECEntityClass typeName="B1"><BaseClass>B</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="B2"><BaseClass>B</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="C">
+                <ECProperty propertyName="PropC" typeName="string" />
+              </ECEntityClass>
+              <ECRelationshipClass typeName="AtoB" strength="referencing" modifier="None">
+                <Source multiplicity="(0..*)" roleLabel="a to b" polymorphic="true">
+                  <Class class="A" />
+                </Source>
+                <Target multiplicity="(0..*)" roleLabel="b to a" polymorphic="true">
+                  <Class class="B" />
+                </Target>
+              </ECRelationshipClass>
+              <ECRelationshipClass typeName="BtoC" strength="referencing" modifier="None">
+                <Source multiplicity="(0..*)" roleLabel="b to c" polymorphic="true">
+                  <Class class="B" />
+                </Source>
+                <Target multiplicity="(0..*)" roleLabel="c to b" polymorphic="true">
+                  <Class class="C" />
+                </Target>
+              </ECRelationshipClass>
+            `,
+          );
+          const a1 = builder.insertInstance(s.items.A1.fullName, { propA: "a1" });
+          const a11 = builder.insertInstance(s.items.A11.fullName, { propA: "a11" });
+          const a2 = builder.insertInstance(s.items.A2.fullName, { propA: "a2" });
+          const a3 = builder.insertInstance(s.items.A3.fullName, { propA: "a3" });
+          const b1 = builder.insertInstance(s.items.B1.fullName, { propB: "b1" });
+          const b2 = builder.insertInstance(s.items.B2.fullName, { propB: "b2" });
+          builder.insertRelationship(s.items.AtoB.fullName, a1.id, b1.id);
+          builder.insertRelationship(s.items.AtoB.fullName, a11.id, b2.id);
+          builder.insertRelationship(s.items.AtoB.fullName, a2.id, b2.id);
+          const c = builder.insertInstance(s.items.C.fullName, { propC: "c" });
+          builder.insertRelationship(s.items.BtoC.fullName, b2.id, c.id);
+          return { schema: s, a1, a11, a2, a3 };
+        });
+      }
+
+      /** Resolves `targets` together and returns, per target, each path's target class and the content target classes it starts from. */
+      async function resolvePaths(props: { targets: ContentTarget[]; steps: "AtoB" | "AtoBtoC" }) {
+        const { items } = setup.schema;
+        const provider = defineIModelFieldsProvider({
+          id: "provider_v1",
+          async getContribution({ target }) {
+            const path: NonEmptyRelationshipPath = [
+              {
+                sourceClassName: target.primaryClass,
+                targetClassName: items.B.fullName,
+                relationshipName: items.AtoB.fullName,
+              },
+            ];
+            if (props.steps === "AtoBtoC") {
+              path.push({
+                sourceClassName: items.B.fullName,
+                targetClassName: items.C.fullName,
+                relationshipName: items.BtoC.fullName,
+              });
+            }
+            return { relatedProperties: [{ path }] };
+          },
+        });
+        const sources = await resolveContentSources({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: props.targets,
+          config: { imodelFieldsProviders: [provider] },
+        });
+        return sources.map((source) =>
+          source.resolvedDeclarations
+            .flatMap(({ paths }) => paths)
+            .map(({ path, targetClassNames }) => ({
+              pathTarget: path[path.length - 1].targetClassName,
+              contentTargets: [...targetClassNames].sort(),
+            }))
+            .sort((a, b) => a.pathTarget.localeCompare(b.pathTarget)),
+        );
+      }
+
+      /** Returns, per source, each declaration's path target classes and the content target classes they start from. */
+      function summarizeDeclarations(sources: ContentSource[]) {
+        return sources.map((source) =>
+          source.resolvedDeclarations.map(({ declarationIndex, paths }) => ({
+            declarationIndex,
+            paths: paths
+              .map(({ path, targetClassNames }) => ({
+                pathTarget: path[path.length - 1].targetClassName,
+                contentTargets: [...targetClassNames].sort(),
+              }))
+              .sort((a, b) => a.pathTarget.localeCompare(b.pathTarget)),
+          })),
+        );
+      }
+
+      it("resolves each target's single-step paths from its own instances", async () => {
+        const { items } = setup.schema;
+        const paths = await resolvePaths({
+          targets: [
+            { primaryClass: items.A1.fullName },
+            { primaryClass: items.A2.fullName },
+            { primaryClass: items.A3.fullName },
+          ],
+          steps: "AtoB",
+        });
+        expect(paths).toEqual([
+          [
+            { pathTarget: items.B1.fullName, contentTargets: [items.A1.fullName] },
+            { pathTarget: items.B2.fullName, contentTargets: [items.A11.fullName] },
+          ],
+          [{ pathTarget: items.B2.fullName, contentTargets: [items.A2.fullName] }],
+          [],
+        ]);
+      });
+
+      it("resolves each target's multi-step paths from its own instances", async () => {
+        const { items } = setup.schema;
+        const paths = await resolvePaths({
+          targets: [
+            { primaryClass: items.A1.fullName },
+            { primaryClass: items.A2.fullName },
+            { primaryClass: items.A3.fullName },
+          ],
+          steps: "AtoBtoC",
+        });
+        expect(paths).toEqual([
+          [{ pathTarget: items.C.fullName, contentTargets: [items.A11.fullName] }],
+          [{ pathTarget: items.C.fullName, contentTargets: [items.A2.fullName] }],
+          [],
+        ]);
+      });
+
+      it("resolves each target's paths only from its own instance IDs", async () => {
+        const { items } = setup.schema;
+        const paths = await resolvePaths({
+          targets: [
+            { primaryClass: items.A1.fullName, instanceIds: [setup.a11.id] },
+            // `a1` is an instance of another target's class, so it doesn't contribute paths to this one.
+            { primaryClass: items.A2.fullName, instanceIds: [setup.a1.id] },
+            { primaryClass: items.A3.fullName, instanceIds: [setup.a3.id] },
+          ],
+          steps: "AtoB",
+        });
+        expect(paths).toEqual([[{ pathTarget: items.B2.fullName, contentTargets: [items.A11.fullName] }], [], []]);
+      });
+
+      it("resolves subclass instances' paths for a target's declarations from both its class and the subclass", async () => {
+        const { items } = setup.schema;
+        const step = (sourceClassName: EC.FullClassNameDotNotation) => ({
+          sourceClassName,
+          targetClassName: items.B.fullName,
+          relationshipName: items.AtoB.fullName,
+        });
+        // Both `A1` declarations match `A11` instances.
+        const provider = defineIModelFieldsProvider({
+          id: "provider_v1",
+          async getContribution({ target }) {
+            return {
+              relatedProperties:
+                target.primaryClass === items.A1.fullName
+                  ? [{ path: [step(items.A1.fullName)] }, { path: [step(items.A11.fullName)] }]
+                  : [{ path: [step(target.primaryClass)] }],
+            };
+          },
+        });
+        const sources = await resolveContentSources({
+          imodelAccess: createContentIModelAccess(setup.ecdb),
+          targets: [{ primaryClass: items.A1.fullName }, { primaryClass: items.A2.fullName }],
+          config: { imodelFieldsProviders: [provider] },
+        });
+
+        expect(summarizeDeclarations(sources)).toEqual([
+          [
+            {
+              declarationIndex: 0,
+              paths: [
+                { pathTarget: items.B1.fullName, contentTargets: [items.A1.fullName] },
+                { pathTarget: items.B2.fullName, contentTargets: [items.A11.fullName] },
+              ],
+            },
+            { declarationIndex: 1, paths: [{ pathTarget: items.B2.fullName, contentTargets: [items.A11.fullName] }] },
+          ],
+          [{ declarationIndex: 0, paths: [{ pathTarget: items.B2.fullName, contentTargets: [items.A2.fullName] }] }],
+        ]);
+      });
+
+      it("resolves targets' paths only from their requested instances when another target's instance has the same ID", async () => {
+        // Instances of one class hierarchy don't normally share IDs, so the test forces the same ID on `X` and `Y`
+        // instances. ECDb allows it because each class is mapped to its own table.
+        using db = await buildTestECDb(async (builder, testName) => {
+          const s = await importSchema(
+            testName,
+            builder,
+            `
+              <ECEntityClass typeName="Base" modifier="Abstract">
+                <ECNavigationProperty propertyName="NavToT" relationshipName="BaseToT" direction="Forward" />
+              </ECEntityClass>
+              <ECEntityClass typeName="X"><BaseClass>Base</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="Y"><BaseClass>Base</BaseClass></ECEntityClass>
+              <ECEntityClass typeName="T">
+                <ECProperty propertyName="PropT" typeName="string" />
+              </ECEntityClass>
+              <ECRelationshipClass typeName="BaseToT" strength="referencing" modifier="Sealed">
+                <Source multiplicity="(0..*)" roleLabel="base to t" polymorphic="true">
+                  <Class class="Base" />
+                </Source>
+                <Target multiplicity="(0..1)" roleLabel="t to base" polymorphic="true">
+                  <Class class="T" />
+                </Target>
+              </ECRelationshipClass>
+            `,
+          );
+          const t = builder.insertInstance(s.items.T.fullName, { propT: "t" });
+          const x = builder.insertInstance(s.items.X.fullName, { ecInstanceId: "0x100", "NavToT.Id": t.id });
+          builder.insertInstance(s.items.Y.fullName, { ecInstanceId: "0x100", "NavToT.Id": t.id });
+          return { schema: s, x };
+        });
+        const { items } = db.schema;
+        const provider = defineIModelFieldsProvider({
+          id: "provider_v1",
+          async getContribution({ target }) {
+            return {
+              relatedProperties: [
+                {
+                  path: [
+                    {
+                      sourceClassName: target.primaryClass,
+                      targetClassName: items.T.fullName,
+                      relationshipName: items.BaseToT.fullName,
+                    },
+                  ],
+                },
+              ],
+            };
+          },
+        });
+        const sources = await resolveContentSources({
+          imodelAccess: createContentIModelAccess(db.ecdb),
+          targets: [
+            { primaryClass: items.X.fullName, instanceIds: [db.x.id] },
+            // The `Y` instance has the same ID as the requested `X` instance, but isn't requested.
+            { primaryClass: items.Y.fullName, instanceIds: [] },
+          ],
+          config: { imodelFieldsProviders: [provider] },
+        });
+
+        expect(summarizeDeclarations(sources)).toEqual([
+          [{ declarationIndex: 0, paths: [{ pathTarget: items.T.fullName, contentTargets: [items.X.fullName] }] }],
+          [],
+        ]);
+      });
     });
 
     it("excludes classes from enumeration via an instance filter class predicate", async () => {
@@ -695,7 +984,7 @@ describe("Content", () => {
       }
 
       async function resolveFinalTargetClasses(
-        path: RelationshipPath,
+        path: NonEmptyRelationshipPath,
         options?: { target?: Partial<ContentTarget>; resolve?: () => Promise<ResolvedPath[]> },
       ) {
         const provider = defineIModelFieldsProvider({
@@ -714,7 +1003,7 @@ describe("Content", () => {
           .sort();
       }
 
-      function pathToBase(targetClassName: EC.FullClassNameDotNotation): RelationshipPath {
+      function pathToBase(targetClassName: EC.FullClassNameDotNotation): NonEmptyRelationshipPath {
         return [
           {
             sourceClassName: setup.schema.items.A.fullName,
@@ -724,7 +1013,7 @@ describe("Content", () => {
         ];
       }
 
-      function pathThroughMid(targetClassName: EC.FullClassNameDotNotation): RelationshipPath {
+      function pathThroughMid(targetClassName: EC.FullClassNameDotNotation): NonEmptyRelationshipPath {
         return [
           {
             sourceClassName: setup.schema.items.A.fullName,
@@ -776,7 +1065,7 @@ describe("Content", () => {
 
       it("excludes hidden final targets of a path long enough for every query strategy", async () => {
         const { items } = setup.schema;
-        const path: RelationshipPath = [
+        const path: NonEmptyRelationshipPath = [
           ...pathThroughMid(items.Base.fullName),
           {
             sourceClassName: items.Base.fullName,
@@ -847,14 +1136,14 @@ describe("Content", () => {
 
       it("excludes hidden classes when resolving through nested declarations", async () => {
         const { items } = setup.schema;
-        const toMid: RelationshipPath = [
+        const toMid: NonEmptyRelationshipPath = [
           {
             sourceClassName: items.A.fullName,
             targetClassName: items.Mid.fullName,
             relationshipName: items.RelToMid.fullName,
           },
         ];
-        const midToBase: RelationshipPath = [
+        const midToBase: NonEmptyRelationshipPath = [
           {
             sourceClassName: items.Mid.fullName,
             targetClassName: items.Base.fullName,

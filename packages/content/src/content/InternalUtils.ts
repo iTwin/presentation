@@ -5,8 +5,15 @@
 
 import { getClass } from "@itwin/presentation-shared";
 
-import type { DeepReadonly, EC, ECSchemaProvider, ECSqlBinding, RelationshipPath } from "@itwin/presentation-shared";
-import type { CategoryContext, RelationshipMeaning } from "./ContentTarget.js";
+import type {
+  DeepReadonly,
+  EC,
+  ECSchemaProvider,
+  ECSqlBinding,
+  NonEmptyArray,
+  RelationshipPath,
+} from "@itwin/presentation-shared";
+import type { CategoryContext, NonEmptyRelationshipPath, RelationshipMeaning } from "./ContentTarget.js";
 import type { StepPropertySpec } from "./model/PropertySpec.js";
 
 /**
@@ -110,6 +117,20 @@ export function getOrCreate<TKey, TValue>({
 }
 
 /**
+ * Returns the class name to pass to an `IInstanceLabelSelectClauseFactory` when selecting labels of `className`
+ * instances. Label factories pick label clauses by class inheritance, which doesn't work for mixins: the classes
+ * implementing a mixin don't derive from its base classes (e.g. `BisCore.Element`). So for a mixin, this returns
+ * `undefined`, making the factory include label clauses of all classes.
+ */
+export async function getLabelSelectClauseClassName(
+  schemaProvider: ECSchemaProvider,
+  className: EC.FullClassNameDotNotation,
+): Promise<EC.FullClassNameDotNotation | undefined> {
+  const ecClass = await getClass(schemaProvider, className);
+  return ecClass.isMixin() ? undefined : className;
+}
+
+/**
  * Resolves the class a declaration scoped to `declaredClass` starts from within a request for
  * `requestedClass`: the more derived of the two classes, or `undefined` when neither derives from
  * the other (the declaration cannot apply to any requested instance).
@@ -123,28 +144,6 @@ export async function resolveEffectiveSourceClass(
     return requestedClass;
   }
   return (await schemaProvider.classDerivesFrom(declaredClass, requestedClass)) ? declaredClass : undefined;
-}
-
-/**
- * Returns the class the step's relationship allows at the step's starting end — from the source constraint for
- * a forward step, the target constraint for a reversed one: its abstract class, or its only class. Returns
- * `undefined` when there's no such single class.
- *
- * @throws if the step's relationship isn't a relationship class.
- */
-export async function getStepSourceConstraintClassName(
-  schemaProvider: ECSchemaProvider,
-  step: Pick<RelationshipPath[number], "relationshipName" | "relationshipReverse">,
-): Promise<EC.FullClassNameDotNotation | undefined> {
-  const relationship = await getClass(schemaProvider, step.relationshipName);
-  if (!relationship.isRelationshipClass()) {
-    throw new Error(`Class "${step.relationshipName}" is not a relationship class.`);
-  }
-  const constraint = step.relationshipReverse ? relationship.target : relationship.source;
-  if (constraint.abstractConstraint) {
-    return constraint.abstractConstraint.fullName;
-  }
-  return constraint.constraintClasses.length === 1 ? constraint.constraintClasses[0].fullName : undefined;
 }
 
 /**
@@ -260,4 +259,22 @@ export function mergeBindings(
     }
     target[name] = binding;
   }
+}
+
+/**
+ * Returns the given relationship path typed as {@link NonEmptyArray}, e.g. for use as a related property
+ * field's or selector's `pathFromTarget`.
+ *
+ * @throws Error if `path` is empty.
+ */
+export function toNonEmptyRelationshipPath(path: RelationshipPath): NonEmptyRelationshipPath {
+  if (!isNonEmptyArray(path)) {
+    throw new Error("Expected a non-empty relationship path.");
+  }
+  return path;
+}
+
+/** Narrows an array to {@link NonEmptyArray} when it has at least one element. */
+export function isNonEmptyArray<T>(array: T[]): array is NonEmptyArray<T> {
+  return array.length > 0;
 }
