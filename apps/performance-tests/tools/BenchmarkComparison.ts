@@ -190,7 +190,7 @@ export function formatComparison(name: string, base: Metric[], head: Metric[]): 
       }
     }
     return {
-      isUnchanged: status === "🟰" || status === "〰️",
+      isUnchanged: status === "🟰" || status === "〰️" || change.startsWith("N/A"),
       row: `| ${escape(metricName)} | ${a ? a.value.toFixed(0) : "-"} | ${b ? b.value.toFixed(0) : "-"} | ${change} | ${status} |`,
     };
   });
