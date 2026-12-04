@@ -18,9 +18,9 @@ jobs:
     if: '!github.event.pull_request.draft'
     runs-on: ubuntu-latest
     outputs:
-      # [{ id, name, shards: [{ index, files }] }]; files is a space-separated list.
+      # [{ id, name, browser, shards: [{ index, files }] }]; files is a space-separated list.
       suites: ${{ steps.changes.outputs.suites }}
-      # The same shards flattened for job matrices: [{ suite: { id, name }, index, files }].
+      # The same shards flattened for job matrices: [{ suite: { id, name, browser }, index, files }].
       shards: ${{ steps.shards.outputs.shards }}
     steps:
       - name: Checkout
@@ -45,7 +45,7 @@ jobs:
       - name: Create shard matrix
         id: shards
         run: |
-          shards=$(jq -c '[.[] | {id, name} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
+          shards=$(jq -c '[.[] | {id, name, browser} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
           printf 'shards=%s\n' "$shards" >> "$GITHUB_OUTPUT"
         env:
           SUITES: ${{ steps.changes.outputs.suites }}
@@ -236,7 +236,12 @@ jobs:
       - name: Build benchmark tests
         run: pnpm lage build --to presentation-performance-tests
 
+      - name: Install browsers
+        if: matrix.shard.suite.browser
+        run: pnpm --dir apps/performance-tests install-browsers
+
       - name: Restore datasets
+        if: '!matrix.shard.suite.browser'
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./apps/performance-tests/datasets/*.bim
@@ -383,13 +388,22 @@ jobs:
         working-directory: .benchmark-base
         run: pnpm lage build --to presentation-performance-tests
 
+      - name: Install browsers
+        if: matrix.shard.suite.browser
+        # the base revision may not have the script yet
+        run: |
+          pnpm --dir apps/performance-tests install-browsers
+          pnpm --dir .benchmark-base/apps/performance-tests run --if-present install-browsers
+
       - name: Restore head datasets
+        if: '!matrix.shard.suite.browser'
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./apps/performance-tests/datasets/*.bim
           key: ${{ needs.check-head-datasets.outputs.key }}
 
       - name: Restore base datasets
+        if: '!matrix.shard.suite.browser'
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./.benchmark-base/apps/performance-tests/datasets/*.bim

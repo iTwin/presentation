@@ -15,7 +15,8 @@ interface TestInfo {
   name: string;
   state: "passed" | "failed" | "skipped" | "pending";
   duration: number;
-  blockingSummary: Summary;
+  /** Not set for tests that don't measure main thread blocking, e.g. the ones running in a browser. */
+  blockingSummary?: Summary;
   symbol: string;
 }
 
@@ -63,7 +64,7 @@ export default class TestReporter implements Reporter {
       name: testCase.name,
       state,
       duration: meta.duration ?? 0,
-      blockingSummary: meta.blockingSummary ?? { count: 0 },
+      blockingSummary: meta.blockingSummary,
       symbol: state === "passed" ? "✅" : state === "failed" ? "❌" : "⏩",
     };
 
@@ -114,7 +115,7 @@ export default class TestReporter implements Reporter {
 
   private printResults() {
     const results = this.#testInfo.map(({ state, fullName, duration, blockingSummary, symbol }) => {
-      const blockingInfo = Object.entries(blockingSummary)
+      const blockingInfo = Object.entries(blockingSummary ?? {})
         .filter(([_, val]) => val !== undefined)
         .map(([key, val]) => `${key}: ${(key === "count" ? val : val?.toFixed(2)) ?? "N/A"}`)
         .join(", ");
@@ -130,6 +131,9 @@ export default class TestReporter implements Reporter {
   private saveResults() {
     const data = this.#testInfo.flatMap(({ fullName, duration, blockingSummary }) => {
       const durationEntry = { name: fullName, unit: "ms", value: duration };
+      if (!blockingSummary) {
+        return [durationEntry];
+      }
 
       const blockingEntry = {
         name: `${fullName} (P95 of main thread blocks)`,
