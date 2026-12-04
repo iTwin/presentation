@@ -480,7 +480,7 @@ jobs:
             const body = [
               marker,
               fs.readFileSync('comparison.md', 'utf8'),
-              `Base: \`${pr.base.sha}\`. PR: \`${pr.head.sha}\`. [Workflow run](${runUrl}).`,
+              `Base: ${pr.base.sha}. PR: ${pr.head.sha}. [Workflow run](${runUrl}).`,
             ].join('\n');
             await core.summary.addRaw(body).write();
             if (pr.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
