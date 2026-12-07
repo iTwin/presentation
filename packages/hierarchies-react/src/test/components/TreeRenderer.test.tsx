@@ -132,7 +132,7 @@ COLOR_SCHEMES.forEach((colorScheme) => {
         { colorScheme },
       );
 
-      (locator.getByRole("treeitem", { name: "Loading" }).element() as HTMLElement).focus();
+      (locator.getByRole("treeitem", { name: "Loading..." }).element() as HTMLElement).focus();
       await rerender(
         renderTreeWithNodes([
           createTreeNode({
@@ -159,7 +159,7 @@ COLOR_SCHEMES.forEach((colorScheme) => {
         { colorScheme },
       );
 
-      (locator.getByRole("treeitem", { name: "Loading" }).element() as HTMLElement).focus();
+      (locator.getByRole("treeitem", { name: "Loading..." }).element() as HTMLElement).focus();
       await rerender(
         renderTreeWithNodes([
           createTreeNode({
@@ -186,7 +186,7 @@ COLOR_SCHEMES.forEach((colorScheme) => {
         { colorScheme },
       );
 
-      (locator.getByRole("treeitem", { name: "Loading" }).element() as HTMLElement).focus();
+      (locator.getByRole("treeitem", { name: "Loading..." }).element() as HTMLElement).focus();
       const parent = locator.getByRole("treeitem", { name: "Parent" });
       (parent.element() as HTMLElement).focus();
       await rerender(
@@ -228,7 +228,7 @@ COLOR_SCHEMES.forEach((colorScheme) => {
         { colorScheme },
       );
 
-      const placeholder = locator.getByRole("treeitem", { name: "Loading" }).element() as HTMLElement;
+      const placeholder = locator.getByRole("treeitem", { name: "Loading..." }).element() as HTMLElement;
       const placeholderIndex = placeholder.getAttribute("data-index");
       const placeholderLevel = placeholder.getAttribute("aria-level");
       placeholder.focus();
@@ -508,7 +508,7 @@ COLOR_SCHEMES.forEach((colorScheme) => {
       const node = locator.getByText("Filterable Node");
       await expect.element(node).toBeVisible();
       await node.hover();
-      await expect.element(locator.getByRole("button", { name: "Filter" })).toBeVisible();
+      await expect.element(locator.getByRole("button", { name: "Apply filter" })).toBeVisible();
       await validateSnapshot(locator);
     });
 
