@@ -1,5 +1,11 @@
 # @itwin/presentation-shared
 
+## 3.0.1
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+
 ## 3.0.0
 
 ### Major Changes

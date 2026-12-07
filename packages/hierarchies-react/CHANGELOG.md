@@ -1,5 +1,15 @@
 # @itwin/presentation-hierarchies-react
 
+## 2.2.1
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+- Updated dependencies:
+  - @itwin/presentation-hierarchies@2.3.1
+  - @itwin/presentation-shared@3.0.1
+  - @itwin/unified-selection@2.0.5
+
 ## 2.2.0
 
 ### Minor Changes
