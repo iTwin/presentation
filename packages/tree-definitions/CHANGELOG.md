@@ -1,5 +1,11 @@
 # @itwin/presentation-tree-definitions
 
+## 0.3.5
+
+### Patch Changes
+
+- [#1784](https://github.com/iTwin/presentation/pull/1784): Models tree: Category nodes under a model now load faster on some large iModels.
+
 ## 0.3.4
 
 ### Patch Changes
