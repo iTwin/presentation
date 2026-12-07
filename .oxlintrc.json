@@ -44,7 +44,6 @@
         "packages/hierarchies-react/**",
         "packages/unified-selection-react/**",
         "apps/full-stack-tests/**",
-        "apps/performance-tests/**",
         "apps/test-app/frontend/**"
       ],
       "plugins": ["react"],
@@ -57,6 +56,13 @@
       "files": ["packages/**"],
       "rules": {
         "no-console": "error"
+      }
+    },
+    {
+      // reports benchmark results to the console
+      "files": ["packages/performance-test-utilities/**"],
+      "rules": {
+        "no-console": "off"
       }
     },
     {

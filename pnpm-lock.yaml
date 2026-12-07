@@ -578,111 +578,6 @@ importers:
         specifier: catalog:test-tools
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))
 
-  apps/performance-tests:
-    devDependencies:
-      '@bentley/functional-schema':
-        specifier: ^1.0.4
-        version: 1.0.4
-      '@itwin/build-tools':
-        specifier: catalog:build-tools
-        version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
-      '@itwin/core-backend':
-        specifier: catalog:itwinjs-core-dev
-        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
-      '@itwin/core-bentley':
-        specifier: catalog:itwinjs-core-dev
-        version: 5.15.2
-      '@itwin/core-common':
-        specifier: catalog:itwinjs-core-dev
-        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2)
-      '@itwin/ecschema-metadata':
-        specifier: catalog:itwinjs-core-dev
-        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))
-      '@itwin/presentation-content':
-        specifier: workspace:*
-        version: link:../../packages/content
-      '@itwin/presentation-core-interop':
-        specifier: workspace:*
-        version: link:../../packages/core-interop
-      '@itwin/presentation-hierarchies':
-        specifier: workspace:*
-        version: link:../../packages/hierarchies
-      '@itwin/presentation-hierarchies-react':
-        specifier: workspace:*
-        version: link:../../packages/hierarchies-react
-      '@itwin/presentation-shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@itwin/presentation-tree-definitions':
-        specifier: workspace:*
-        version: link:../../packages/tree-definitions
-      '@itwin/unified-selection':
-        specifier: workspace:*
-        version: link:../../packages/unified-selection
-      '@mui/material':
-        specifier: catalog:stratakit
-        version: 9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@stratakit/foundations':
-        specifier: catalog:stratakit
-        version: 1.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@stratakit/icons':
-        specifier: catalog:stratakit
-        version: 1.0.0
-      '@stratakit/mui':
-        specifier: catalog:stratakit
-        version: 1.4.0(@mui/material@9.6.0(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@stratakit/foundations@1.2.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@8.1.1)
-      '@types/node':
-        specifier: catalog:build-tools
-        version: 24.19.4
-      '@types/react':
-        specifier: catalog:react
-        version: 19.3.3
-      '@types/react-dom':
-        specifier: catalog:react
-        version: 19.3.0(@types/react@19.3.3)
-      '@typescript/native':
-        specifier: catalog:build-tools
-        version: typescript@7.0.2
-      '@vitejs/plugin-react':
-        specifier: catalog:build-tools
-        version: 6.3.0(@rolldown/plugin-babel@0.2.4(@babel/core@8.1.0)(@babel/runtime@8.1.4)(rolldown@1.3.4)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1)))(babel-plugin-react-compiler@1.0.0)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))
-      '@vitest/browser-playwright':
-        specifier: catalog:test-tools
-        version: 4.1.12(playwright@1.65.1)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))(vitest@4.1.12)
-      as-table:
-        specifier: ^1.0.55
-        version: 1.0.55
-      cross-env:
-        specifier: catalog:build-tools
-        version: 7.0.3
-      playwright:
-        specifier: catalog:test-tools
-        version: 1.65.1
-      presentation-test-utilities:
-        specifier: workspace:^
-        version: link:../../packages/test-utilities
-      react:
-        specifier: catalog:react
-        version: 19.3.1
-      react-dom:
-        specifier: catalog:react
-        version: 19.3.1(react@19.3.1)
-      rimraf:
-        specifier: catalog:build-tools
-        version: 6.1.4
-      rxjs:
-        specifier: catalog:rxjs
-        version: 7.8.2
-      typescript:
-        specifier: catalog:build-tools
-        version: '@typescript/typescript6@6.0.2'
-      vitest:
-        specifier: catalog:test-tools
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))
-      vitest-browser-react:
-        specifier: catalog:test-tools
-        version: 2.3.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@4.1.12)
-
   apps/test-app/backend:
     devDependencies:
       '@itwin/build-tools':
@@ -1094,13 +989,25 @@ importers:
     devDependencies:
       '@itwin/build-tools':
         specifier: catalog:build-tools
-        version: 5.15.2(@types/node@26.6.11)(supports-color@8.1.1)
+        version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
+      '@itwin/core-backend':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@itwin/presentation-core-interop':
+        specifier: workspace:*
+        version: link:../core-interop
+      '@types/node':
+        specifier: catalog:build-tools
+        version: 24.19.4
       '@typescript/native':
         specifier: catalog:build-tools
         version: typescript@7.0.2
       '@vitest/coverage-v8':
         specifier: catalog:test-tools
         version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
+      presentation-performance-test-utilities:
+        specifier: workspace:*
+        version: link:../performance-test-utilities
       presentation-test-utilities:
         specifier: workspace:*
         version: link:../test-utilities
@@ -1112,7 +1019,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: catalog:test-tools
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(sass@1.108.2)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))
 
   packages/content-react:
     dependencies:
@@ -1236,6 +1143,12 @@ importers:
       '@itwin/build-tools':
         specifier: catalog:build-tools
         version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
+      '@itwin/core-backend':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@itwin/presentation-core-interop':
+        specifier: workspace:*
+        version: link:../core-interop
       '@types/natural-compare-lite':
         specifier: ^1.4.2
         version: 1.4.2
@@ -1251,6 +1164,9 @@ importers:
       cpx2:
         specifier: catalog:build-tools
         version: 9.1.0
+      presentation-performance-test-utilities:
+        specifier: workspace:*
+        version: link:../performance-test-utilities
       presentation-test-utilities:
         specifier: workspace:*
         version: link:../test-utilities
@@ -1360,6 +1276,9 @@ importers:
       playwright:
         specifier: catalog:test-tools
         version: 1.65.1
+      presentation-performance-test-utilities:
+        specifier: workspace:*
+        version: link:../performance-test-utilities
       presentation-test-utilities:
         specifier: workspace:*
         version: link:../test-utilities
@@ -1414,6 +1333,54 @@ importers:
       rimraf:
         specifier: catalog:build-tools
         version: 6.1.4
+      typescript:
+        specifier: catalog:build-tools
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: catalog:test-tools
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(happy-dom@21.0.4)(vite@8.4.0(@types/node@24.19.4)(sass@1.108.2)(yaml@2.9.1))
+
+  packages/performance-test-utilities:
+    devDependencies:
+      '@bentley/functional-schema':
+        specifier: ^1.0.4
+        version: 1.0.4
+      '@itwin/build-tools':
+        specifier: catalog:build-tools
+        version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
+      '@itwin/core-backend':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@itwin/core-bentley':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2
+      '@itwin/core-common':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2)
+      '@itwin/ecschema-metadata':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))
+      '@itwin/presentation-shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@types/node':
+        specifier: catalog:build-tools
+        version: 24.19.4
+      '@typescript/native':
+        specifier: catalog:build-tools
+        version: typescript@7.0.2
+      as-table:
+        specifier: ^1.0.55
+        version: 1.0.55
+      presentation-test-utilities:
+        specifier: workspace:*
+        version: link:../test-utilities
+      rimraf:
+        specifier: catalog:build-tools
+        version: 6.1.4
+      rxjs:
+        specifier: catalog:rxjs
+        version: 7.8.2
       typescript:
         specifier: catalog:build-tools
         version: '@typescript/typescript6@6.0.2'
@@ -1506,12 +1473,21 @@ importers:
       '@itwin/build-tools':
         specifier: catalog:build-tools
         version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
+      '@itwin/core-backend':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@itwin/presentation-core-interop':
+        specifier: workspace:*
+        version: link:../core-interop
       '@types/node':
         specifier: catalog:build-tools
         version: 24.19.4
       '@typescript/native':
         specifier: catalog:build-tools
         version: typescript@7.0.2
+      presentation-performance-test-utilities:
+        specifier: workspace:*
+        version: link:../performance-test-utilities
       presentation-test-utilities:
         specifier: workspace:*
         version: link:../test-utilities
@@ -1543,6 +1519,12 @@ importers:
       '@itwin/build-tools':
         specifier: catalog:build-tools
         version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
+      '@itwin/core-backend':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
+      '@itwin/presentation-core-interop':
+        specifier: workspace:*
+        version: link:../core-interop
       '@types/node':
         specifier: catalog:build-tools
         version: 24.19.4
@@ -1555,6 +1537,9 @@ importers:
       cpx2:
         specifier: catalog:build-tools
         version: 9.1.0
+      presentation-performance-test-utilities:
+        specifier: workspace:*
+        version: link:../performance-test-utilities
       presentation-test-utilities:
         specifier: workspace:*
         version: link:../test-utilities

@@ -19,4 +19,11 @@ module.exports = [
       "@itwin/no-internal-barrel-imports": "error",
     },
   },
+  {
+    // performance tests import their own package to measure the built code
+    files: ["packages/*/src/test/performance/**/*.{ts,tsx}"],
+    rules: {
+      "@itwin/no-internal-barrel-imports": "off",
+    },
+  },
 ];

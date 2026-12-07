@@ -3,12 +3,13 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     name: "Content tests",
     include: ["src/test/**/*.test.ts"],
+    exclude: [...configDefaults.exclude, "src/test/performance/**"],
     testTimeout: 60000,
     env: { NODE_ENV: "development" },
     restoreMocks: true,

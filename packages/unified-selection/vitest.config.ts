@@ -2,12 +2,13 @@
  * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     name: "Unified-selection tests",
     include: ["src/test/**/*.test.ts"],
+    exclude: [...configDefaults.exclude, "src/test/performance/**"],
     mockReset: true,
     coverage: {
       provider: "v8",

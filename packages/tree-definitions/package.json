@@ -29,6 +29,7 @@
     "lint": "oxlint src",
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
     "test": "vitest run",
+    "test:performance": "vitest run --config vitest.performance.config.ts",
     "typecheck": "tsc"
   },
   "dependencies": {
@@ -39,8 +40,11 @@
   },
   "devDependencies": {
     "@itwin/build-tools": "catalog:build-tools",
+    "@itwin/core-backend": "catalog:itwinjs-core-dev",
+    "@itwin/presentation-core-interop": "workspace:*",
     "@types/node": "catalog:build-tools",
     "@typescript/native": "catalog:build-tools",
+    "presentation-performance-test-utilities": "workspace:*",
     "presentation-test-utilities": "workspace:*",
     "rimraf": "catalog:build-tools",
     "typescript": "catalog:build-tools",
