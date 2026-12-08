@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 /* oxlint-disable @typescript-eslint/no-deprecated */
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { EMPTY, Subject } from "rxjs";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { StandardTypeNames } from "@itwin/appui-abstract";
@@ -23,7 +22,7 @@ import {
   stubVirtualization,
 } from "../../_helpers/Common.js";
 import { createTestContentDescriptor, createTestPropertiesContentField } from "../../_helpers/Content.js";
-import { act, cleanup, render, waitFor } from "../../TestUtils.js";
+import { cleanup, render, waitFor } from "../../TestUtils.js";
 import { createTreeModelNodeInput } from "./Helpers.js";
 
 import type {
@@ -192,14 +191,14 @@ describe("PresentationTreeRenderer", () => {
   });
 
   it("renders filter builder dialog using lazy loaded descriptor when node filter button is clicked", async () => {
-    const descriptorPromise = new ResolvablePromise<Descriptor>();
+    const pendingDescriptor = Promise.withResolvers<Descriptor>();
     const { visibleNodes, nodeLoader } = setupTreeModel((model) => {
       model.setChildren(
         undefined,
         [
           createTreeModelNodeInput({
             id: "A",
-            item: { filtering: { descriptor: async () => descriptorPromise, ancestorFilters: [] } },
+            item: { filtering: { descriptor: async () => pendingDescriptor.promise, ancestorFilters: [] } },
           }),
         ],
         0,
@@ -229,9 +228,7 @@ describe("PresentationTreeRenderer", () => {
       expect(baseElement.querySelector(".presentation-instance-filter-dialog-progress")).not.toBeNull();
     });
 
-    await act(async () => {
-      await descriptorPromise.resolve(createTestContentDescriptor({ fields: [] }));
-    });
+    pendingDescriptor.resolve(createTestContentDescriptor({ fields: [] }));
 
     // wait for spinner to disappear
     await waitFor(() => {

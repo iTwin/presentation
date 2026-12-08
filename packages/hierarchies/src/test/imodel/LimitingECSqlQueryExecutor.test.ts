@@ -3,7 +3,12 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator, throwingAsyncIterator } from "presentation-test-utilities";
+import {
+  collect,
+  createAsyncIterator,
+  createNeverResolvingPromise,
+  throwingAsyncIterator,
+} from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { trimWhitespace } from "@itwin/presentation-shared";
 import { RowsLimitExceededError } from "../../hierarchies/HierarchyErrors.js";
@@ -61,7 +66,7 @@ describe("createLimitingECSqlQueryExecutor", () => {
   it("cancels base reader when returned while waiting for a row", async () => {
     const baseReader = {
       [Symbol.asyncIterator]: () => baseReader,
-      next: vi.fn(async () => new Promise<IteratorResult<ECSqlQueryRow>>(() => {})),
+      next: vi.fn(async () => createNeverResolvingPromise<IteratorResult<ECSqlQueryRow>>()),
       return: vi.fn(async () => ({ done: true as const, value: undefined })),
     };
     baseExecutor.createQueryReader.mockReturnValue(baseReader);

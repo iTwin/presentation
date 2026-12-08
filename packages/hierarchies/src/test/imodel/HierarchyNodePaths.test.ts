@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator, ResolvablePromise } from "presentation-test-utilities";
+import { collect, createAsyncIterator, createNeverResolvingPromise } from "presentation-test-utilities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createIModelHierarchyNodePaths } from "../../hierarchies/imodel/HierarchyNodePaths.js";
 import { NodeSelectClauseColumnNames } from "../../hierarchies/imodel/NodeSelectQueryFactory.js";
@@ -159,18 +159,18 @@ describe("createIModelHierarchyNodePaths", () => {
   });
 
   it("consumes paths as they come in and requests nodes after all paths are consumed", async () => {
-    const releaseSecondPath = new ResolvablePromise<void>();
-    const firstPathConsumed = new ResolvablePromise<void>();
+    const releaseSecondPath = Promise.withResolvers<void>();
+    const firstPathConsumed = Promise.withResolvers<void>();
     async function* createPaths() {
       yield { path: [a, b] };
-      await firstPathConsumed.resolve();
-      await releaseSecondPath;
+      firstPathConsumed.resolve();
+      await releaseSecondPath.promise;
       yield { path: [a, e] };
     }
     const result = collect(createIModelHierarchyNodePaths({ ...getProps(), paths: createPaths() }));
-    await firstPathConsumed;
+    await firstPathConsumed.promise;
     expect(defineHierarchyLevel).not.toHaveBeenCalled();
-    await releaseSecondPath.resolve();
+    releaseSecondPath.resolve();
     expect(await result).toHaveLength(2);
     expect(getRequests()).toHaveLength(2);
   });
@@ -193,35 +193,40 @@ describe("createIModelHierarchyNodePaths", () => {
 
     it("stops consuming paths when aborted", async () => {
       const controller = new AbortController();
-      const firstPathConsumed = new ResolvablePromise<void>();
-      const releaseSecondPath = new ResolvablePromise<void>();
+      const firstPathConsumed = Promise.withResolvers<void>();
+      const releaseSecondPath = Promise.withResolvers<void>();
+      const pathsFinished = Promise.withResolvers<void>();
       async function* createPaths() {
-        yield { path: [a, b] };
-        await firstPathConsumed.resolve();
-        await releaseSecondPath;
-        yield { path: [a, e] };
+        try {
+          yield { path: [a, b] };
+          firstPathConsumed.resolve();
+          await releaseSecondPath.promise;
+          yield { path: [a, e] };
+        } finally {
+          pathsFinished.resolve();
+        }
       }
       const result = collect(
         createIModelHierarchyNodePaths({ ...getProps(), paths: createPaths(), abortSignal: controller.signal }),
       );
-      await firstPathConsumed;
+      await firstPathConsumed.promise;
       controller.abort(reason);
       await expect(result).rejects.toBe(reason);
-      await releaseSecondPath.resolve();
+      releaseSecondPath.resolve();
+      await pathsFinished.promise;
       expect(defineHierarchyLevel).not.toHaveBeenCalled();
     });
 
     it("rejects without waiting for pending hierarchy levels when aborted", async () => {
       const controller = new AbortController();
-      const childLevelRequested = new ResolvablePromise<void>();
-      const releaseChildLevel = new ResolvablePromise<void>();
+      const childLevelRequested = Promise.withResolvers<void>();
       const result = collect(
         createIModelHierarchyNodePaths({
           ...getProps({
             defineHierarchyLevel: async (props) => {
               if (props.path.length > 0) {
-                await childLevelRequested.resolve();
-                await releaseChildLevel;
+                childLevelRequested.resolve();
+                return createNeverResolvingPromise();
               }
               return defineHierarchyLevel(props);
             },
@@ -230,10 +235,9 @@ describe("createIModelHierarchyNodePaths", () => {
           abortSignal: controller.signal,
         }),
       );
-      await childLevelRequested;
+      await childLevelRequested.promise;
       controller.abort(reason);
       await expect(result).rejects.toBe(reason);
-      await releaseChildLevel.resolve();
     });
   });
 
@@ -620,18 +624,18 @@ describe("createIModelHierarchyNodePaths", () => {
   });
 
   it("requests nodes of all hierarchy levels concurrently", async () => {
-    const release = new ResolvablePromise<void>();
+    const release = Promise.withResolvers<void>();
     const readRows = imodelAccess.createQueryReader.getMockImplementation()!;
     imodelAccess.createQueryReader.mockImplementation((query, config) =>
       (async function* () {
-        await release;
+        await release.promise;
         yield* readRows(query, config);
       })(),
     );
     const result = loadPaths([[a, b, c]]);
     // all levels are requested before any request completes
     await vi.waitFor(() => expect(imodelAccess.createQueryReader).toHaveBeenCalledTimes(3));
-    await release.resolve();
+    release.resolve();
     expect(await result).toHaveLength(1);
   });
 });

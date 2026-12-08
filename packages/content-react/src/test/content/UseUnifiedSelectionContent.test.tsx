@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -201,13 +200,13 @@ describe("useUnifiedSelectionContent", () => {
   });
 
   it("loads instance keys of custom selectables before loading content", async () => {
-    const ready = new ResolvablePromise<void>();
+    const ready = Promise.withResolvers<void>();
     const { result } = render();
     select([createCustomSelectable("custom", [{ className: classA, id: "0x5" }], ready.promise)]);
     expect(result.current).toMatchObject({ content: undefined, isLoading: true, selectedInstancesCount: 1 });
     await waitFor(() => expect(resolveContentSources).not.toHaveBeenCalled());
 
-    await act(async () => ready.resolve());
+    ready.resolve();
     await waitFor(() => expect(result.current.content).toBeDefined());
     expect(getLoadedTargets()).toEqual([[{ primaryClass: classA, instanceIds: ["0x5"] }]]);
   });
@@ -225,8 +224,8 @@ describe("useUnifiedSelectionContent", () => {
   });
 
   it("ignores instance keys of custom selectables of a previous selection", async () => {
-    const readyWithKeys = new ResolvablePromise<void>();
-    const readyWithoutKeys = new ResolvablePromise<void>();
+    const readyWithKeys = Promise.withResolvers<void>();
+    const readyWithoutKeys = Promise.withResolvers<void>();
     const { result } = render();
     select([createCustomSelectable("with-keys", [{ className: classA, id: "0x1" }], readyWithKeys.promise)]);
     select([createCustomSelectable("without-keys", [], readyWithoutKeys.promise)]);
@@ -237,8 +236,9 @@ describe("useUnifiedSelectionContent", () => {
     await waitFor(() => expect(result.current.content).toBeDefined());
 
     await act(async () => {
-      readyWithKeys.resolveSync();
-      readyWithoutKeys.resolveSync();
+      readyWithKeys.resolve();
+      readyWithoutKeys.resolve();
+      await Promise.all([readyWithKeys.promise, readyWithoutKeys.promise]);
     });
     expect(result.current).toMatchObject({ isLoading: false, selectedInstancesCount: 2 });
     expect(result.current.content).toBeDefined();

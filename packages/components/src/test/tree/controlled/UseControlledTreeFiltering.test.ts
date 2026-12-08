@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 /* oxlint-disable @typescript-eslint/no-deprecated */
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { UiComponents } from "@itwin/components-react";
 import { EmptyLocalization } from "@itwin/core-common";
@@ -50,8 +49,8 @@ describe("useFilteredNodeLoader", () => {
   });
 
   it("starts filtering if filter is provided", async () => {
-    const pathsResult1 = new ResolvablePromise<NodePathElement[]>();
-    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult1);
+    const pathsResult1 = Promise.withResolvers<NodePathElement[]>();
+    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult1.promise);
 
     const { result } = renderHook(useFilteredNodeLoader, {
       initialProps: { ...initialProps, filter: "test", activeMatchIndex: 0 },
@@ -59,22 +58,22 @@ describe("useFilteredNodeLoader", () => {
     expect(result.current).toBeDefined();
     expect(result.current.isFiltering).toBe(true);
 
-    await act(async () => pathsResult1.resolve([]));
+    pathsResult1.resolve([]);
 
     await waitFor(() => expect(result.current.isFiltering).toBe(false));
   });
 
   it("does not start new filtering request while previous is still in progress", async () => {
     vi.useFakeTimers();
-    const pathsResult1 = new ResolvablePromise<NodePathElement[]>();
-    const pathsResult2 = new ResolvablePromise<NodePathElement[]>();
+    const pathsResult1 = Promise.withResolvers<NodePathElement[]>();
+    const pathsResult2 = Promise.withResolvers<NodePathElement[]>();
 
     dataProvider.getFilteredNodePaths.mockImplementation(async (filter) => {
       if (filter === "test") {
-        return pathsResult1;
+        return pathsResult1.promise;
       }
       if (filter === "last") {
-        return pathsResult2;
+        return pathsResult2.promise;
       }
       return [];
     });
@@ -116,17 +115,13 @@ describe("useFilteredNodeLoader", () => {
 
     vi.useRealTimers();
     // resolve first request and verify that new filtering request started
-    await act(async () => {
-      await pathsResult1.resolve([]);
-    });
-    expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledTimes(2);
+    pathsResult1.resolve([]);
+    await waitFor(() => expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledTimes(2));
     expect(result.current).toBeDefined();
     expect(result.current.isFiltering).toBe(true);
 
     // resolve second request and verify state
-    await act(async () => {
-      await pathsResult2.resolve([]);
-    });
+    pathsResult2.resolve([]);
 
     expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledTimes(2);
     expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledWith("test");
@@ -141,8 +136,8 @@ describe("useFilteredNodeLoader", () => {
 
   it("clears filtering request still in progress", async () => {
     vi.useFakeTimers();
-    const pathsResult = new ResolvablePromise<NodePathElement[]>();
-    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult);
+    const pathsResult = Promise.withResolvers<NodePathElement[]>();
+    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult.promise);
 
     const { result, rerender } = renderHook(useFilteredNodeLoader, {
       initialProps: { ...initialProps, filter: "test" },
@@ -169,7 +164,10 @@ describe("useFilteredNodeLoader", () => {
 
     vi.useRealTimers();
     // resolve first request verify that filtering was not applied
-    await act(async () => pathsResult.resolve([]));
+    await act(async () => {
+      pathsResult.resolve([]);
+      await pathsResult.promise;
+    });
     expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledOnce();
     expect(result.current).toBeDefined();
     expect(result.current.isFiltering).toBe(false);
@@ -178,24 +176,24 @@ describe("useFilteredNodeLoader", () => {
   });
 
   it("filters when dataProvider changes", async () => {
-    const pathsResult = new ResolvablePromise<NodePathElement[]>();
+    const pathsResult = Promise.withResolvers<NodePathElement[]>();
     const filter = "test";
-    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult);
+    dataProvider.getFilteredNodePaths.mockReturnValue(pathsResult.promise);
 
     const { result, rerender } = renderHook(useFilteredNodeLoader, { initialProps: { ...initialProps, filter } });
 
-    await act(async () => pathsResult.resolve([]));
+    pathsResult.resolve([]);
     await waitFor(() => expect(result.current.isFiltering).toBe(false));
     expect(result.current.filteredNodeLoader).toBeDefined();
     expect(dataProvider.getFilteredNodePaths).toHaveBeenCalledOnce();
 
     const newProvider = { getFilteredNodePaths: createStub<IPresentationTreeDataProvider["getFilteredNodePaths"]>() };
-    const newPathsResult = new ResolvablePromise<NodePathElement[]>();
-    newProvider.getFilteredNodePaths.mockReturnValue(newPathsResult);
+    const newPathsResult = Promise.withResolvers<NodePathElement[]>();
+    newProvider.getFilteredNodePaths.mockReturnValue(newPathsResult.promise);
 
     rerender({ ...initialProps, filter, dataProvider: newProvider as unknown as IPresentationTreeDataProvider });
 
-    await act(async () => newPathsResult.resolve([]));
+    newPathsResult.resolve([]);
     await waitFor(() => expect(result.current.isFiltering).toBe(false));
     expect(result.current.filteredNodeLoader).toBeDefined();
     expect(newProvider.getFilteredNodePaths).toHaveBeenCalledOnce();
@@ -238,14 +236,14 @@ describe("useFilteredNodeLoader", () => {
   });
 
   it("resets filtered node loader when filter changes", async () => {
-    const initialPathsResult = new ResolvablePromise<NodePathElement[]>();
-    const changedPathsResult = new ResolvablePromise<NodePathElement[]>();
+    const initialPathsResult = Promise.withResolvers<NodePathElement[]>();
+    const changedPathsResult = Promise.withResolvers<NodePathElement[]>();
     dataProvider.getFilteredNodePaths.mockImplementation(async (filter) => {
       if (filter === "test") {
-        return initialPathsResult;
+        return initialPathsResult.promise;
       }
       if (filter === "changed") {
-        return changedPathsResult;
+        return changedPathsResult.promise;
       }
       return [];
     });
@@ -254,7 +252,7 @@ describe("useFilteredNodeLoader", () => {
       initialProps: { ...initialProps, filter: "test" },
     });
 
-    await act(async () => initialPathsResult.resolve([]));
+    initialPathsResult.resolve([]);
     await waitFor(() => expect(result.current.isFiltering).toBe(false));
 
     expect(result.current.filteredProvider).toBeInstanceOf(FilteredPresentationTreeDataProvider);
@@ -269,7 +267,7 @@ describe("useFilteredNodeLoader", () => {
       expect(result.current.filteredNodeLoader!.modelSource.getModel().getRootNode().numChildren).toBeUndefined();
     });
 
-    await act(async () => changedPathsResult.resolve([]));
+    changedPathsResult.resolve([]);
     await waitFor(() => expect(result.current.isFiltering).toBe(false));
 
     expect(result.current.filteredProvider).toBeInstanceOf(FilteredPresentationTreeDataProvider);
