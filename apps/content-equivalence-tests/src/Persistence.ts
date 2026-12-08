@@ -22,7 +22,18 @@ export interface SampledElementsScenario {
   id: "sampled-elements";
   keys: InstanceKey[];
 }
-export type Scenario = AllElementsDescriptorScenario | SampledElementsScenario;
+
+/** Compares property grid data, created for each sampled element individually. */
+export interface SampledElementsPropertyGridScenario {
+  id: "sampled-elements-property-grid";
+  keys: InstanceKey[];
+}
+
+/** Scenarios of the content suite. */
+export type ContentScenario = AllElementsDescriptorScenario | SampledElementsScenario;
+
+/** Scenarios of all suites. */
+export type Scenario = ContentScenario | SampledElementsPropertyGridScenario;
 
 /** Implementation-specific details about generating a capture, reported alongside the scenario's results. */
 export interface CaptureDiagnostics {

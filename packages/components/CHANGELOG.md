@@ -1,5 +1,16 @@
 # Change Log - @itwin/presentation-components
 
+## 6.0.3
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+- Updated dependencies:
+  - @itwin/presentation-core-interop@2.1.2
+  - @itwin/presentation-shared@3.0.1
+  - @itwin/unified-selection@2.0.5
+  - @itwin/unified-selection-react@2.0.1
+
 ## 6.0.2
 
 ### Patch Changes
