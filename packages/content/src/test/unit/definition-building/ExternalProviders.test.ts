@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { describe, expect, it } from "vitest";
 import { collectExternalFields } from "../../../content/definition-building/ExternalFields.js";
 import { prepareExternalProviders } from "../../../content/definition-building/ExternalProviders.js";
@@ -127,7 +126,7 @@ describe("prepareExternalProviders", () => {
       createProvider({ name: input, code: { propertyClassName: "Schema.A", propertyName: "Code" } }),
       createProvider({ name: { ...input, related: { path: otherPath, cardinalityHint: "one" } } }, "other_v1"),
     ];
-    const slowGate = new ResolvablePromise<void>();
+    const slowGate = Promise.withResolvers<void>();
     const completed: string[] = [];
 
     const result = await prepare({
@@ -137,10 +136,10 @@ describe("prepareExternalProviders", () => {
         async classify({ path }) {
           const relationship = path[0].relationshipName;
           if (relationship === "Schema.Rel1") {
-            await slowGate;
+            await slowGate.promise;
           }
           if (relationship === "Schema.OtherRel") {
-            slowGate.resolveSync();
+            slowGate.resolve();
           }
           completed.push(relationship);
           return "one";

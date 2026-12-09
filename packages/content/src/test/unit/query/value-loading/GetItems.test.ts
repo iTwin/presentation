@@ -1217,9 +1217,9 @@ describe("getItems", () => {
     expect(items[0].getValue(relExternalDescriptor.fields["ext_v1:combined"])).to.equal("code-1+name-1");
   });
 
-  it("merges anchor and additional group values fetched for a sorted key", async () => {
+  it("merges anchor and additional group values for a sorted key without querying unmatched ID targets", async () => {
     const sorting: ContentQuerySort[] = [{ field: relCodeField, direction: "asc" }];
-    const { imodelAccess } = createRelationalIModelAccess((query) => {
+    const { imodelAccess, queries } = createRelationalIModelAccess((query) => {
       if (isMultiSourceKeyQuery(query)) {
         return [
           {
@@ -1255,8 +1255,14 @@ describe("getItems", () => {
         imodelAccess,
         getContentDefinition: async () => createTestDefinition(relDescriptor, relatedRequirements),
         sources: [
-          createRelationalSource("TestSchema.Primary", true),
-          createRelationalSource("TestSchema.Other", false),
+          {
+            ...createRelationalSource("TestSchema.Primary", true),
+            target: { primaryClass: "TestSchema.Primary", instanceIds: ["0x1", "0x3"] },
+          },
+          {
+            ...createRelationalSource("TestSchema.Other", false),
+            target: { primaryClass: "TestSchema.Other", instanceIds: ["0x2"] },
+          },
         ],
         sorting,
       }),
@@ -1264,6 +1270,13 @@ describe("getItems", () => {
     expect(items).to.have.lengthOf(1);
     expect(items[0].getValue(relCodeField)).to.equal("code-1");
     expect(items[0].getValue(relNameField)).to.deep.equal(["name-1"]);
+
+    const valueQueries = queries.filter((query) => !isMultiSourceKeyQuery(query));
+    expect(valueQueries).toHaveLength(2);
+    for (const query of valueQueries) {
+      expect(query.ecsql).not.toContain("pres_page");
+      expect(query.bindings).toMatchObject({ pres_TargetInstanceIds: { type: "idset", value: ["0x1"] } });
+    }
   });
 
   it("owns a sort-only related path on the anchor even though it is not any group's leaf path", async () => {

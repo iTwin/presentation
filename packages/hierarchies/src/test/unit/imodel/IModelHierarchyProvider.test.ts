@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator, ResolvablePromise, waitFor } from "presentation-test-utilities";
+import { collect, createAsyncIterator, createNeverResolvingPromise, waitFor } from "presentation-test-utilities";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent, omit } from "@itwin/core-bentley";
 import { InstanceKey, trimWhitespace } from "@itwin/presentation-shared";
@@ -200,7 +200,7 @@ describe("createIModelHierarchyProvider", () => {
 
     const slowReader = {
       [Symbol.asyncIterator]: () => slowReader,
-      next: async () => new Promise<never>(() => {}), // never responds
+      next: async () => createNeverResolvingPromise<never>(),
       return: vi.fn(async () => ({ done: true as const, value: undefined })),
     };
 
@@ -983,21 +983,21 @@ describe("createIModelHierarchyProvider", () => {
       imodelAccess.stubEntityClass({ schemaName: "a", className: "b" });
       imodelAccess.stubEntityClass({ schemaName: "c", className: "d" });
 
-      const rootNodePromise = new ResolvablePromise<
+      const pendingRootNode = Promise.withResolvers<
         RowDef & { [ECSQL_COLUMN_NAME_SearchECInstanceId]: string; [ECSQL_COLUMN_NAME_SearchClassName]: string }
       >();
-      const childNodePromise = new ResolvablePromise<
+      const pendingChildNode = Promise.withResolvers<
         RowDef & { [ECSQL_COLUMN_NAME_SearchECInstanceId]: string; [ECSQL_COLUMN_NAME_SearchClassName]: string }
       >();
       imodelAccess.createQueryReader.mockImplementation(async function* ({ ecsql, ctes }) {
         if (ecsql.includes("ROOT QUERY")) {
-          yield await rootNodePromise;
+          yield await pendingRootNode.promise;
           return;
         }
         if (ecsql.includes("CHILDREN QUERY")) {
           // ctes is empty for non-searched case and has one item for searched case
           if (!ctes?.length) {
-            yield await childNodePromise;
+            yield await pendingChildNode.promise;
           }
           return;
         }
@@ -1030,14 +1030,14 @@ describe("createIModelHierarchyProvider", () => {
       const searchedRootNodeIter = provider.getNodes({ parentNode: undefined }).next();
 
       // all requests are made in correct order, now resolve the responses
-      await rootNodePromise.resolve({
+      pendingRootNode.resolve({
         [NodeSelectClauseColumnNames.FullClassName]: "a.b",
         [NodeSelectClauseColumnNames.ECInstanceId]: "0x123",
         [NodeSelectClauseColumnNames.DisplayLabel]: "ab",
         [ECSQL_COLUMN_NAME_SearchECInstanceId]: "0x123",
         [ECSQL_COLUMN_NAME_SearchClassName]: "a.b",
       });
-      await childNodePromise.resolve({
+      pendingChildNode.resolve({
         [NodeSelectClauseColumnNames.FullClassName]: "c.d",
         [NodeSelectClauseColumnNames.ECInstanceId]: "0x456",
         [NodeSelectClauseColumnNames.DisplayLabel]: "cd",
@@ -1065,7 +1065,7 @@ describe("createIModelHierarchyProvider", () => {
     it("applies grouped nodes search when hierarchy search is set in-between requests", async () => {
       imodelAccess.stubEntityClass({ schemaName: "a", className: "b" });
 
-      const rootNodePromise = new ResolvablePromise<RowDef>();
+      const pendingRootNode = Promise.withResolvers<RowDef>();
       imodelAccess.createQueryReader.mockImplementation(async function* ({ ecsql, ctes }) {
         if (ecsql.includes("ROOT QUERY")) {
           yield {
@@ -1081,7 +1081,7 @@ describe("createIModelHierarchyProvider", () => {
 
           // ctes is empty for non-searched case and has one item for searched case
           if (!ctes?.length) {
-            yield await rootNodePromise;
+            yield await pendingRootNode.promise;
           }
           return;
         }
@@ -1109,7 +1109,7 @@ describe("createIModelHierarchyProvider", () => {
       const searchedRootNodeIter = provider.getNodes({ parentNode: undefined }).next();
 
       // all requests are made in correct order, now resolve the responses
-      await rootNodePromise.resolve({
+      pendingRootNode.resolve({
         [NodeSelectClauseColumnNames.FullClassName]: "a.b",
         [NodeSelectClauseColumnNames.ECInstanceId]: "0x123",
         [NodeSelectClauseColumnNames.DisplayLabel]: "ab",

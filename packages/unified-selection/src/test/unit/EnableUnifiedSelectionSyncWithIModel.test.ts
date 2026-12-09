@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { createAsyncIterator, ResolvablePromise, waitFor } from "presentation-test-utilities";
+import { createAsyncIterator, waitFor } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent, BeUiEvent, type Id64Arg } from "@itwin/core-bentley";
 import {
@@ -936,13 +936,13 @@ describe("IModelSelectionHandler", () => {
 
       const firstElementId = "0x1";
       const secondElementId = "0x2";
-      const firstHiliteSetPromise = new ResolvablePromise<HiliteSet>();
-      const secondHiliteSetPromise = new ResolvablePromise<HiliteSet>();
+      const pendingFirstHiliteSet = Promise.withResolvers<HiliteSet>();
+      const pendingSecondHiliteSet = Promise.withResolvers<HiliteSet>();
 
       imodelHiliteSetProvider.getCurrentHiliteSet.mockReset();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockImplementation(async function* () {
-        yield await firstHiliteSetPromise;
-        yield await secondHiliteSetPromise;
+        yield await pendingFirstHiliteSet.promise;
+        yield await pendingSecondHiliteSet.promise;
       });
 
       triggerUnifiedSelectionChange({ imodelKey: imodelAccess.key });
@@ -952,7 +952,7 @@ describe("IModelSelectionHandler", () => {
       });
       selectionSet.emptyAll.mockClear();
 
-      await firstHiliteSetPromise.resolve({ elements: [firstElementId], models: [], subCategories: [] });
+      pendingFirstHiliteSet.resolve({ elements: [firstElementId], models: [], subCategories: [] });
       await waitFor(() => {
         expect(selectionSet.emptyAll).not.toHaveBeenCalled();
         expect(selectionSet.add).toHaveBeenCalledExactlyOnceWith({
@@ -963,7 +963,7 @@ describe("IModelSelectionHandler", () => {
       });
       selectionSet.add.mockClear();
 
-      await secondHiliteSetPromise.resolve({ elements: [secondElementId], models: [], subCategories: [] });
+      pendingSecondHiliteSet.resolve({ elements: [secondElementId], models: [], subCategories: [] });
       await waitFor(() => {
         expect(selectionSet.emptyAll).not.toHaveBeenCalled();
         expect(selectionSet.add).toHaveBeenCalledExactlyOnceWith({
@@ -982,11 +982,18 @@ describe("IModelSelectionHandler", () => {
       resetStubs([hiliteSet, selectionSet]);
 
       const initialHilited = { models: ["0x1"], subCategories: ["0x2"], elements: ["0x3"] };
-      const initialHilitedPromise = new ResolvablePromise<HiliteSet>();
+      const pendingInitialHilited = Promise.withResolvers<HiliteSet>();
+      const pendingReadStarted = Promise.withResolvers<void>();
+      const initialStreamFinished = Promise.withResolvers<void>();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockReset();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockImplementation(async function* () {
-        yield initialHilited;
-        yield await initialHilitedPromise;
+        try {
+          yield initialHilited;
+          pendingReadStarted.resolve();
+          yield await pendingInitialHilited.promise;
+        } finally {
+          initialStreamFinished.resolve();
+        }
       });
       triggerUnifiedSelectionChange({
         imodelKey: imodelAccess.key,
@@ -1002,6 +1009,7 @@ describe("IModelSelectionHandler", () => {
           subcategories: initialHilited.subCategories,
         });
       });
+      await pendingReadStarted.promise;
       selectionSet.resetHistory();
 
       const replaceHilited = { models: ["0x4"], subCategories: ["0x5"], elements: ["0x6"] };
@@ -1025,11 +1033,10 @@ describe("IModelSelectionHandler", () => {
       });
       selectionSet.resetHistory();
 
-      await initialHilitedPromise.resolve({ elements: ["0x7"], models: ["0x8"], subCategories: ["0x9"] });
-      await waitFor(() => {
-        expect(selectionSet.emptyAll).not.toHaveBeenCalled();
-        expect(selectionSet.add).not.toHaveBeenCalled();
-      });
+      pendingInitialHilited.resolve({ elements: ["0x7"], models: ["0x8"], subCategories: ["0x9"] });
+      await initialStreamFinished.promise;
+      expect(selectionSet.emptyAll).not.toHaveBeenCalled();
+      expect(selectionSet.add).not.toHaveBeenCalled();
     });
 
     it("cancels ongoing selection change handling when selection cleared", async () => {
@@ -1040,11 +1047,18 @@ describe("IModelSelectionHandler", () => {
       resetStubs([hiliteSet, selectionSet]);
 
       const initialHilited = { models: ["0x1"], subCategories: ["0x2"], elements: ["0x3"] };
-      const initialHilitedPromise = new ResolvablePromise<HiliteSet>();
+      const pendingInitialHilited = Promise.withResolvers<HiliteSet>();
+      const pendingReadStarted = Promise.withResolvers<void>();
+      const initialStreamFinished = Promise.withResolvers<void>();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockReset();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockImplementation(async function* () {
-        yield initialHilited;
-        yield await initialHilitedPromise;
+        try {
+          yield initialHilited;
+          pendingReadStarted.resolve();
+          yield await pendingInitialHilited.promise;
+        } finally {
+          initialStreamFinished.resolve();
+        }
       });
       triggerUnifiedSelectionChange({
         imodelKey: imodelAccess.key,
@@ -1060,6 +1074,7 @@ describe("IModelSelectionHandler", () => {
           subcategories: initialHilited.subCategories,
         });
       });
+      await pendingReadStarted.promise;
       selectionSet.resetHistory();
 
       const clearHilited = { models: ["0x4"], subCategories: ["0x5"], elements: ["0x6"] };
@@ -1084,11 +1099,10 @@ describe("IModelSelectionHandler", () => {
       });
       selectionSet.resetHistory();
 
-      await initialHilitedPromise.resolve({ elements: ["0x7"], models: ["0x8"], subCategories: ["0x9"] });
-      await waitFor(() => {
-        expect(selectionSet.emptyAll).not.toHaveBeenCalled();
-        expect(selectionSet.add).not.toHaveBeenCalled();
-      });
+      pendingInitialHilited.resolve({ elements: ["0x7"], models: ["0x8"], subCategories: ["0x9"] });
+      await initialStreamFinished.promise;
+      expect(selectionSet.emptyAll).not.toHaveBeenCalled();
+      expect(selectionSet.add).not.toHaveBeenCalled();
     });
 
     it("does not cancel ongoing changes when added or removed from selection", async () => {
@@ -1099,11 +1113,11 @@ describe("IModelSelectionHandler", () => {
       resetStubs([hiliteSet, selectionSet]);
 
       const initialHilited = { models: ["0x1"], subCategories: ["0x2"], elements: ["0x3"] };
-      const delayedInitialHilitedPromise = new ResolvablePromise<HiliteSet>();
+      const pendingDelayedInitialHilited = Promise.withResolvers<HiliteSet>();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockReset();
       imodelHiliteSetProvider.getCurrentHiliteSet.mockImplementation(async function* () {
         yield initialHilited;
-        yield await delayedInitialHilitedPromise;
+        yield await pendingDelayedInitialHilited.promise;
       });
       triggerUnifiedSelectionChange({
         imodelKey: imodelAccess.key,
@@ -1169,7 +1183,7 @@ describe("IModelSelectionHandler", () => {
       selectionSet.resetHistory();
 
       const delayedInitialHilited = { models: ["0x11"], subCategories: ["0x22"], elements: ["0x33"] };
-      await delayedInitialHilitedPromise.resolve(delayedInitialHilited);
+      pendingDelayedInitialHilited.resolve(delayedInitialHilited);
       await waitFor(() => {
         expect(selectionSet.emptyAll).not.toHaveBeenCalled();
         expect(selectionSet.add).toHaveBeenCalledExactlyOnceWith({

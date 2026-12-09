@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { firstValueFrom, from, of } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -162,11 +161,11 @@ describe("ID provider data states", () => {
   });
 
   it("keeps sub-modeled element loading and failures separate from loaded model data", async () => {
-    const gate = new ResolvablePromise<void>();
+    const gate = Promise.withResolvers<void>();
     let failSubModeledElements = true;
     const imodelAccess = createIModelAccess(async (token) => {
       if (token.endsWith("/sub-modeled-elements")) {
-        await gate;
+        await gate.promise;
         if (failSubModeledElements) {
           throw new Error("modeled elements failed");
         }
@@ -178,7 +177,7 @@ describe("ID provider data states", () => {
     const failure = expect(pending).rejects.toThrow("modeled elements failed");
     expect(provider.subModeledElements.state).toBe("requested");
     expect(provider.models.state).toBe("loaded");
-    gate.resolveSync();
+    gate.resolve();
     await failure;
     expect(provider.subModeledElements.state).toBe("failed");
     expect(provider.models.state).toBe("loaded");
@@ -240,11 +239,11 @@ describe("ID provider data states", () => {
 
   describe.each(baseDatasets)("$group", ({ group, load }) => {
     it("is lazy, shares pending work, and becomes loaded after success", async () => {
-      const gate = new ResolvablePromise<void>();
-      const started = new ResolvablePromise<void>();
+      const gate = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
       const imodelAccess = createIModelAccess(async () => {
-        started.resolveSync();
-        await gate;
+        started.resolve();
+        await gate.promise;
       });
       const base = createBase(imodelAccess);
       expect(base[group].state).toBe("not-requested");
@@ -253,10 +252,10 @@ describe("ID provider data states", () => {
       const first = load(base);
       expect(base[group].state).toBe("requested");
       const second = load(base);
-      await started;
+      await started.promise;
       expect(imodelAccess.createQueryReader).toHaveBeenCalledTimes(1);
 
-      gate.resolveSync();
+      gate.resolve();
       expect(await first).toEqual(await second);
       expect(base[group].state).toBe("loaded");
       const queries = imodelAccess.createQueryReader.mock.calls.length;
@@ -266,13 +265,15 @@ describe("ID provider data states", () => {
     });
 
     it("reports failures and marks an explicit retry as requested until it loads", async () => {
-      const gate = new ResolvablePromise<void>();
-      const retryGate = new ResolvablePromise<void>();
-      const imodelAccess = createIModelAccess(vi.fn().mockReturnValueOnce(gate).mockReturnValue(retryGate));
+      const gate = Promise.withResolvers<void>();
+      const retryGate = Promise.withResolvers<void>();
+      const imodelAccess = createIModelAccess(
+        vi.fn().mockReturnValueOnce(gate.promise).mockReturnValue(retryGate.promise),
+      );
       const base = createBase(imodelAccess);
       const pending = load(base);
       const failure = expect(pending).rejects.toThrow("query failed");
-      gate.rejectSync(new Error("query failed"));
+      gate.reject(new Error("query failed"));
       await failure;
       expect(base[group].state).toBe("failed");
       const retry = load(base);
@@ -280,7 +281,7 @@ describe("ID provider data states", () => {
       const queries = imodelAccess.createQueryReader.mock.calls.length;
       const concurrent = load(base);
       expect(imodelAccess.createQueryReader).toHaveBeenCalledTimes(queries);
-      retryGate.resolveSync();
+      retryGate.resolve();
       expect(await retry).toEqual(await concurrent);
       expect(base[group].state).toBe("loaded");
     });
@@ -381,9 +382,12 @@ describe("ID provider data states", () => {
     },
   ] as const)("$overrideKey data override", ({ group, overrideKey, load, data }) => {
     it("tracks state, shares results, and is called again on retry after failure", async () => {
-      const gate = new ResolvablePromise<void>();
+      const gate = Promise.withResolvers<void>();
       const expected = data();
-      const override = vi.fn<() => Subscribable<any>>().mockReturnValueOnce(from(gate)).mockReturnValue(of(expected));
+      const override = vi
+        .fn<() => Subscribable<any>>()
+        .mockReturnValueOnce(from(gate.promise))
+        .mockReturnValue(of(expected));
       const imodelAccess = createIModelAccess();
       const provider = createSharedIdsProvider({
         imodelAccess,
@@ -399,7 +403,7 @@ describe("ID provider data states", () => {
         expect(pending).rejects.toThrow("override failed"),
         expect(concurrent).rejects.toThrow("override failed"),
       ]);
-      gate.rejectSync(new Error("override failed"));
+      gate.reject(new Error("override failed"));
       await failures;
       expect(provider[group].state).toBe("failed");
 
@@ -444,8 +448,8 @@ describe("ID provider data states", () => {
 
   describe.each(treeFactories)("$name", ({ name, create }) => {
     it("tracks requests, shares queries, and loads only its dependencies", async () => {
-      const gate = new ResolvablePromise<void>();
-      const imodelAccess = createIModelAccess(async () => gate);
+      const gate = Promise.withResolvers<void>();
+      const imodelAccess = createIModelAccess(async () => gate.promise);
       const base = createBase(imodelAccess);
       const { provider, load } = create(imodelAccess, base);
       if ("subModeledElements" in provider) {
@@ -457,7 +461,7 @@ describe("ID provider data states", () => {
       const pending = load();
       expect(provider.state).toBe("requested");
       const concurrent = load();
-      gate.resolveSync();
+      gate.resolve();
       expect(await pending).toEqual(await concurrent);
       expect(provider.state).toBe("loaded");
       const tokens = imodelAccess.createQueryReader.mock.calls.map(([, options]) => options?.restartToken);
@@ -470,24 +474,24 @@ describe("ID provider data states", () => {
     });
 
     it("reports query failures and allows retry", async () => {
-      let gate = new ResolvablePromise<void>();
-      const started = new ResolvablePromise<void>();
+      let gate = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
       const imodelAccess = createIModelAccess(async (token) => {
         if (
           (name === "models" && token.endsWith("/subjects")) ||
           (name === "categories" && token.endsWith("/categories")) ||
           (name === "classifications" && token.includes("/classifications/"))
         ) {
-          started.resolveSync();
-          await gate;
+          started.resolve();
+          await gate.promise;
         }
       });
       const base = createBase(imodelAccess);
       const { provider, load } = create(imodelAccess, base);
       const failure = expect(load()).rejects.toThrow("tree query failed");
-      await started;
+      await started.promise;
       expect(provider.state).toBe("requested");
-      gate.rejectSync(new Error("tree query failed"));
+      gate.reject(new Error("tree query failed"));
       await failure;
       expect(provider.state).toBe("failed");
       expect(base.categories.state).toBe(name === "categories" ? "loaded" : "not-requested");
@@ -495,10 +499,10 @@ describe("ID provider data states", () => {
       expect(base.models.state).toBe(name === "categories" ? "loaded" : "not-requested");
       expect(base.subModeledElements.state).toBe("not-requested");
 
-      gate = new ResolvablePromise<void>();
+      gate = Promise.withResolvers<void>();
       const retry = load();
       expect(provider.state).toBe("requested");
-      gate.resolveSync();
+      gate.resolve();
       await retry;
       expect(provider.state).toBe("loaded");
     });

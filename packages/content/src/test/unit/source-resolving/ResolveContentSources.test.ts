@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { describe, expect, it, vi } from "vitest";
 import { trimWhitespace } from "@itwin/presentation-shared";
 import { resolveContentSources } from "../../../content/Content.js";
@@ -3502,7 +3502,7 @@ describe("resolveContentSources", () => {
           fast: { propertyClassName: "TestSchema.ClassB", propertyName: "Prop", related: { path: fastPath } },
         },
       };
-      const fastFinished = new ResolvablePromise<void>();
+      const fastFinished = Promise.withResolvers<void>();
       const completionOrder: string[] = [];
       const imodelAccess = createMockIModelAccess();
       let queryIndex = 0;
@@ -3510,7 +3510,7 @@ describe("resolveContentSources", () => {
         (async function* () {
           const isSlow = queryIndex++ === 0;
           if (isSlow) {
-            await fastFinished;
+            await fastFinished.promise;
           }
           yield {
             0: "TestSchema.ClassA",
@@ -3519,7 +3519,7 @@ describe("resolveContentSources", () => {
           };
           completionOrder.push(isSlow ? "slow" : "fast");
           if (!isSlow) {
-            fastFinished.resolveSync();
+            fastFinished.resolve();
           }
         })(),
       );
@@ -3759,7 +3759,7 @@ describe("resolveContentSources", () => {
         yield { 0: "0x1" };
       })();
       const gatedReader = (async function* () {
-        await new Promise(() => {});
+        await createNeverResolvingPromise();
       })();
       const gatedNext = vi.spyOn(gatedReader, "next");
       const gatedReturn = vi.spyOn(gatedReader, "return");

@@ -1,5 +1,13 @@
 # @itwin/unified-selection
 
+## 2.0.5
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.1
+
 ## 2.0.4
 
 ### Patch Changes

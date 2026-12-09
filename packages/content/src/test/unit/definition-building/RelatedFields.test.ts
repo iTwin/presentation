@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { describe, expect, it } from "vitest";
 import { createContributionMemoizer } from "../../../content/definition-building/ContributionMemoizer.js";
 import { collectRelatedPropertyFields } from "../../../content/definition-building/RelatedFields.js";
@@ -591,19 +590,21 @@ describe("collectRelatedPropertyFields", () => {
     // Both providers are gated so we can force the second declaration's provider to fully resolve
     // before the first — if candidates were appended in completion order, the second provider's field
     // would come first.
-    const firstGate = new ResolvablePromise<void>();
-    const secondGate = new ResolvablePromise<void>();
+    const firstGate = Promise.withResolvers<void>();
+    const secondGate = Promise.withResolvers<void>();
+    const secondContributionReturned = Promise.withResolvers<void>();
     const firstProvider: IModelFieldsProvider = {
       id: "first_v1",
       async getContribution() {
-        await firstGate;
+        await firstGate.promise;
         return { relatedProperties: [{ path: [aToB] }] };
       },
     };
     const secondProvider: IModelFieldsProvider = {
       id: "second_v1",
       async getContribution() {
-        await secondGate;
+        await secondGate.promise;
+        secondContributionReturned.resolve();
         return { relatedProperties: [{ path: [aToC] }] };
       },
     };
@@ -618,8 +619,9 @@ describe("collectRelatedPropertyFields", () => {
       ...wireProviders([firstProvider, secondProvider]),
     });
     // Let the second declaration's provider fully resolve before the first one.
-    await secondGate.resolve();
-    await firstGate.resolve();
+    secondGate.resolve();
+    await secondContributionReturned.promise;
+    firstGate.resolve();
     const fields = (await resultPromise).map(({ field }) => field);
     expect(fields.map((f) => f.propertyName)).to.deep.equal(["BProp", "CProp"]);
   });
