@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator } from "presentation-test-utilities";
+import { collect, createAsyncIterator, createNeverResolvingPromise } from "presentation-test-utilities";
 import { of } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { NodeSelectClauseColumnNames } from "../../hierarchies/imodel/NodeSelectQueryFactory.js";
@@ -63,7 +63,7 @@ describe("fromQueryReader", () => {
     // `next()` never resolves - plain `from(reader)` would only call `return()` after the next row arrives
     const reader = {
       [Symbol.asyncIterator]: () => reader,
-      next: async () => new Promise<IteratorResult<ECSqlQueryRow>>(() => {}),
+      next: async () => createNeverResolvingPromise<IteratorResult<ECSqlQueryRow>>(),
       return: vi.fn(async () => ({ done: true as const, value: undefined })),
     };
     fromQueryReader(reader).subscribe().unsubscribe();

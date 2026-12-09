@@ -1,5 +1,11 @@
 # Change Log - @itwin/presentation-opentelemetry
 
+## 5.0.1
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+
 ## 5.0.0
 
 ### Major Changes
