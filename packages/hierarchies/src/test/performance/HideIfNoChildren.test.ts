@@ -3,17 +3,16 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, run } from "presentation-performance-test-utilities";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { describe, expect } from "vitest";
 import { SnapshotDb } from "@itwin/core-backend";
-import { createPredicateBasedHierarchyDefinition } from "@itwin/presentation-hierarchies";
+import { createPredicateBasedHierarchyDefinition } from "../../hierarchies/imodel/PredicateBasedHierarchyDefinition.js";
 import { StatelessHierarchyProvider } from "./StatelessHierarchyProvider.js";
 
 import type { IModelDb } from "@itwin/core-backend";
-import type {
-  DefineInstanceNodeChildHierarchyLevelProps,
-  HierarchyLevelDefinition,
-} from "@itwin/presentation-hierarchies";
+import type { HierarchyLevelDefinition } from "../../hierarchies/imodel/IModelHierarchyDefinition.js";
+import type { DefineInstanceNodeChildHierarchyLevelProps } from "../../hierarchies/imodel/PredicateBasedHierarchyDefinition.js";
 
 describe("hide if no children", () => {
   const setup = () => SnapshotDb.openFile(Datasets.getDataset({ name: "50k elements in 500 classes" }).imodelPath);

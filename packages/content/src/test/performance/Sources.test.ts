@@ -4,10 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { describe, expect } from "vitest";
-import { resolveContentSources } from "@itwin/presentation-content";
+import { resolveContentSources } from "../../content/Content.js";
 import { runContentTest } from "./ContentTestUtilities.js";
 
-import type { ContentTarget } from "@itwin/presentation-content";
+import type { ContentTarget } from "../../content/ContentTarget.js";
 
 describe("Content source resolution", () => {
   // A broad base-class target forces discovery of all concrete classes present in the data.

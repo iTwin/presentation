@@ -18,10 +18,10 @@ jobs:
     if: '!github.event.pull_request.draft'
     runs-on: ubuntu-latest
     outputs:
-      # [{ id, name, package, directory, browser, shards: [{ index, files }] }]; files is a space-separated list of
-      # paths relative to `directory`.
+      # [{ id, name, packageName, packageDir, needsBrowser, needsDatasets, shards: [{ index, files }] }]; files is a
+      # space-separated list of paths relative to `packageDir`.
       suites: ${{ steps.changes.outputs.suites }}
-      # The same shards flattened for job matrices: [{ suite: { id, name, package, directory, browser }, index, files }].
+      # The same shards flattened for job matrices: [{ suite: { id, name, packageName, packageDir, needsBrowser, needsDatasets }, index, files }].
       shards: ${{ steps.shards.outputs.shards }}
     steps:
       - name: Checkout
@@ -46,7 +46,7 @@ jobs:
       - name: Create shard matrix
         id: shards
         run: |
-          shards=$(jq -c '[.[] | {id, name, package, directory, browser} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
+          shards=$(jq -c '[.[] | {id, name, packageName, packageDir, needsBrowser, needsDatasets} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
           printf 'shards=%s\n' "$shards" >> "$GITHUB_OUTPUT"
         env:
           SUITES: ${{ steps.changes.outputs.suites }}
@@ -71,7 +71,7 @@ jobs:
         id: key
         run: printf 'key=performance-test-datasets-%s\n' "$KEY" >> "$GITHUB_OUTPUT"
         env:
-          KEY: ${{ hashFiles('./packages/performance-test-utilities/src/Datasets.ts', './packages/performance-test-utilities/src/IModelUtilities.ts', './packages/test-utilities/src/**', './pnpm-lock.yaml') }}
+          KEY: ${{ hashFiles('./packages/performance-test-utilities/src/datasets/**', './packages/test-utilities/src/**', './pnpm-lock.yaml') }}
 
       - name: Check datasets cache
         id: lookup
@@ -143,7 +143,7 @@ jobs:
         id: key
         run: printf 'key=performance-test-datasets-%s\n' "$KEY" >> "$GITHUB_OUTPUT"
         env:
-          KEY: ${{ hashFiles('./.benchmark-base/packages/performance-test-utilities/src/Datasets.ts', './.benchmark-base/packages/performance-test-utilities/src/IModelUtilities.ts', './.benchmark-base/packages/test-utilities/src/**', './.benchmark-base/pnpm-lock.yaml') }}
+          KEY: ${{ hashFiles('./.benchmark-base/packages/performance-test-utilities/src/datasets/**', './.benchmark-base/packages/test-utilities/src/**', './.benchmark-base/pnpm-lock.yaml') }}
 
       - name: Check datasets cache
         id: lookup
@@ -236,18 +236,18 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build benchmark tests
-        run: pnpm lage build --to "$SUITE_PACKAGE"
+        run: pnpm lage build --to "$PACKAGE_NAME"
         env:
-          SUITE_PACKAGE: ${{ matrix.shard.suite.package }}
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
 
       - name: Install browsers
-        if: matrix.shard.suite.browser
-        run: pnpm --dir "$SUITE_DIRECTORY" install-browsers
+        if: matrix.shard.suite.needsBrowser
+        run: pnpm --dir "$PACKAGE_DIR" install-browsers
         env:
-          SUITE_DIRECTORY: ${{ matrix.shard.suite.directory }}
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
 
       - name: Restore datasets
-        if: '!matrix.shard.suite.browser'
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./packages/performance-test-utilities/datasets/*.bim
@@ -256,9 +256,9 @@ jobs:
       - name: Run benchmark tests
         run: |
           mkdir -p benchmark-results/head
-          pnpm --dir "$SUITE_DIRECTORY" test:performance $TEST_FILES --allowOnly=false
+          pnpm --dir "$PACKAGE_DIR" test:performance $TEST_FILES --allowOnly=false
         env:
-          SUITE_DIRECTORY: ${{ matrix.shard.suite.directory }}
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
           TEST_FILES: ${{ matrix.shard.files }}
           BENCHMARK_ITERATIONS: '3'
           BENCHMARK_OUTPUT_PATH: ${{ github.workspace }}/benchmark-results/head/${{ matrix.shard.suite.id }}-benchmark-shard-${{ matrix.shard.index }}.json
@@ -385,9 +385,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build benchmark tests
-        run: pnpm lage build --to "$SUITE_PACKAGE"
+        run: pnpm lage build --to "$PACKAGE_NAME"
         env:
-          SUITE_PACKAGE: ${{ matrix.shard.suite.package }}
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
 
       - name: Install base dependencies
         working-directory: .benchmark-base
@@ -395,28 +395,28 @@ jobs:
 
       - name: Build base benchmark tests
         working-directory: .benchmark-base
-        run: pnpm lage build --to "$SUITE_PACKAGE"
+        run: pnpm lage build --to "$PACKAGE_NAME"
         env:
-          SUITE_PACKAGE: ${{ matrix.shard.suite.package }}
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
 
       - name: Install browsers
-        if: matrix.shard.suite.browser
+        if: matrix.shard.suite.needsBrowser
         # The base revision may not have the script yet.
         run: |
-          pnpm --dir "$SUITE_DIRECTORY" install-browsers
-          pnpm --dir ".benchmark-base/$SUITE_DIRECTORY" run --if-present install-browsers
+          pnpm --dir "$PACKAGE_DIR" install-browsers
+          pnpm --dir ".benchmark-base/$PACKAGE_DIR" run --if-present install-browsers
         env:
-          SUITE_DIRECTORY: ${{ matrix.shard.suite.directory }}
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
 
       - name: Restore head datasets
-        if: '!matrix.shard.suite.browser'
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-head-datasets.outputs.key }}
 
       - name: Restore base datasets
-        if: '!matrix.shard.suite.browser'
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
           path: ./.benchmark-base/packages/performance-test-utilities/datasets/*.bim
@@ -425,10 +425,10 @@ jobs:
       - name: Run alternating base and PR benchmarks
         run: |
           node packages/performance-test-utilities/tools/BenchmarkComparison.ts run \
-            "$GITHUB_WORKSPACE/.benchmark-base" "$GITHUB_WORKSPACE" "$SUITE_DIRECTORY" \
+            "$GITHUB_WORKSPACE/.benchmark-base" "$GITHUB_WORKSPACE" "$PACKAGE_DIR" \
             "$GITHUB_WORKSPACE/benchmark-results" "$RESULT_NAME" $TEST_FILES
         env:
-          SUITE_DIRECTORY: ${{ matrix.shard.suite.directory }}
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
           TEST_FILES: ${{ matrix.shard.files }}
           RESULT_NAME: ${{ matrix.shard.suite.id }}-benchmark-shard-${{ matrix.shard.index }}
 

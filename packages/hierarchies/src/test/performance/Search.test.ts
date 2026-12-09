@@ -3,19 +3,21 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, DATASETS, run } from "presentation-performance-test-utilities";
+import { Datasets, DATASETS } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { collect } from "presentation-test-utilities";
 import { describe, expect } from "vitest";
 import { PhysicalElement, SnapshotDb } from "@itwin/core-backend";
 import { Id64 } from "@itwin/core-bentley";
 import { createECSqlQueryExecutor } from "@itwin/presentation-core-interop";
-import { HierarchyNode, HierarchySearchTree } from "@itwin/presentation-hierarchies";
 import { normalizeFullClassName } from "@itwin/presentation-shared";
+import { HierarchyNode } from "../../hierarchies/HierarchyNode.js";
+import { HierarchySearchTree } from "../../hierarchies/HierarchySearch.js";
 import { StatelessHierarchyProvider } from "./StatelessHierarchyProvider.js";
 
 import type { IModelDb } from "@itwin/core-backend";
-import type { DefineHierarchyLevelProps } from "@itwin/presentation-hierarchies";
 import type { InstanceKey } from "@itwin/presentation-shared";
+import type { DefineHierarchyLevelProps } from "../../hierarchies/imodel/IModelHierarchyDefinition.js";
 
 describe("search", () => {
   // Every physical element in the dataset is targeted by one search path.

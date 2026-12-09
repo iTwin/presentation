@@ -4,11 +4,13 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { assert, describe, expect } from "vitest";
-import { createContentProvider, defineIModelFieldsProvider, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
+import { defineIModelFieldsProvider } from "../../content/extensions/IModelFieldsProvider.js";
 import { getPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
-import type { CalculatedField, ContentTarget } from "@itwin/presentation-content";
+import type { ContentTarget } from "../../content/ContentTarget.js";
+import type { CalculatedField } from "../../content/model/Field.js";
 
 describe("Content items", () => {
   // Calculated values can't use an index, so every row's value is computed and ordered before the first page.

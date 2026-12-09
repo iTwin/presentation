@@ -28,8 +28,8 @@
     "extract-api": "betools extract-api --entry=lib/presentation-tree-definitions --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",
     "lint": "oxlint src",
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
-    "test": "vitest run",
-    "test:performance": "vitest run --config vitest.performance.config.ts",
+    "test": "vitest run --project tree-definitions-unit",
+    "test:performance": "vitest run --project tree-definitions-performance --reporter=presentation-performance-test-utilities/reporter",
     "typecheck": "tsc"
   },
   "dependencies": {

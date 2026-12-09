@@ -3,29 +3,30 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "types": "lib/presentation-performance-test-utilities",
-  "module": "lib/presentation-performance-test-utilities.js",
   "exports": {
-    ".": {
-      "import": "./lib/presentation-performance-test-utilities.js"
+    "./config": {
+      "import": "./lib/src/config.js"
     },
-    "./vitest": {
-      "import": "./lib/PerformanceTestConfig.js"
+    "./datasets": {
+      "import": "./lib/src/datasets.js"
+    },
+    "./reporter": {
+      "import": "./lib/src/reporter.js"
+    },
+    "./utils": {
+      "import": "./lib/src/utils.js"
     },
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "npm run -s typecheck && tsc -p tsconfig.lib.json",
-    "clean": "rimraf lib build",
-    "docs": "betools extract --fileExt=ts --extractFrom=./src --recursive --out=./build/docs/extract",
+    "build": "tsc",
+    "clean": "rimraf lib",
     "lint": "oxlint src tools",
     "lint:no-internal": "eslint \"./{src,tools}/**/*.ts\"",
-    "prepare:datasets": "node ./lib/PrepareDatasets.js",
-    "typecheck": "tsc"
+    "prepare:datasets": "node ./lib/tools/PrepareDatasets.js"
   },
   "devDependencies": {
     "@bentley/functional-schema": "^1.0.4",
-    "@itwin/build-tools": "catalog:build-tools",
     "@itwin/core-backend": "catalog:itwinjs-core-dev",
     "@itwin/core-bentley": "catalog:itwinjs-core-dev",
     "@itwin/core-common": "catalog:itwinjs-core-dev",
@@ -36,7 +37,6 @@
     "as-table": "^1.0.55",
     "presentation-test-utilities": "workspace:*",
     "rimraf": "catalog:build-tools",
-    "rxjs": "catalog:rxjs",
     "typescript": "catalog:build-tools",
     "vitest": "catalog:test-tools"
   }

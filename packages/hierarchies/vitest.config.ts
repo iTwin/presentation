@@ -3,17 +3,30 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { configDefaults, defineConfig } from "vitest/config";
+import { nodePerformanceTestProjectOptions } from "presentation-performance-test-utilities/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    name: "Hierarchies tests",
-    include: ["src/test/**/*.test.ts"],
-    exclude: [...configDefaults.exclude, "src/test/performance/**"],
-    testTimeout: 60000,
-    restoreMocks: true,
-    clearMocks: true,
-    mockReset: true,
+    projects: [
+      {
+        test: {
+          name: "hierarchies-unit",
+          include: ["src/test/unit/**/*.test.ts"],
+          testTimeout: 60000,
+          restoreMocks: true,
+          clearMocks: true,
+          mockReset: true,
+        },
+      },
+      {
+        test: {
+          ...nodePerformanceTestProjectOptions,
+          name: "hierarchies-performance",
+          setupFiles: ["./src/test/performance/setup.ts"],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/hierarchies/**/*.ts"],

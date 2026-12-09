@@ -5,12 +5,14 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
-import { StrataKitTreeRenderer, TreeActionBase } from "@itwin/presentation-hierarchies-react/stratakit";
 import { Icon, Root } from "@stratakit/mui";
+import { TreeActionBase } from "../../presentation-hierarchies-react/stratakit/TreeAction.js";
+import { StrataKitTreeRenderer } from "../../presentation-hierarchies-react/stratakit/TreeRenderer.js";
 import { createTreeNode } from "../components/TestUtils.js";
 
 import placeholderSvg from "@stratakit/icons/placeholder.svg";
 
+import type {} from "presentation-performance-test-utilities/reporter";
 import type { ComponentProps } from "react";
 
 const TREE_ID = "performance-tree";

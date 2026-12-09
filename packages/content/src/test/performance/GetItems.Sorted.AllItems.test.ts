@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { describe, expect } from "vitest";
-import { createContentProvider, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
 import { getPropertyFields, runContentTest } from "./ContentTestUtilities.js";
 import { runSingleClassItemsTest } from "./SingleClassItems.js";
 

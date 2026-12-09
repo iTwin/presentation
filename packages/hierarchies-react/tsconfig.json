@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["@stratakit/mui/types.d.ts"]
   },
-  "include": ["src", "types.d.ts", "tsdown.config.ts", "vitest.config.ts", "vitest.performance.config.ts"]
+  "include": ["src", "types.d.ts", "tsdown.config.ts", "vitest.config.ts"]
 }

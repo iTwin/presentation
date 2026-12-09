@@ -3,14 +3,18 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, run } from "presentation-performance-test-utilities";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { SnapshotDb } from "@itwin/core-backend";
-import { createIModelContentConfiguration } from "@itwin/presentation-content";
 import { createECSchemaProvider, createECSqlQueryExecutor } from "@itwin/presentation-core-interop";
+import { createIModelContentConfiguration } from "../../content/extensions/IModelContentConfiguration.js";
 
-import type { Dataset, IModelName, RunOptions } from "presentation-performance-test-utilities";
-import type { ContentConfiguration, PropertyField, ReadonlyContentDescriptor } from "@itwin/presentation-content";
+import type { Dataset, IModelName } from "presentation-performance-test-utilities/datasets";
+import type { RunOptions } from "presentation-performance-test-utilities/utils";
 import type { ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-shared";
+import type { ContentConfiguration } from "../../content/Content.js";
+import type { ReadonlyContentDescriptor } from "../../content/model/ContentDescriptor.js";
+import type { PropertyField } from "../../content/model/Field.js";
 
 /**
  * Returns the property fields of the given descriptor, optionally only those of the given property. They're typed as

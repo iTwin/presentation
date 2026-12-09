@@ -5,12 +5,13 @@
 
 import { collect } from "presentation-test-utilities";
 import { assert, describe, expect } from "vitest";
-import { createContentProvider, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
 import { getPropertyFields, runContentTest, SCHEMA_PROVIDER_SCENARIOS } from "./ContentTestUtilities.js";
 
-import type { Dataset } from "presentation-performance-test-utilities";
+import type { Dataset } from "presentation-performance-test-utilities/datasets";
 import type { Id64String } from "@itwin/core-bentley";
-import type { ContentItem, ReadonlyContentDescriptor } from "@itwin/presentation-content";
+import type { ReadonlyContentDescriptor } from "../../content/model/ContentDescriptor.js";
+import type { ContentItem } from "../../content/model/ContentItem.js";
 
 /**
  * Number of elements whose properties are loaded one after another. Loading a single element is too fast for changes in

@@ -69,9 +69,11 @@ export function readResults(file: string): Metric[] {
   return metrics;
 }
 
-/** Maps test names to their duration and, if measured, blocking metrics. */
-function groupByTest(metrics: Metric[]): Map<string, Metric[]> {
-  const tests = new Map<string, Metric[]>();
+/** Browser tests don't measure main thread blocking, so their results have no blocking metric. */
+type TestMetrics = [duration: Metric, blocking?: Metric];
+
+function groupByTest(metrics: Metric[]): Map<string, TestMetrics> {
+  const tests = new Map<string, TestMetrics>();
   for (const metric of metrics) {
     if (metric.name.endsWith(BLOCKING_SUFFIX)) {
       tests.get(metric.name.slice(0, -BLOCKING_SUFFIX.length))?.push(metric);
@@ -87,7 +89,7 @@ export function selectFastest(rounds: Metric[][]): Metric[] {
   if (rounds.length === 0 || rounds.some((round) => round.length === 0)) {
     throw new Error("Every benchmark round must contain results.");
   }
-  const best = new Map<string, Metric[]>();
+  const best = new Map<string, TestMetrics>();
   for (const [roundIndex, metrics] of rounds.entries()) {
     const tests = groupByTest(metrics);
     if (roundIndex > 0 && (tests.size !== best.size || [...tests.keys()].some((name) => !best.has(name)))) {
@@ -100,7 +102,7 @@ export function selectFastest(rounds: Metric[][]): Metric[] {
       }
     }
   }
-  return [...best.values()].flat();
+  return [...best.values()].flat().filter((metric) => metric !== undefined);
 }
 
 /** Alternates independently built base/head runners on the same machine. */

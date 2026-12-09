@@ -1345,9 +1345,6 @@ importers:
       '@bentley/functional-schema':
         specifier: ^1.0.4
         version: 1.0.4
-      '@itwin/build-tools':
-        specifier: catalog:build-tools
-        version: 5.15.2(@types/node@24.19.4)(supports-color@8.1.1)
       '@itwin/core-backend':
         specifier: catalog:itwinjs-core-dev
         version: 5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-common@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-geometry@5.15.2))(@itwin/core-geometry@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2))(@itwin/ecschema-metadata@5.15.2(@itwin/core-bentley@5.15.2)(@itwin/core-quantity@5.15.2(@itwin/core-bentley@5.15.2)))(@opentelemetry/api@1.10.0)(debug@4.4.3(supports-color@8.1.1))(supports-color@8.1.1)
@@ -1378,9 +1375,6 @@ importers:
       rimraf:
         specifier: catalog:build-tools
         version: 6.1.4
-      rxjs:
-        specifier: catalog:rxjs
-        version: 7.8.2
       typescript:
         specifier: catalog:build-tools
         version: '@typescript/typescript6@6.0.2'
@@ -5271,6 +5265,7 @@ packages:
   glob@13.0.7:
     resolution: {integrity: sha512-wfsFgXQ8A3SEI9XGf7Nl3Y9l7ffSrGh7SUCT7vU/2CzYPep9kjxAn1S40F9OPKxAMGCVl7HtNlJhrCJUeUq83g==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   glob@14.0.7:
     resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}

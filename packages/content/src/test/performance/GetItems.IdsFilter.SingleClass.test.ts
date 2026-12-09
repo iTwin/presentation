@@ -5,7 +5,7 @@
 
 import { collect } from "presentation-test-utilities";
 import { assert, describe, expect } from "vitest";
-import { createContentProvider, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
 import { runContentTest } from "./ContentTestUtilities.js";
 
 describe("Content items", () => {

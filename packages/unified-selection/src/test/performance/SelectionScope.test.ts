@@ -3,13 +3,15 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, run } from "presentation-performance-test-utilities";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { describe, expect } from "vitest";
 import { SnapshotDb } from "@itwin/core-backend";
 import { createECSqlQueryExecutor } from "@itwin/presentation-core-interop";
-import { computeSelection } from "@itwin/unified-selection";
+import { computeSelection } from "../../unified-selection/SelectionScope.js";
 
-import type { Dataset, IModelName, RunOptions } from "presentation-performance-test-utilities";
+import type { Dataset, IModelName } from "presentation-performance-test-utilities/datasets";
+import type { RunOptions } from "presentation-performance-test-utilities/utils";
 import type { Id64String } from "@itwin/core-bentley";
 import type { Props } from "@itwin/presentation-shared";
 

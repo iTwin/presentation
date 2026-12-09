@@ -13,11 +13,13 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, globSync, readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 
-const PACKAGE_FILES = "{src/**,package.json,tsconfig*.json,types.d.ts,vitest.performance.config.ts}";
+// Package files that can affect benchmarks: everything except unit and component tests.
+const PACKAGE_FILES =
+  "{src/!(test)/**,src/*.ts,src/test/performance/**,package.json,tsconfig*.json,types.d.ts,vitest.config.ts}";
 
 const COMMON_PATHS = [
-  "packages/performance-test-utilities/{src/**,tools/**,package.json,tsconfig*.json}",
-  "packages/{core-interop,shared,test-utilities}/{src/**,package.json,tsconfig*.json,types.d.ts}",
+  "packages/performance-test-utilities/{src/**,tools/**,package.json,tsconfig.json}",
+  `packages/{core-interop,shared,test-utilities}/${PACKAGE_FILES}`,
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
@@ -27,43 +29,46 @@ const COMMON_PATHS = [
 ];
 
 const SUITES = [
-  // Each suite runs the `src/test/performance` tests of the package in `directory` across `shards` parallel jobs.
-  // Browser suites don't use datasets.
+  // Each suite runs the `src/test/performance` tests of the package in `packageDir` across `shards` parallel jobs.
   {
     id: "content",
     name: "Content",
-    directory: "packages/content",
+    packageDir: "packages/content",
     shards: 8,
+    needsDatasets: true,
     paths: [`packages/content/${PACKAGE_FILES}`],
   },
   {
     id: "hierarchies",
     name: "Hierarchies",
-    directory: "packages/hierarchies",
+    packageDir: "packages/hierarchies",
     shards: 4,
+    needsDatasets: true,
     paths: [`packages/hierarchies/${PACKAGE_FILES}`],
+  },
+  {
+    id: "hierarchies-react",
+    name: "Hierarchies React",
+    packageDir: "packages/hierarchies-react",
+    shards: 1,
+    needsBrowser: true,
+    paths: [`packages/hierarchies-react/${PACKAGE_FILES}`],
   },
   {
     id: "tree-definitions",
     name: "Tree definitions",
-    directory: "packages/tree-definitions",
+    packageDir: "packages/tree-definitions",
     shards: 1,
+    needsDatasets: true,
     paths: [`packages/{hierarchies,tree-definitions}/${PACKAGE_FILES}`],
   },
   {
     id: "unified-selection",
     name: "Unified selection",
-    directory: "packages/unified-selection",
+    packageDir: "packages/unified-selection",
     shards: 2,
+    needsDatasets: true,
     paths: [`packages/unified-selection/${PACKAGE_FILES}`],
-  },
-  {
-    id: "hierarchies-react",
-    name: "Hierarchies React",
-    directory: "packages/hierarchies-react",
-    shards: 1,
-    browser: true,
-    paths: [`packages/hierarchies-react/${PACKAGE_FILES}`],
   },
 ];
 
@@ -75,12 +80,7 @@ if (base && !/^0+$/.test(base)) {
   try {
     changedFiles = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", range], { encoding: "utf8" })
       .split("\0")
-      // unit tests don't affect benchmarks, but performance tests do
-      .filter(
-        (file) =>
-          file &&
-          (!matchesGlob(file, "packages/*/src/test/**") || matchesGlob(file, "packages/*/src/test/performance/**")),
-      );
+      .filter(Boolean);
   } catch (error) {
     if (eventName !== "push") {
       throw error;
@@ -92,8 +92,8 @@ if (base && !/^0+$/.test(base)) {
 const suites = SUITES.filter(
   ({ paths }) =>
     !changedFiles || changedFiles.some((file) => [...COMMON_PATHS, ...paths].some((glob) => matchesGlob(file, glob))),
-).map(({ id, name, directory, shards: requestedShards, browser = false }) => {
-  const testsDirectory = `${directory}/src/test/performance`;
+).map(({ id, name, packageDir, shards: requestedShards, needsBrowser = false, needsDatasets = false }) => {
+  const testsDirectory = `${packageDir}/src/test/performance`;
   const headFiles = globSync(`${testsDirectory}/**/*.test.{ts,tsx}`);
   const baseFiles =
     eventName === "pull_request" && base
@@ -109,14 +109,15 @@ const suites = SUITES.filter(
   return {
     id,
     name,
-    package: JSON.parse(readFileSync(`${directory}/package.json`, "utf8")).name,
-    directory,
-    browser,
+    packageName: JSON.parse(readFileSync(`${packageDir}/package.json`, "utf8")).name,
+    packageDir,
+    needsBrowser,
+    needsDatasets,
     shards: Array.from({ length: count }, (_, index) => ({
       index: index + 1,
       files: files
         .filter((_file, fileIndex) => fileIndex % count === index)
-        .map((file) => file.slice(`${directory}/`.length))
+        .map((file) => file.slice(`${packageDir}/`.length))
         .join(" "),
     })),
   };

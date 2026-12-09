@@ -5,11 +5,12 @@
 
 import { collect } from "presentation-test-utilities";
 import { assert, describe, expect } from "vitest";
-import { createContentProvider, getDistinctFieldValues, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
+import { getDistinctFieldValues } from "../../content/DistinctValues.js";
 import { getPropertyFields, runContentTest } from "./ContentTestUtilities.js";
 
-import type { Dataset, IModelName } from "presentation-performance-test-utilities";
-import type { ContentTarget } from "@itwin/presentation-content";
+import type { Dataset, IModelName } from "presentation-performance-test-utilities/datasets";
+import type { ContentTarget } from "../../content/ContentTarget.js";
 
 describe("Content distinct values", () => {
   function runDistinctValuesTest<TName extends IModelName>(props: {

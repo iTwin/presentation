@@ -3,15 +3,17 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, run } from "presentation-performance-test-utilities";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { expect } from "vitest";
 import { PhysicalElement, SnapshotDb } from "@itwin/core-backend";
 import { normalizeFullClassName } from "@itwin/presentation-shared";
 import { StatelessHierarchyProvider } from "./StatelessHierarchyProvider.js";
 
-import type { IModelName, RunOptions } from "presentation-performance-test-utilities";
-import type { DefineHierarchyLevelProps } from "@itwin/presentation-hierarchies";
+import type { IModelName } from "presentation-performance-test-utilities/datasets";
+import type { RunOptions } from "presentation-performance-test-utilities/utils";
 import type { EC, Props } from "@itwin/presentation-shared";
+import type { DefineHierarchyLevelProps } from "../../hierarchies/imodel/IModelHierarchyDefinition.js";
 
 /**
  * Runs a full hierarchy test against a given iModel. The hierarchy is created using the given

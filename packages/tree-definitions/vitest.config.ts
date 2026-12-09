@@ -3,14 +3,27 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { configDefaults, defineConfig } from "vitest/config";
+import { nodePerformanceTestProjectOptions } from "presentation-performance-test-utilities/config";
+import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    name: "Tree definitions",
-    include: ["src/**/*.test.ts"],
-    exclude: [...configDefaults.exclude, "src/test/performance/**"],
-    environment: "node",
-    restoreMocks: true,
+    projects: [
+      {
+        test: {
+          name: "tree-definitions-unit",
+          include: ["src/test/unit/**/*.test.ts"],
+          environment: "node",
+          restoreMocks: true,
+        },
+      },
+      {
+        test: {
+          ...nodePerformanceTestProjectOptions,
+          name: "tree-definitions-performance",
+          setupFiles: ["./src/test/performance/setup.ts"],
+        },
+      },
+    ],
   },
 });

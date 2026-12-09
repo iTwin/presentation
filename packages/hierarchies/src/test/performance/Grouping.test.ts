@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { DATASETS } from "presentation-performance-test-utilities";
+import { DATASETS } from "presentation-performance-test-utilities/datasets";
 import { describe } from "vitest";
 import { runHierarchyTest } from "./RunHierarchyTest.js";
 

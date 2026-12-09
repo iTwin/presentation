@@ -3,14 +3,17 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { Datasets, run } from "presentation-performance-test-utilities";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
+import { run } from "presentation-performance-test-utilities/utils";
 import { describe, expect } from "vitest";
 import { SnapshotDb } from "@itwin/core-backend";
 import { createECSchemaProvider, createECSqlQueryExecutor } from "@itwin/presentation-core-interop";
-import { createHiliteSetProvider, Selectables } from "@itwin/unified-selection";
+import { createHiliteSetProvider } from "../../unified-selection/HiliteSetProvider.js";
+import { Selectables } from "../../unified-selection/Selectable.js";
 
-import type { Dataset, IModelName, RunOptions } from "presentation-performance-test-utilities";
-import type { Selectable } from "@itwin/unified-selection";
+import type { Dataset, IModelName } from "presentation-performance-test-utilities/datasets";
+import type { RunOptions } from "presentation-performance-test-utilities/utils";
+import type { Selectable } from "../../unified-selection/Selectable.js";
 
 describe("hilite", () => {
   runHiliteTest({

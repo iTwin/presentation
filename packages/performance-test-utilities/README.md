@@ -2,6 +2,15 @@
 
 Test runner, reporting, datasets and CI tooling for the performance tests in each package's `src/test/performance` folder.
 
+| Entry point                                        | Contents                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------ |
+| `presentation-performance-test-utilities/config`   | Vitest project options for performance tests                             |
+| `presentation-performance-test-utilities/datasets` | Generated test iModels                                                   |
+| `presentation-performance-test-utilities/reporter` | Vitest reporter that prints and saves the measurements                   |
+| `presentation-performance-test-utilities/utils`    | `run` test runner, `initialize`/`terminate` for test setup files, logger |
+
+The [tools](./tools) folder has scripts that are run directly: dataset preparation and the CI benchmark comparison.
+
 ## Usage
 
 | Suite             | Package                      | Environment           |
@@ -12,26 +21,26 @@ Test runner, reporting, datasets and CI tooling for the performance tests in eac
 | Unified selection | `packages/unified-selection` | Node, datasets        |
 | Hierarchies React | `packages/hierarchies-react` | Chromium, no datasets |
 
-Build the package from the repository root, e.g. `pnpm lage build --to @itwin/presentation-content`, then run `pnpm test:performance` in its directory. Set `BENCHMARK_OUTPUT_PATH` to also write the results in the GitHub benchmark action's JSON format. The hierarchies React tests need Chromium: `pnpm install-browsers`.
+Build this package from the repository root (`pnpm lage build --to presentation-performance-test-utilities`), then run `pnpm test:performance` in the tested package's directory. Set `BENCHMARK_OUTPUT_PATH` to also write the results in the GitHub benchmark action's JSON format. The hierarchies React tests need Chromium: `pnpm install-browsers`.
 
 To add performance tests to a package:
 
-1. Add a `presentation-performance-test-utilities` dev dependency and put the tests in `src/test/performance`.
-2. Add a `vitest.performance.config.ts` that exports `performanceTestConfig` from `presentation-performance-test-utilities/vitest`, or extends `basePerformanceTestConfig` for tests that don't run in Node.
-3. Add a `test:performance` script that runs `vitest run --config vitest.performance.config.ts`, and exclude `src/test/performance` from the unit tests.
+1. Add a `presentation-performance-test-utilities` dev dependency and put the tests in `src/test/performance`, next to the unit tests in `src/test/unit`.
+2. Add a `<package>-performance` project to `vitest.config.ts` with `nodePerformanceTestProjectOptions` from `presentation-performance-test-utilities/config`, or `performanceTestProjectOptions` for tests that don't run in Node. Node tests need a setup file that calls `initialize` and `terminate` from `presentation-performance-test-utilities/utils`.
+3. Add a `test:performance` script that runs `vitest run --project <package>-performance --reporter=presentation-performance-test-utilities/reporter`.
 4. Add a suite to [getChangedBenchmarks.mjs](../../scripts/getChangedBenchmarks.mjs).
 
 ## Measurement
 
-The [test runner](./src/TestUtilities.ts) measures the `test` callback, including its assertions. Dataset initialization, `setup`, and `cleanup` are outside the measurement. Test files run sequentially under the shared [Vitest configuration](./src/PerformanceTestConfig.ts). Browser tests can't use the test runner and set `task.meta.duration` themselves.
+The [test runner](./src/utils/TestUtilities.ts) measures the `test` callback, including its assertions. Dataset initialization, `setup`, and `cleanup` are outside the measurement. Test files run sequentially, as set by the [project options](./src/config/PerformanceTestProject.ts). Browser tests can't use the test runner and set `task.meta.duration` themselves.
 
 By default, each test runs once. Set `BENCHMARK_ITERATIONS=3` to report the fastest of three iterations and its blocking measurements. Setup and cleanup run only once, so each measured callback must repeat the intended work rather than return a cached result. The Node configuration enables explicit garbage collection, which runs before each timed iteration.
 
-[MainThreadBlocksDetector.ts](./src/MainThreadBlocksDetector.ts) measures delayed timer callbacks to detect main-thread blocking. [TestReporter.ts](./src/TestReporter.ts) prints durations and blocking statistics, and writes elapsed-time and, when measured, P95 blocking metrics in the GitHub benchmark action's JSON format when `BENCHMARK_OUTPUT_PATH` is set.
+[MainThreadBlocksDetector.ts](./src/utils/MainThreadBlocksDetector.ts) measures delayed timer callbacks to detect main-thread blocking. [TestReporter.ts](./src/reporter/TestReporter.ts) prints durations and blocking statistics, and writes elapsed-time and, when measured, P95 blocking metrics in the GitHub benchmark action's JSON format when `BENCHMARK_OUTPUT_PATH` is set.
 
 ## Datasets
 
-[Datasets.ts](./src/Datasets.ts) initializes the iModels in `./datasets`, creating or downloading any that are missing. All packages' performance tests share them. To prepare them without running benchmarks, build this package and run `pnpm prepare:datasets`. After changing a generator, delete the affected `.bim` files from `./datasets` and run `pnpm prepare:datasets` again.
+[Datasets.ts](./src/datasets/Datasets.ts) initializes the iModels in `./datasets`, creating or downloading any that are missing. All packages' performance tests share them. To prepare them without running benchmarks, build this package and run `pnpm prepare:datasets`. After changing a generator, delete the affected `.bim` files from `./datasets` and run `pnpm prepare:datasets` again.
 Dataset preparation downloads Baytown first, then creates the missing iModels in a single process and logs each one's generation time. Set `RECREATE=true` to regenerate all of them.
 
 ## GitHub workflows

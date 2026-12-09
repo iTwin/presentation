@@ -5,13 +5,14 @@
 
 import { collect } from "presentation-test-utilities";
 import { assert, expect } from "vitest";
-import { createContentProvider, resolveContentSources } from "@itwin/presentation-content";
+import { createContentProvider, resolveContentSources } from "../../content/Content.js";
 import { getPropertyFields } from "./ContentTestUtilities.js";
 
-import type { IModelName } from "presentation-performance-test-utilities";
+import type { IModelName } from "presentation-performance-test-utilities/datasets";
 import type { Id64String } from "@itwin/core-bentley";
-import type { ContentTarget, ReadonlyPropertyField } from "@itwin/presentation-content";
 import type { ECSqlQueryExecutor } from "@itwin/presentation-shared";
+import type { ContentTarget } from "../../content/ContentTarget.js";
+import type { ReadonlyPropertyField } from "../../content/model/Field.js";
 import type { ContentTestContext } from "./ContentTestUtilities.js";
 
 export type ContentProvider = ReturnType<typeof createContentProvider>;
