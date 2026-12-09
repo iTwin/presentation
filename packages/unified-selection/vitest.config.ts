@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { nodePerformanceTestProjectOptions } from "presentation-performance-test-utilities/config";
+import { performanceTestProjectOptions } from "presentation-performance-test-utilities/config";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -12,7 +12,7 @@ export default defineConfig({
       { test: { name: "unified-selection-unit", include: ["src/test/unit/**/*.test.ts"], mockReset: true } },
       {
         test: {
-          ...nodePerformanceTestProjectOptions,
+          ...performanceTestProjectOptions,
           name: "unified-selection-performance",
           setupFiles: ["./src/test/performance/setup.ts"],
         },

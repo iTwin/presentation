@@ -10,12 +10,7 @@ export const performanceTestProjectOptions = {
   testTimeout: 600_000,
   // creating missing datasets takes several minutes
   hookTimeout: 600_000,
-};
-
-/** `performanceTestProjectOptions` for tests that run in Node. */
-export const nodePerformanceTestProjectOptions = {
-  ...performanceTestProjectOptions,
+  // `run` collects garbage before each measurement; worker threads don't accept `--expose-gc`
   pool: "forks" as const,
-  // `run` collects garbage before each measurement
   execArgv: ["--expose-gc"],
 };

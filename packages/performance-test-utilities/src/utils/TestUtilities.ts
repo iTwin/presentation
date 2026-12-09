@@ -52,7 +52,7 @@ export function run<T>(props: RunOptions<T>): void {
         // Scavenge an order of magnitude costlier - a slow-GC regime that, once entered, persists for
         // the rest of the worker's life and produces a bimodal ~1.5-2x run-to-run variance. Starting
         // each measurement from a clean heap prevents the worker from ever tipping into that regime.
-        // Requires running node with `--expose-gc` (wired up via the package.json test scripts);
+        // Requires running node with `--expose-gc` (set by `performanceTestProjectOptions`);
         // `global.gc` is left undefined otherwise, so this is a no-op.
         global.gc?.();
 

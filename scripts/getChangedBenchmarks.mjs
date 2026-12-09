@@ -18,14 +18,14 @@ const PACKAGE_FILES =
   "{src/!(test)/**,src/*.ts,src/test/performance/**,package.json,tsconfig*.json,types.d.ts,vitest.config.ts}";
 
 const COMMON_PATHS = [
-  "packages/performance-test-utilities/{src/**,tools/**,package.json,tsconfig.json}",
-  `packages/{core-interop,shared,test-utilities}/${PACKAGE_FILES}`,
+  ".github/workflows/benchmark.yml",
   "package.json",
+  `packages/{core-interop,shared,test-utilities}/${PACKAGE_FILES}`,
+  "packages/performance-test-utilities/{src/**,tools/**,package.json,tsconfig.json}",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
-  "tsconfig.json",
-  ".github/workflows/benchmark.yml",
   "scripts/getChangedBenchmarks.mjs",
+  "tsconfig.json",
 ];
 
 const SUITES = [

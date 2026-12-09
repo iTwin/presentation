@@ -26,7 +26,7 @@ Build this package from the repository root (`pnpm lage build --to presentation-
 To add performance tests to a package:
 
 1. Add a `presentation-performance-test-utilities` dev dependency and put the tests in `src/test/performance`, next to the unit tests in `src/test/unit`.
-2. Add a `<package>-performance` project to `vitest.config.ts` with `nodePerformanceTestProjectOptions` from `presentation-performance-test-utilities/config`, or `performanceTestProjectOptions` for tests that don't run in Node. Node tests need a setup file that calls `initialize` and `terminate` from `presentation-performance-test-utilities/utils`.
+2. Add a `<package>-performance` project to `vitest.config.ts` with `performanceTestProjectOptions` from `presentation-performance-test-utilities/config`. Node tests need a setup file that calls `initialize` and `terminate` from `presentation-performance-test-utilities/utils`.
 3. Add a `test:performance` script that runs `vitest run --project <package>-performance --reporter=presentation-performance-test-utilities/reporter`.
 4. Add a suite to [getChangedBenchmarks.mjs](../../scripts/getChangedBenchmarks.mjs).
 

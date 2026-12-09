@@ -3,4 +3,4 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-export { nodePerformanceTestProjectOptions, performanceTestProjectOptions } from "./config/PerformanceTestProject.js";
+export { performanceTestProjectOptions } from "./config/PerformanceTestProject.js";
