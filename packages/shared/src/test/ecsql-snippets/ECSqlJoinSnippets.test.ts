@@ -57,6 +57,53 @@ describe("createRelationshipPathJoinClause", () => {
       );
     });
 
+    it("creates a navigation property join for a derived relationship", async () => {
+      const {
+        sourceClass,
+        targetClass,
+        relationship: baseRelationship,
+        navigationProperty,
+      } = await setupNavigationPropertyRelationshipClasses({
+        navigationPropertyDirection: "Forward",
+        navigationPropertyName: "TypeDefinition",
+        source: "Element",
+        target: "PhysicalType",
+        relationship: "BaseTypeRelationship",
+      });
+      const relationship = schemaProvider.stubRelationshipClass({
+        schemaName,
+        className: "DerivedTypeRelationship",
+        is: (fullClassName) => fullClassName === baseRelationship.fullName,
+      });
+
+      const joinInfo = await createRelationshipPathJoinInfo({
+        schemaProvider,
+        path: [
+          {
+            sourceClassName: sourceClass.fullName,
+            sourceAlias: "s",
+            relationshipName: relationship.fullName,
+            relationshipAlias: "r",
+            targetClassName: targetClass.fullName,
+            targetAlias: "t",
+            joinType: "outer",
+          },
+        ],
+      });
+      expect(joinInfo.steps[0].relationshipClassIdSelector).toBe(
+        `IIF([t].[ECInstanceId] IS NOT NULL, [s].[${navigationProperty.name}].[RelECClassId], NULL)`,
+      );
+
+      const { joins } = createRelationshipPathJoinClause(joinInfo);
+      expect(trimWhitespace(joins)).toBe(
+        trimWhitespace(`
+          LEFT OUTER JOIN [${schemaName}].[PhysicalType] [t]
+          ON [t].[ECInstanceId] = [s].[${navigationProperty.name}].[Id]
+            AND [s].[${navigationProperty.name}].[RelECClassId] IS ([${schemaName}].[DerivedTypeRelationship])
+        `),
+      );
+    });
+
     it("creates a forward join on forward navigation property with backward relationship", async () => {
       const { sourceClass, targetClass, relationship } = await setupNavigationPropertyRelationshipClasses({
         navigationPropertyDirection: "Forward",
