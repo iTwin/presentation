@@ -245,11 +245,6 @@ catalogs:
       specifier: ^2.3.0
       version: 2.3.0
 
-overrides:
-  '@itwin/express-server>express': ~4.22.3
-  '@opentelemetry/otlp-transformer>protobufjs': ^8.0.2
-  uuid@<14: ^14.0.0
-
 packageExtensionsChecksum: sha256-1PrzxB+xZpx5TtR9mObVflVWRdKlJIx+9dBEiEUi1iI=
 
 pnpmfileChecksum: sha256-1zKNKhuT85/hEEinmgBFrLyqKPSuHNb3/TQNRn7AwG0=

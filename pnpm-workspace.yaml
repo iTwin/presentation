@@ -10,11 +10,6 @@ allowBuilds:
   protobufjs: false
   unix-dgram: false
 
-overrides:
-  "@itwin/express-server>express": ~4.22.3
-  "@opentelemetry/otlp-transformer>protobufjs": ^8.0.2
-  "uuid@<14": ^14.0.0
-
 packageExtensions:
   'mocha-junit-reporter@*':
     peerDependenciesMeta:
@@ -124,7 +119,6 @@ hoistPattern:
   - global-jsdom
 
 minimumReleaseAgeExclude:
-  - cpx2@9.1.0
   - '@bentley/imodeljs-native@5.16.46'
   - '@itwin/appui-abstract@5.16.1'
   - '@itwin/build-tools@5.16.1'
@@ -155,8 +149,6 @@ onlyBuiltDependencies:
 peerDependencyRules:
   allowedVersions:
     react-table>react: "19"
-    # TODO: remove when AppUI is bumped to a version that supports `@stratakit/icons@1`
-    "@itwin/appui-react>@stratakit/icons": "1"
 
 resolutionMode: lowest-direct
 
