@@ -155,5 +155,3 @@ jobs:
           create-github-releases: true
           github-token: ${{ secrets.IMJS_ADMIN_GH_TOKEN }}
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPMJS_PUBLISH_ITWIN }}

@@ -3,6 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { describe, expect, it } from "vitest";
 import { abortable, abortableIterable } from "../content-react/Utils.js";
 
@@ -36,7 +37,7 @@ describe("abortable", () => {
 
   it("rejects with the signal's reason without waiting for a pending load", async () => {
     const controller = new AbortController();
-    const promise = abortable(async () => new Promise<never>(() => {}), controller.signal);
+    const promise = abortable(async () => createNeverResolvingPromise<never>(), controller.signal);
     controller.abort("reason");
     await expect(promise).rejects.toBe("reason");
   });
@@ -56,7 +57,7 @@ describe("abortable", () => {
     const reason = new Error("aborted");
     const promise = abortable(async () => {
       controller.abort(reason);
-      return new Promise<never>(() => {});
+      return createNeverResolvingPromise<never>();
     }, controller.signal);
     await expect(promise).rejects.toBe(reason);
   });
@@ -76,14 +77,14 @@ describe("abortableIterable", () => {
             );
           }
           if (options?.hangAfter !== undefined && index >= options.hangAfter) {
-            return new Promise<IteratorResult<number>>(() => {});
+            return createNeverResolvingPromise<IteratorResult<number>>();
           }
           return index < values.length ? { done: false, value: values[index++] } : { done: true, value: undefined };
         },
         return: async () => {
           returned = true;
           // Never settles - callers must not await it.
-          return new Promise<IteratorResult<number>>(() => {});
+          return createNeverResolvingPromise<IteratorResult<number>>();
         },
       }),
     };
@@ -146,7 +147,7 @@ describe("abortableIterable", () => {
       [Symbol.asyncIterator]: () => ({
         next: async () => {
           controller.abort(reason);
-          return new Promise<never>(() => {});
+          return createNeverResolvingPromise<never>();
         },
       }),
     };

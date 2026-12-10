@@ -1,5 +1,13 @@
 # @itwin/unified-selection-react
 
+## 2.0.1
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+- Updated dependencies:
+  - @itwin/unified-selection@2.0.5
+
 ## 2.0.0
 
 ### Major Changes

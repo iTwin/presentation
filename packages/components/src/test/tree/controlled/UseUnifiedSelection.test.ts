@@ -4,7 +4,6 @@
  *--------------------------------------------------------------------------------------------*/
 /* oxlint-disable @typescript-eslint/no-deprecated */
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { Subject } from "rxjs";
 import { from } from "rxjs/internal/observable/from";
 import { finalize } from "rxjs/internal/operators/finalize";
@@ -41,9 +40,9 @@ import type { IPresentationTreeDataProvider } from "../../../presentation-compon
 import type { PresentationTreeNodeItem } from "../../../presentation-components/tree/PresentationTreeNodeItem.js";
 
 const awaitableObservable = <T>(input: ObservableInput<T>) => {
-  const promise = new ResolvablePromise<void>();
-  const observable = from(input).pipe(finalize(async () => promise.resolve()));
-  return { observable, waitForCompletion: async () => promise };
+  const completion = Promise.withResolvers<void>();
+  const observable = from(input).pipe(finalize(() => completion.resolve()));
+  return { observable, waitForCompletion: async () => completion.promise };
 };
 
 describe("UnifiedSelectionEventHandler", () => {
