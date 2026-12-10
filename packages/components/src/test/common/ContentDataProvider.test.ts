@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { createAsyncIterator, ResolvablePromise } from "presentation-test-utilities";
+import { createAsyncIterator } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent, BeUiEvent } from "@itwin/core-bentley";
 import { IModelApp } from "@itwin/core-frontend";
@@ -269,12 +269,12 @@ describe("ContentDataProvider", () => {
     });
 
     it("memoizes result", async () => {
-      const resultPromiseContainer = new ResolvablePromise<Descriptor>();
-      presentationManager.getContentDescriptor.mockReturnValue(resultPromiseContainer.promise);
+      const response = Promise.withResolvers<Descriptor>();
+      presentationManager.getContentDescriptor.mockReturnValue(response.promise);
 
       const requests = [provider.getContentDescriptor(), provider.getContentDescriptor()];
       const result = createTestContentDescriptor({ fields: [] });
-      resultPromiseContainer.resolveSync(result);
+      response.resolve(result);
       const descriptors = await Promise.all(requests);
       descriptors.forEach((descriptor) => expect(descriptor).toEqual(result));
       expect(presentationManager.getContentDescriptor).toHaveBeenCalledOnce();
@@ -295,7 +295,7 @@ describe("ContentDataProvider", () => {
 
     describe("when `getContentIterator` is available", () => {
       it("requests presentation manager for size", async () => {
-        const result = new ResolvablePromise<{
+        const result = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
@@ -308,7 +308,7 @@ describe("ContentDataProvider", () => {
           descriptor: createTestContentDescriptor({ fields: [] }),
           items: createAsyncIterator([]),
         };
-        result.resolveSync(contentAndContentSize);
+        result.resolve(contentAndContentSize);
         const size = await provider.getContentSetSize();
         expect(size).toBe(contentAndContentSize.total);
         expect(presentationManager.getContentIterator).toHaveBeenCalledExactlyOnceWith(
@@ -317,12 +317,12 @@ describe("ContentDataProvider", () => {
       });
 
       it("memoizes result", async () => {
-        const resultPromiseContainer = new ResolvablePromise<{
+        const response = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
         }>();
-        presentationManager.getContentIterator.mockReturnValue(resultPromiseContainer.promise);
+        presentationManager.getContentIterator.mockReturnValue(response.promise);
         provider.pagingSize = 10;
         const requests = [provider.getContentSetSize(), provider.getContentSetSize()];
         const result = {
@@ -330,7 +330,7 @@ describe("ContentDataProvider", () => {
           items: createAsyncIterator([]),
           total: 2,
         };
-        resultPromiseContainer.resolveSync(result);
+        response.resolve(result);
         const sizes = await Promise.all(requests);
         sizes.forEach((size) => expect(size).toBe(result.total));
         expect(presentationManager.getContentIterator).toHaveBeenCalledExactlyOnceWith(
@@ -339,13 +339,13 @@ describe("ContentDataProvider", () => {
       });
 
       it("requests size and first page when paging size is set", async () => {
-        const resultPromiseContainer = new ResolvablePromise<{
+        const response = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
         }>();
         const pagingSize = 20;
-        presentationManager.getContentIterator.mockReturnValue(resultPromiseContainer.promise);
+        presentationManager.getContentIterator.mockReturnValue(response.promise);
 
         provider.pagingSize = pagingSize;
         const result = {
@@ -353,7 +353,7 @@ describe("ContentDataProvider", () => {
           items: createAsyncIterator([]),
           total: 2,
         };
-        resultPromiseContainer.resolveSync(result);
+        response.resolve(result);
         const size = await provider.getContentSetSize();
         expect(size).toBe(result.total);
         expect(presentationManager.getContentIterator).toHaveBeenCalledExactlyOnceWith(
@@ -410,17 +410,17 @@ describe("ContentDataProvider", () => {
       it("memoizes result", async () => {
         const descriptor = createTestContentDescriptor({ fields: [] });
 
-        const resultNoPageOptions = new ResolvablePromise<{
+        const resultNoPageOptions = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
         }>();
-        const resultNoPageStartWithSize = new ResolvablePromise<{
+        const resultNoPageStartWithSize = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
         }>();
-        const resultWithPageStart = new ResolvablePromise<{
+        const resultWithPageStart = Promise.withResolvers<{
           total: number;
           descriptor: Descriptor;
           items: AsyncIterableIterator<Item>;
@@ -428,13 +428,13 @@ describe("ContentDataProvider", () => {
 
         presentationManager.getContentIterator.mockImplementation(async (options) => {
           if (!options.paging?.start && !options.paging?.size) {
-            return resultNoPageOptions;
+            return resultNoPageOptions.promise;
           }
           if (!options.paging.start && options.paging.size) {
-            return resultNoPageStartWithSize;
+            return resultNoPageStartWithSize.promise;
           }
           if (options.paging.start) {
-            return resultWithPageStart;
+            return resultWithPageStart.promise;
           }
           return undefined;
         });
@@ -455,13 +455,13 @@ describe("ContentDataProvider", () => {
         // for 6'th request
         const withPageStartResponse = [createTestContentItem({ label: "3", values: {}, displayValues: {} })];
 
-        resultNoPageOptions.resolveSync({ total: 1, descriptor, items: createAsyncIterator(noPageOptionsResponse) });
-        resultNoPageStartWithSize.resolveSync({
+        resultNoPageOptions.resolve({ total: 1, descriptor, items: createAsyncIterator(noPageOptionsResponse) });
+        resultNoPageStartWithSize.resolve({
           total: 1,
           descriptor,
           items: createAsyncIterator(noPageStartWithSizeResponse),
         });
-        resultWithPageStart.resolveSync({ total: 1, descriptor, items: createAsyncIterator(withPageStartResponse) });
+        resultWithPageStart.resolve({ total: 1, descriptor, items: createAsyncIterator(withPageStartResponse) });
         const responses = await Promise.all(requests);
 
         expect(responses[0], "responses[1] should eq responses[0]").toEqual(responses[1]);

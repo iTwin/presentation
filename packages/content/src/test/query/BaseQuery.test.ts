@@ -46,7 +46,7 @@ const schemaProvider = {
     }),
   }),
   // Costs every test class like an aspect (3 tables); the join-budget arithmetic in the tests below assumes it.
-  classDerivesFrom: (_derived: string, base: string) => base === "BisCore.ElementAspect",
+  classDerivesFrom: (derived: string, base: string) => derived === base || base === "BisCore.ElementAspect",
   getHiddenClassesTree: async () => [],
 } as unknown as ECSchemaProvider;
 const primaryClass: EC.FullClassNameDotNotation = "TestSchema.Primary";
@@ -442,6 +442,10 @@ describe("buildBaseQuery", () => {
       );
       expect(result.anchor.parts.bindings).to.deep.equal({
         [`${ECSQL_PREFIX}TargetInstanceIds`]: { type: "idset", value: ["0x1", "0x2"] },
+      });
+      expect(result.anchor.parts.instanceIds).to.deep.equal({
+        binding: `${ECSQL_PREFIX}TargetInstanceIds`,
+        ids: new Set(["0x1", "0x2"]),
       });
       expect(result.anchor.parts.where).toBeUndefined();
     });
@@ -1263,11 +1267,10 @@ describe("buildBaseQuery", () => {
 
     it.each([
       { mode: "without explicit IDs", target: { primaryClass }, groupSizes: [20, 19] },
-      { mode: "with explicit IDs", target: { primaryClass, instanceIds: ["0x1"] }, groupSizes: [19, 19, 1] },
+      { mode: "with explicit IDs", target: { primaryClass, instanceIds: ["0x1"] }, groupSizes: [20, 19] },
     ])("reserves room for the IdSet tables $mode", async ({ target, groupSizes }) => {
-      // Each navigation-property path costs 3 tables. The primary class and paging IdSet leave room
-      // for 20 paths per group, but the explicit-ID IdSet lowers that to 19. With 39 paths, that
-      // extra table forces a third group and checks the budget in both the anchor and overflow groups.
+      // Each navigation-property path costs 3 tables. The primary class and a single IdSet leave
+      // room for 20 paths per group, whether the page reuses the explicit-ID join or adds its own.
       const paths = Array.from({ length: 39 }, (_, index): NonEmptyRelationshipPath => [
         makeStep(primaryClass, `TestSchema.RelNav${index}`, `TestSchema.NavTarget${index}`),
       ]);
@@ -1878,7 +1881,7 @@ describe("buildBaseQuery", () => {
       ]);
       const navSchemaProvider = {
         getSchema: async () => ({ getClass: (className: string) => navClasses.get(className) }),
-        classDerivesFrom: () => false,
+        classDerivesFrom: (derived: string, base: string) => derived === base,
         getHiddenClassesTree: async () => [],
       } as unknown as ECSchemaProvider;
 

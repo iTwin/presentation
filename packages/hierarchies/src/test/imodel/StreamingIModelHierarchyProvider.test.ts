@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator, ResolvablePromise, waitFor } from "presentation-test-utilities";
+import { collect, createAsyncIterator, createNeverResolvingPromise, waitFor } from "presentation-test-utilities";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent } from "@itwin/core-bentley";
 import { HierarchyRequestInterruptedError, InvalidContinuationTokenError } from "../../hierarchies/HierarchyErrors.js";
@@ -85,6 +85,22 @@ describe("createStreamingIModelHierarchyProvider", () => {
 
   function createQueryDefinition(ecsql: string): HierarchyLevelDefinition[number] {
     return { fullClassName: "a.b", query: { ecsql } };
+  }
+
+  function createTrackedQueryDefinition(ecsql: string) {
+    const inspected = vi.fn();
+    return {
+      inspected,
+      definition: {
+        fullClassName: "a.b" as const,
+        query: { ecsql },
+        // The provider checks `node` before processing a definition.
+        get node(): undefined {
+          inspected();
+          return undefined;
+        },
+      },
+    };
   }
 
   function isParent(parentNode: ParentHierarchyNode | undefined, id: string) {
@@ -263,16 +279,16 @@ describe("createStreamingIModelHierarchyProvider", () => {
     });
 
     it("requests the next page only when a node that's not in loaded pages is requested", async () => {
-      const rows = new ResolvablePromise<RowDef[]>();
-      setupQueries({ Q: rows });
+      const rows = Promise.withResolvers<RowDef[]>();
+      setupQueries({ Q: rows.promise });
       using provider = createQueryProvider(3);
       const iterator = provider.getNodes({ parentNode: undefined });
 
       // the consumer gets all nodes of the first page, but the second one is not requested
       const firstPageLabels = readLabels(iterator, 3);
-      await rows.resolve(createRows(7));
-      expect(getQueryOffsets("Q")).toEqual([0]);
+      rows.resolve(createRows(7));
       expect(await firstPageLabels).toEqual(["0x1", "0x2", "0x3"]);
+      expect(getQueryOffsets("Q")).toEqual([0]);
 
       expect(await readLabels(iterator, 1)).toEqual(["0x4"]);
       expect(getQueryOffsets("Q")).toEqual([0, 3]);
@@ -293,8 +309,8 @@ describe("createStreamingIModelHierarchyProvider", () => {
     it("processes a node only when it's requested", async () => {
       // Root level is defined by query `Q`, whose rows are returned only when the test resolves the `rows` promise.
       // Every root node gets its children from query `CHILDREN`, which returns no rows.
-      const rows = new ResolvablePromise<RowDef[]>();
-      setupQueries({ Q: rows, CHILDREN: [] });
+      const rows = Promise.withResolvers<RowDef[]>();
+      setupQueries({ Q: rows.promise, CHILDREN: [] });
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
         hierarchyDefinition: {
@@ -309,15 +325,12 @@ describe("createStreamingIModelHierarchyProvider", () => {
       // Return all 3 rows at once. The rows don't say if the nodes have children (`HasChildren` is not set), so
       // processing a row into a node requires running `CHILDREN` - that makes it possible to tell which rows were
       // processed by looking at how many times `CHILDREN` was run.
-      //
-      // `resolve` returns only after the provider has done everything it can with the rows - there's no need to wait
-      // any longer to give it a chance to do more.
-      await rows.resolve(createRows(3, { HasChildren: undefined }));
+      rows.resolve(createRows(3, { HasChildren: undefined }));
 
       // The provider has all 3 rows, but only 1 node was requested, so only the first row should have been processed.
       // A provider that processes rows ahead of the consumer would have run `CHILDREN` 3 times by now.
-      expect(getQueryOffsets("CHILDREN")).toEqual([0]);
       expect((await firstNode).value.label).toBe("0x1");
+      expect(getQueryOffsets("CHILDREN")).toEqual([0]);
 
       // Requesting the remaining nodes gets the other 2 rows processed.
       expect(await collectLabels(iterator)).toEqual(["0x2", "0x3"]);
@@ -325,11 +338,11 @@ describe("createStreamingIModelHierarchyProvider", () => {
     });
 
     it("processes a hierarchy level definition only when its nodes are requested", async () => {
-      const definitions = new ResolvablePromise<HierarchyLevelDefinition>();
-      const rows = new ResolvablePromise<RowDef[]>();
-      setupQueries({ Q: rows });
+      const definitions = Promise.withResolvers<HierarchyLevelDefinition>();
+      const rows = Promise.withResolvers<RowDef[]>();
+      setupQueries({ Q: rows.promise });
       const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async ({ parentNode }) =>
-        parentNode ? [] : definitions,
+        parentNode ? [] : definitions.promise,
       );
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
@@ -339,27 +352,27 @@ describe("createStreamingIModelHierarchyProvider", () => {
 
       // the first definition's node is returned, but the second definition's query is not run
       const firstNode = iterator.next();
-      await definitions.resolve([
+      definitions.resolve([
         { node: createTestSourceGenericNode({ key: "a", label: "a", children: false }) },
         createQueryDefinition("Q"),
         { node: createTestSourceGenericNode({ key: "b", label: "b" }) },
       ]);
-      expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
       expect((await firstNode).value.label).toBe("a");
+      expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
 
       // the second definition's node is returned, but children of the third definition's node are not determined
       const secondNode = iterator.next();
-      await rows.resolve([createRow("x", { HasChildren: false })]);
-      expect(defineHierarchyLevel).toHaveBeenCalledOnce();
+      rows.resolve([createRow("x", { HasChildren: false })]);
       expect((await secondNode).value.label).toBe("x");
+      expect(defineHierarchyLevel).toHaveBeenCalledOnce();
 
       expect(await collectLabels(iterator)).toEqual(["b"]);
       expect(defineHierarchyLevel).toHaveBeenCalledTimes(2);
     });
 
     it("limits the number of queries executed in parallel", async () => {
-      const rows = new ResolvablePromise<RowDef[]>();
-      setupQueries({ Q: rows });
+      const rows = Promise.withResolvers<RowDef[]>();
+      setupQueries({ Q: rows.promise });
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
         queryConcurrency: 1,
@@ -371,20 +384,20 @@ describe("createStreamingIModelHierarchyProvider", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(imodelAccess.createQueryReader).toHaveBeenCalledOnce();
 
-      await rows.resolve(createRows(1));
+      rows.resolve(createRows(1));
       expect(await first).toEqual(["0x1"]);
       expect(await second).toEqual(["0x1"]);
       expect(imodelAccess.createQueryReader).toHaveBeenCalledTimes(2);
     });
 
     it("stops reading when the consumer stops", async () => {
-      const secondRow = new ResolvablePromise<RowDef>();
+      const secondRow = Promise.withResolvers<RowDef>();
       const thirdRowRead = vi.fn();
       const readerClosed = vi.fn();
       imodelAccess.createQueryReader.mockImplementation(async function* () {
         try {
           yield createRow("0x1", { HasChildren: false });
-          yield await secondRow;
+          yield await secondRow.promise;
           thirdRowRead();
           yield createRow("0x3", { HasChildren: false });
         } finally {
@@ -397,16 +410,16 @@ describe("createStreamingIModelHierarchyProvider", () => {
       await iterator.return!();
 
       // the reader is closed as soon as the row, that was being read when the consumer stopped, is received
-      await secondRow.resolve(createRow("0x2", { HasChildren: false }));
-      expect(readerClosed).toHaveBeenCalledOnce();
+      secondRow.resolve(createRow("0x2", { HasChildren: false }));
+      await waitFor(() => expect(readerClosed).toHaveBeenCalledOnce());
       expect(thirdRowRead).not.toHaveBeenCalled();
       expect(imodelAccess.createQueryReader).toHaveBeenCalledOnce();
     });
 
     it("stops loading immediately when the consumer stops while a node is being loaded", async () => {
-      const definitions = new ResolvablePromise<HierarchyLevelDefinition>();
+      const definitions = Promise.withResolvers<HierarchyLevelDefinition>();
       setupQueries({ Q: createRows(1) });
-      const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async () => definitions);
+      const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async () => definitions.promise);
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
         hierarchyDefinition: { defineHierarchyLevel },
@@ -418,7 +431,10 @@ describe("createStreamingIModelHierarchyProvider", () => {
       await expect(iterator.return!()).resolves.toEqual({ done: true, value: undefined });
       await expect(result).resolves.toEqual({ done: true, value: undefined });
 
-      await definitions.resolve([createQueryDefinition("Q")]);
+      const stale = createTrackedQueryDefinition("Q");
+      definitions.resolve([stale.definition]);
+      await defineHierarchyLevel.mock.results[0].value;
+      expect(stale.inspected).not.toHaveBeenCalled();
       expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
       await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined });
     });
@@ -579,33 +595,38 @@ describe("createStreamingIModelHierarchyProvider", () => {
     });
 
     it("requests children of a hidden node only when a node that follows the nodes before it is requested", async () => {
-      const queries = {
-        ROOT: new ResolvablePromise<RowDef[]>(),
-        HIDDEN_CHILDREN: new ResolvablePromise<RowDef[]>(),
-        C_HIDDEN_CHILDREN: new ResolvablePromise<RowDef[]>(),
-      };
-      using provider = setupHierarchyWithHiddenNodes({ pageSize: 3, queries }).provider;
+      const rootRows = Promise.withResolvers<RowDef[]>();
+      const hiddenChildrenRows = Promise.withResolvers<RowDef[]>();
+      const cHiddenChildrenRows = Promise.withResolvers<RowDef[]>();
+      using provider = setupHierarchyWithHiddenNodes({
+        pageSize: 3,
+        queries: {
+          ROOT: rootRows.promise,
+          HIDDEN_CHILDREN: hiddenChildrenRows.promise,
+          C_HIDDEN_CHILDREN: cHiddenChildrenRows.promise,
+        },
+      }).provider;
       const iterator = provider.getNodes({ parentNode: undefined });
 
       // `hidden` is on the loaded page of root nodes, but its children are not requested
       let labels = readLabels(iterator, 2);
-      await queries.ROOT.resolve(rows.ROOT);
-      expect(getQueryOffsets("HIDDEN_CHILDREN")).toEqual([]);
+      rootRows.resolve(rows.ROOT);
       expect(await labels).toEqual(["a", "b"]);
+      expect(getQueryOffsets("HIDDEN_CHILDREN")).toEqual([]);
 
       // `cHidden` is on the loaded page of `hidden` children, but its children are not requested
       labels = readLabels(iterator, 2);
-      await queries.HIDDEN_CHILDREN.resolve(rows.HIDDEN_CHILDREN);
-      expect(getQueryOffsets("C_HIDDEN_CHILDREN")).toEqual([]);
+      hiddenChildrenRows.resolve(rows.HIDDEN_CHILDREN);
       expect(await labels).toEqual(["c1", "c2"]);
+      expect(getQueryOffsets("C_HIDDEN_CHILDREN")).toEqual([]);
 
       // all children of `cHidden` are returned, but neither the next page of `hidden` children, nor the next page of
       // root nodes is requested
       labels = readLabels(iterator, 2);
-      await queries.C_HIDDEN_CHILDREN.resolve(rows.C_HIDDEN_CHILDREN);
+      cHiddenChildrenRows.resolve(rows.C_HIDDEN_CHILDREN);
+      expect(await labels).toEqual(["c3_1", "c3_2"]);
       expect(getQueryOffsets("HIDDEN_CHILDREN")).toEqual([0]);
       expect(getQueryOffsets("ROOT")).toEqual([0]);
-      expect(await labels).toEqual(["c3_1", "c3_2"]);
 
       expect(await readLabels(iterator, 1)).toEqual(["c4"]);
       expect(getQueryOffsets("HIDDEN_CHILDREN")).toEqual([0, 3]);
@@ -836,13 +857,13 @@ describe("createStreamingIModelHierarchyProvider", () => {
     });
 
     it("stops reading children at the first child", async () => {
-      const secondRow = new ResolvablePromise<RowDef>();
+      const secondRow = Promise.withResolvers<RowDef>();
       const thirdRowRead = vi.fn();
       const readerClosed = vi.fn();
       imodelAccess.createQueryReader.mockImplementation(async function* () {
         try {
           yield createRow("0x1", { HasChildren: false });
-          yield await secondRow;
+          yield await secondRow.promise;
           thirdRowRead();
           yield createRow("0x3", { HasChildren: false });
         } finally {
@@ -867,9 +888,9 @@ describe("createStreamingIModelHierarchyProvider", () => {
       // At this point the provider is no longer interested in the children query, but the reader is still waiting
       // for the second row - a pending read can't be cancelled, the reader can only be closed when the read finishes.
       // Let the read finish to see what happens to the reader then.
-      await secondRow.resolve(createRow("0x2", { HasChildren: false }));
+      secondRow.resolve(createRow("0x2", { HasChildren: false }));
       // the reader is closed, rather than read further
-      expect(readerClosed).toHaveBeenCalledOnce();
+      await waitFor(() => expect(readerClosed).toHaveBeenCalledOnce());
       expect(thirdRowRead).not.toHaveBeenCalled();
       expect(defineHierarchyLevel).toHaveBeenCalledTimes(2);
     });
@@ -1187,10 +1208,10 @@ describe("createStreamingIModelHierarchyProvider", () => {
     it("raises `hierarchyChanged` event and fails in-flight requests when iModel changes", async () => {
       const imodelChanged = new BeEvent<() => void>();
       setupQueries({ Q: [createRow("0x1", { HasChildren: false })] });
-      const definitionsPromise = new ResolvablePromise<HierarchyLevelDefinition>();
+      const pendingDefinitions = Promise.withResolvers<HierarchyLevelDefinition>();
       const defineHierarchyLevel = vi
         .fn<HierarchyDefinition["defineHierarchyLevel"]>()
-        .mockImplementationOnce(async () => definitionsPromise)
+        .mockImplementationOnce(async () => pendingDefinitions.promise)
         .mockImplementation(async () => [createQueryDefinition("Q")]);
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
@@ -1205,7 +1226,10 @@ describe("createStreamingIModelHierarchyProvider", () => {
       imodelChanged.raiseEvent();
       expect(listener).toHaveBeenCalledWith({});
       await expect(result).rejects.toThrow(HierarchyRequestInterruptedError);
-      await definitionsPromise.resolve([createQueryDefinition("Q")]);
+      const stale = createTrackedQueryDefinition("Q");
+      pendingDefinitions.resolve([stale.definition]);
+      await defineHierarchyLevel.mock.results[0].value;
+      expect(stale.inspected).not.toHaveBeenCalled();
       expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
 
       expect(await collectLabels(provider.getNodes({ parentNode: undefined }))).toEqual(["0x1"]);
@@ -1286,8 +1310,10 @@ describe("createStreamingIModelHierarchyProvider", () => {
 
     it("unsubscribes from iModel changes and fails in-flight requests on dispose", async () => {
       const imodelChanged = new BeEvent<() => void>();
-      const definitionsPromise = new ResolvablePromise<HierarchyLevelDefinition>();
-      const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async () => definitionsPromise);
+      const pendingDefinitions = Promise.withResolvers<HierarchyLevelDefinition>();
+      const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(
+        async () => pendingDefinitions.promise,
+      );
       const provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
         imodelChanged,
@@ -1300,7 +1326,10 @@ describe("createStreamingIModelHierarchyProvider", () => {
       provider[Symbol.dispose]();
       expect(imodelChanged.numberOfListeners).toBe(0);
       await expect(result).rejects.toThrow(HierarchyRequestInterruptedError);
-      await definitionsPromise.resolve([createQueryDefinition("Q")]);
+      const stale = createTrackedQueryDefinition("Q");
+      pendingDefinitions.resolve([stale.definition]);
+      await defineHierarchyLevel.mock.results[0].value;
+      expect(stale.inspected).not.toHaveBeenCalled();
       expect(imodelAccess.createQueryReader).not.toHaveBeenCalled();
     });
   });
@@ -1438,7 +1467,7 @@ describe("createStreamingIModelHierarchyProvider", () => {
     });
 
     it("fails when hierarchy changes while reading", async () => {
-      const definitions = new ResolvablePromise<HierarchyLevelDefinition>();
+      const definitions = createNeverResolvingPromise<HierarchyLevelDefinition>();
       const defineHierarchyLevel = vi.fn<HierarchyDefinition["defineHierarchyLevel"]>(async () => definitions);
       using provider = createStreamingIModelHierarchyProvider({
         imodelAccess,
