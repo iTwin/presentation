@@ -5,12 +5,13 @@
 
 import { afterAll, beforeAll } from "vitest";
 import { setLogger } from "@itwin/presentation-hierarchies";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
 import { initialize, LOGGER, terminate } from "presentation-performance-test-utilities/utils";
 
-setLogger(LOGGER);
-
 beforeAll(async () => {
+  setLogger(LOGGER);
   await initialize();
+  await Datasets.initialize();
 });
 
 afterAll(async () => {

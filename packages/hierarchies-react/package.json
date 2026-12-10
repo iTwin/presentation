@@ -52,7 +52,6 @@
     "lint:no-internal": "eslint \"./src/**/*.{ts,tsx}\"",
     "test": "vitest run --project hierarchies-react-unit",
     "test:performance": "vitest run --project hierarchies-react-performance --reporter=presentation-performance-test-utilities/reporter",
-    "test:watch": "vitest --project hierarchies-react-unit",
     "test:components": "vitest run --project hierarchies-react-components",
     "test:components:update": "vitest run --project hierarchies-react-components --update",
     "extract-api": "betools extract-api --entry=lib/presentation-hierarchies-react-extract --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",

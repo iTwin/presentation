@@ -48,6 +48,7 @@ describe("Hierarchies", () => {
           expect.stringMatching(/ ERROR {3}\| test category \| test message$/),
         );
       });
+
       it("forwards logs to itwinjs-core `Logger`", async () => {
         // __PUBLISH_EXTRACT_START__ Presentation.Hierarchies.Logging.ForwardingLogsToCoreBentleyLogger
         // create a logger that forwards all logs to Logger from @itwin/core-bentley

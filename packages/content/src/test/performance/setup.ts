@@ -4,10 +4,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { afterAll, beforeAll } from "vitest";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
 import { initialize, terminate } from "presentation-performance-test-utilities/utils";
 
 beforeAll(async () => {
   await initialize();
+  await Datasets.initialize();
 });
 
 afterAll(async () => {

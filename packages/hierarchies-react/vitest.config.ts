@@ -56,7 +56,8 @@ export default defineConfig({
           name: "hierarchies-react-performance",
           browser: {
             enabled: true,
-            provider: playwright(),
+            // lets tests collect garbage before measuring
+            provider: playwright({ launchOptions: { args: ["--js-flags=--expose-gc"] } }),
             headless: true,
             screenshotFailures: false,
             instances: [{ browser: "chromium", viewport: { width: 800, height: 600 } }],

@@ -152,6 +152,7 @@ export class Datasets {
     return { name, imodelPath: this.#iModels[name]!, meta: DATASETS[name] };
   }
 
+  /** Locates the datasets, creating or downloading any that are missing. Requires a started `IModelHost`. */
   public static async initialize() {
     const datasetsDirPath = path.join(
       path.dirname(createRequire(import.meta.url).resolve("presentation-performance-test-utilities/package.json")),

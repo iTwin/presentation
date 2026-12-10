@@ -23,6 +23,8 @@ jobs:
       suites: ${{ steps.changes.outputs.suites }}
       # The same shards flattened for job matrices: [{ suite: { id, name, packageName, packageDir, needsBrowser, needsDatasets }, index, files }].
       shards: ${{ steps.shards.outputs.shards }}
+      # 'true' when any selected suite needs the datasets.
+      needs-datasets: ${{ steps.changes.outputs.needs-datasets }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -55,7 +57,7 @@ jobs:
   check-head-datasets:
     name: Check head dataset cache
     needs: select-suites
-    if: needs.select-suites.outputs.suites != '[]'
+    if: needs.select-suites.outputs.needs-datasets == 'true'
     runs-on: ubuntu-latest
     outputs:
       # Cache key of the head revision datasets, restored from `./packages/performance-test-utilities/datasets/*.bim`.
@@ -86,7 +88,7 @@ jobs:
     name: Prepare head datasets
     needs: [select-suites, check-head-datasets]
     if: >-
-      needs.select-suites.outputs.suites != '[]' &&
+      needs.select-suites.outputs.needs-datasets == 'true' &&
       needs.check-head-datasets.outputs.cache-hit != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -125,7 +127,7 @@ jobs:
     needs: select-suites
     if: >-
       github.event_name == 'pull_request' &&
-      needs.select-suites.outputs.suites != '[]'
+      needs.select-suites.outputs.needs-datasets == 'true'
     runs-on: ubuntu-latest
     outputs:
       # Cache key of the base revision datasets, restored from `./.benchmark-base/packages/performance-test-utilities/datasets/*.bim`.
@@ -159,7 +161,7 @@ jobs:
     needs: [select-suites, check-base-datasets]
     if: >-
       github.event_name == 'pull_request' &&
-      needs.select-suites.outputs.suites != '[]' &&
+      needs.select-suites.outputs.needs-datasets == 'true' &&
       needs.check-base-datasets.outputs.cache-hit != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -210,7 +212,7 @@ jobs:
       github.event_name != 'pull_request' &&
       needs.select-suites.outputs.suites != '[]' &&
       needs.select-suites.result == 'success' &&
-      needs.check-head-datasets.result == 'success' &&
+      (needs.check-head-datasets.result == 'success' || needs.check-head-datasets.result == 'skipped') &&
       (needs.prepare-head-datasets.result == 'success' || needs.prepare-head-datasets.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
@@ -348,9 +350,9 @@ jobs:
       github.event_name == 'pull_request' &&
       needs.select-suites.outputs.suites != '[]' &&
       needs.select-suites.result == 'success' &&
-      needs.check-head-datasets.result == 'success' &&
+      (needs.check-head-datasets.result == 'success' || needs.check-head-datasets.result == 'skipped') &&
       (needs.prepare-head-datasets.result == 'success' || needs.prepare-head-datasets.result == 'skipped') &&
-      needs.check-base-datasets.result == 'success' &&
+      (needs.check-base-datasets.result == 'success' || needs.check-base-datasets.result == 'skipped') &&
       (needs.prepare-base-datasets.result == 'success' || needs.prepare-base-datasets.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:

@@ -4,7 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Writes the benchmark suites affected by changes between `BASE_SHA` and `HEAD_SHA` to a GitHub Actions output.
+ * Writes the benchmark suites affected by changes between `BASE_SHA` and `HEAD_SHA`, and whether any of them needs the
+ * datasets, to GitHub Actions outputs.
  * All suites are selected when `BASE_SHA` is not set (e.g. manual runs).
  * Each suite contains its shard assignments, shared between base and head for PR comparisons.
  */
@@ -125,3 +126,4 @@ const suites = SUITES.filter(
 
 console.log(`Changed benchmark suites: ${suites.map(({ name }) => name).join(", ") || "none"}`);
 appendFileSync(output, `suites=${JSON.stringify(suites)}\n`);
+appendFileSync(output, `needs-datasets=${suites.some(({ needsDatasets }) => needsDatasets)}\n`);

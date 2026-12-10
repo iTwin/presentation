@@ -4,13 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { afterAll, beforeAll } from "vitest";
+import { Datasets } from "presentation-performance-test-utilities/datasets";
 import { initialize, LOGGER, terminate } from "presentation-performance-test-utilities/utils";
 import { setLogger } from "../../hierarchies/Logging.js";
 
-setLogger(LOGGER);
-
 beforeAll(async () => {
+  setLogger(LOGGER);
   await initialize();
+  await Datasets.initialize();
 });
 
 afterAll(async () => {

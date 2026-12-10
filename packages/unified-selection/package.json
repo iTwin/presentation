@@ -43,7 +43,6 @@
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
     "test": "vitest run --project unified-selection-unit",
     "test:performance": "vitest run --project unified-selection-performance --reporter=presentation-performance-test-utilities/reporter",
-    "test:watch": "vitest --project unified-selection-unit",
     "extract-api": "betools extract-api --entry=lib/unified-selection --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",
     "check-internal": "node ../../scripts/checkInternal.js --apiSummary ./api/unified-selection.api.md",
     "update-extractions": "node ../../scripts/updateExtractions.js --targets=./README.md,./learning",

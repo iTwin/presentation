@@ -40,7 +40,6 @@
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
     "test": "vitest run --project hierarchies-unit",
     "test:performance": "vitest run --project hierarchies-performance --reporter=presentation-performance-test-utilities/reporter",
-    "test:watch": "vitest --project hierarchies-unit",
     "extract-api": "betools extract-api --entry=lib/presentation-hierarchies --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",
     "check-internal": "node ../../scripts/checkInternal.js --apiSummary ./api/presentation-hierarchies.api.md",
     "update-extractions": "node ../../scripts/updateExtractions.js --targets=./README.md,./learning",
