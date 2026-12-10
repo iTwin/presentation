@@ -170,7 +170,11 @@ const originalStrategy: ResolutionQueryStrategy = {
 const rewriteStrategy: ResolutionQueryStrategy = {
   name: "subquery-anchor",
   isApplicable(ctx) {
-    return ctx.joinPath.length >= 2;
+    return (
+      ctx.joinPath.length >= 2 &&
+      // An ID filter already limits the original query's source scan, so this subquery repeats that traversal
+      !ctx.target.instanceIds
+    );
   },
   async buildQuery(ctx) {
     const { target, primaryClassName, joinPath, schemaProvider, joinTargetInstanceFilter } = ctx;
