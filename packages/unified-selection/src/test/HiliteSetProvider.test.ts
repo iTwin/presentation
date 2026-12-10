@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransientIdSequence } from "@itwin/core-bentley";
 import { createHiliteSetProvider } from "../unified-selection/HiliteSetProvider.js";
@@ -14,6 +13,7 @@ import {
   createSelectableInstanceKey,
 } from "./_helpers/SelectablesCreator.js";
 
+import type { Id64String } from "@itwin/core-bentley";
 import type { ECSqlQueryDef, ECSqlQueryExecutor, ECSqlQueryRow } from "@itwin/presentation-shared";
 import type { HiliteSetProvider } from "../unified-selection/HiliteSetProvider.js";
 import type { SelectableInstanceKey } from "../unified-selection/Selectable.js";
@@ -380,17 +380,18 @@ describe("HiliteSetProvider", () => {
 
       it("returns values in time intervals", async () => {
         vi.useFakeTimers();
-        const elementPromises = [new ResolvablePromise<string>(), new ResolvablePromise<string>()];
+        const firstElement = Promise.withResolvers<Id64String>();
+        const secondElement = Promise.withResolvers<Id64String>();
         const elementKeys = [1, 2].map((i) => createSelectableInstanceKey(i, "TestSchema:TestElement"));
 
         imodelAccess.classDerivesFrom.mockImplementation(
           (cn, pc) => cn === "TestSchema.TestElement" && pc === "BisCore.Element",
         );
-        mockQuery([], [], elementPromises);
+        mockQuery([], [], [firstElement.promise, secondElement.promise]);
 
         const selectables = Selectables.create(elementKeys);
         const iter = provider.getHiliteSet({ selectables });
-        elementPromises[0].resolveSync(elementKeys[0].id);
+        firstElement.resolve(elementKeys[0].id);
 
         const nextValuePromise = iter.next();
         await expect(
@@ -398,7 +399,7 @@ describe("HiliteSetProvider", () => {
         ).resolves.toBe("timeout");
 
         await vi.advanceTimersByTimeAsync(15);
-        elementPromises[1].resolveSync(elementKeys[1].id);
+        secondElement.resolve(elementKeys[1].id);
         await expect(nextValuePromise).resolves.toEqual({
           done: false,
           value: { models: [], subCategories: [], elements: elementKeys.map((x) => x.id) },

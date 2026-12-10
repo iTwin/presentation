@@ -1,5 +1,13 @@
 # @itwin/presentation-core-interop
 
+## 2.1.2
+
+### Patch Changes
+
+- [#1781](https://github.com/iTwin/presentation/pull/1781): Version bump only
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.1
+
 ## 2.1.1
 
 ### Patch Changes

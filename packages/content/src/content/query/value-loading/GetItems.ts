@@ -464,13 +464,16 @@ function fetchGroupRows(props: {
     return of(new Map());
   }
   return from(groups).pipe(
-    mergeMap(
-      (group) =>
-        readRows(imodelAccess, buildValueQuery({ baseQuery: group.baseQuery, projection: group.projection, ids })).pipe(
-          map((rows): [PlannedGroup, ECSqlQueryRow[]] => [group, rows]),
-        ),
-      QUERY_CONCURRENCY,
-    ),
+    mergeMap((group) => {
+      // Sorted batches mix sources, so scope the page before replacing this group's target ID set.
+      const targetIds = group.baseQuery.parts.instanceIds?.ids;
+      const pageIds = targetIds ? ids.filter((id) => targetIds.has(id)) : ids;
+      if (pageIds.length === 0) {
+        return EMPTY;
+      }
+      const query = buildValueQuery({ baseQuery: group.baseQuery, projection: group.projection, pageIds });
+      return readRows(imodelAccess, query).pipe(map((rows): [PlannedGroup, ECSqlQueryRow[]] => [group, rows]));
+    }, QUERY_CONCURRENCY),
     toArray(),
     map((entries) => new Map(entries)),
   );

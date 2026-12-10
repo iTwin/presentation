@@ -3,6 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { createNeverResolvingPromise } from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createContentProvider,
@@ -119,7 +120,7 @@ describe("getContent", () => {
 
   it("rejects with the signal's reason without waiting for pending content source resolution", async () => {
     const controller = new AbortController();
-    vi.mocked(resolveContentSources).mockReturnValue(new Promise(() => {}));
+    vi.mocked(resolveContentSources).mockReturnValue(createNeverResolvingPromise());
     const promise = getContent({ imodelAccess, targets, getContentConfiguration, abortSignal: controller.signal });
     await vi.waitFor(() => expect(resolveContentSources).toHaveBeenCalled());
     controller.abort("reason");
@@ -136,7 +137,7 @@ describe("getContent", () => {
       ...createProvider({ descriptor, items }),
       getItems: () => ({
         [Symbol.asyncIterator]: () => ({
-          next: async () => new Promise<never>(() => {}),
+          next: async () => createNeverResolvingPromise<never>(),
           return: async () => {
             returned = true;
             return { done: true, value: undefined };
