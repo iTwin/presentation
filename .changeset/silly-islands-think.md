@@ -6,4 +6,4 @@
 "@itwin/unified-selection": patch
 ---
 
-Bump iTwin.js dependencies to `^5.16.0`.
+Bump iTwin.js dependencies to `^5.16.1`.
