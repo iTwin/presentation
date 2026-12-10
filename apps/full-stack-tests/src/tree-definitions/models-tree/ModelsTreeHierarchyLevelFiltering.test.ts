@@ -22,12 +22,13 @@ import {
   Subject,
   withEditTxn,
 } from "@itwin/core-backend";
+import { assert } from "@itwin/core-bentley";
 import { DefaultContentDisplayTypes, KeySet, PropertyValueFormat } from "@itwin/presentation-common";
 import { Presentation } from "@itwin/presentation-frontend";
 import { normalizeFullClassName } from "@itwin/presentation-shared";
-import { CLASS_NAMES } from "@itwin/presentation-tree-definitions/internal";
+import { CLASS_NAMES, createModelsTree } from "@itwin/presentation-tree-definitions/internal";
 import { initialize, terminate } from "../../IntegrationTests.js";
-import { collect } from "../Common.js";
+import { collect, createIModelAccess } from "../Common.js";
 import { NodeValidators, validateHierarchyLevel } from "../HierarchyValidation.js";
 import { buildIModel, importHiddenClassesSchemas } from "../IModelUtils.js";
 import {
@@ -343,6 +344,50 @@ describe("Models tree", () => {
         ),
         expect: [NodeValidators.createForInstanceNode({ instanceKeys: [keys.category2] })],
       });
+    });
+
+    it("returns each category in the requested model once from both cold-cache query alternatives", async () => {
+      await using buildIModelResult = await buildIModel(async (imodel) =>
+        withEditTxn(imodel, (txn) => {
+          const model = insertPhysicalModelWithPartition({ txn, codeValue: "model" });
+          const otherModel = insertPhysicalModelWithPartition({ txn, codeValue: "other model" });
+          const category1 = insertSpatialCategory({ txn, codeValue: "category 1" });
+          const category2 = insertSpatialCategory({ txn, codeValue: "category 2" });
+          const otherCategory = insertSpatialCategory({ txn, codeValue: "other model category" });
+          insertPhysicalElement({ txn, userLabel: "element 1", modelId: model.id, categoryId: category1.id });
+          insertPhysicalElement({ txn, userLabel: "element 2", modelId: model.id, categoryId: category1.id });
+          insertPhysicalElement({ txn, userLabel: "element 3", modelId: model.id, categoryId: category2.id });
+          insertPhysicalElement({
+            txn,
+            userLabel: "other element",
+            modelId: otherModel.id,
+            categoryId: otherCategory.id,
+          });
+          return { model, expectedCategoryIds: [category1.id, category2.id].sort() };
+        }),
+      );
+      const { imodelConnection, model: requestedModel, expectedCategoryIds } = buildIModelResult;
+      const imodelAccess = createIModelAccess(imodelConnection);
+      const { hierarchyDefinition } = createModelsTree({ imodelAccess });
+      const definitions = await hierarchyDefinition.defineHierarchyLevel({
+        parentNode: createModelHierarchyNode({ modelId: requestedModel.id, className: requestedModel.className }),
+        createSelectClause: async () => "this.ECInstanceId AS categoryId",
+        // No filter joins: an outer DISTINCT would mask duplicates from the element scan.
+        createFilterClauses: async ({ contentClass }) => ({ from: contentClass.fullName, joins: "", where: "" }),
+      });
+      const categoryQuery = definitions
+        .filter((definition) => "query" in definition)
+        .find(({ fullClassName }) => fullClassName === CLASS_NAMES.SpatialCategory)?.query;
+      assert(categoryQuery !== undefined && "race" in categoryQuery, "Expected cold-cache category query alternatives");
+      expect(categoryQuery.race).toHaveLength(2);
+
+      for (const [index, alternative] of categoryQuery.race.entries()) {
+        const categoryIds: string[] = [];
+        for await (const row of imodelAccess.createQueryReader(alternative, { rowFormat: "ECSqlPropertyNames" })) {
+          categoryIds.push(row.categoryId);
+        }
+        expect(categoryIds.sort(), `Category query alternative ${index + 1}`).toEqual(expectedCategoryIds);
+      }
     });
 
     describe.each(["cold", "warm"] as const)("filters Model children level (%s cache)", (cacheState) => {

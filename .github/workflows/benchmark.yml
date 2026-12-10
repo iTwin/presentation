@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: benchmark-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   # Select affected suites and assign the same test files to each base/head shard.
   select-suites:
@@ -49,6 +53,50 @@ jobs:
           printf 'shards=%s\n' "$shards" >> "$GITHUB_OUTPUT"
         env:
           SUITES: ${{ steps.changes.outputs.suites }}
+
+  announce-pr-benchmarks:
+    name: '${{ matrix.suite.name }}: Benchmark tests in progress'
+    needs: select-suites
+    if: >-
+      github.event_name == 'pull_request' &&
+      needs.select-suites.outputs.suites != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.select-suites.outputs.suites) }}
+    steps:
+      - name: Post benchmark status
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          SUITE: ${{ matrix.suite.id }}
+          SUITE_NAME: ${{ matrix.suite.name }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const marker = `<!-- benchmark-comparison-${process.env.SUITE} -->`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const params = { ...context.repo, issue_number: pr.number };
+            const comments = await github.paginate(github.rest.issues.listComments, params);
+            const previous = comments.find((comment) => comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            const body = [
+              marker,
+              `## ${process.env.SUITE_NAME} benchmark`,
+              'Benchmark tests are in progress.',
+              `[Workflow run](${runUrl}).`,
+            ].join('\n\n');
+            await core.summary.addRaw(body).write();
+            if (pr.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.notice('Fork PR tokens cannot write comments; benchmark status is available in this job summary.');
+              return;
+            }
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...params, body });
+            }
 
   # Look up the head dataset cache and provide its key to benchmark jobs.
   check-head-datasets:
@@ -326,6 +374,7 @@ jobs:
     needs:
       [
         select-suites,
+        announce-pr-benchmarks,
         check-head-datasets,
         prepare-head-datasets,
         check-base-datasets,
@@ -479,6 +528,7 @@ jobs:
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const body = [
               marker,
+              `<!-- benchmark-complete-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT} -->`,
               fs.readFileSync('comparison.md', 'utf8'),
               `Base: ${pr.base.sha}. PR: ${pr.head.sha}. [Workflow run](${runUrl}).`,
             ].join('\n');
@@ -490,6 +540,72 @@ jobs:
             const params = { ...context.repo, issue_number: pr.number };
             const comments = await github.paginate(github.rest.issues.listComments, params);
             const previous = comments.find((comment) => comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...params, body });
+            }
+
+  report-pr-benchmark-failure:
+    name: '${{ matrix.suite.name }}: Report benchmark failure'
+    needs:
+      [
+        select-suites,
+        announce-pr-benchmarks,
+        check-head-datasets,
+        prepare-head-datasets,
+        check-base-datasets,
+        prepare-base-datasets,
+        benchmark-pr,
+        compare-pr,
+      ]
+    if: >-
+      ${{ always() &&
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      needs.select-suites.outputs.suites != '[]' &&
+      needs.select-suites.result == 'success' &&
+      (needs.check-head-datasets.result == 'failure' ||
+      needs.prepare-head-datasets.result == 'failure' ||
+      needs.check-base-datasets.result == 'failure' ||
+      needs.prepare-base-datasets.result == 'failure' ||
+      needs.benchmark-pr.result == 'failure' ||
+      needs.compare-pr.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.select-suites.outputs.suites) }}
+    steps:
+      - name: Post benchmark failure
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          SUITE: ${{ matrix.suite.id }}
+          COMPARE_RESULT: ${{ needs.compare-pr.result }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const marker = `<!-- benchmark-comparison-${process.env.SUITE} -->`;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const params = { ...context.repo, issue_number: pr.number };
+            const comments = await github.paginate(github.rest.issues.listComments, params);
+            const previous = comments.find((comment) => comment.user?.type === 'Bot' && comment.body?.includes(marker));
+            if (process.env.COMPARE_RESULT === 'failure' &&
+                previous?.body?.includes(`<!-- benchmark-complete-${context.runId}-${process.env.GITHUB_RUN_ATTEMPT} -->`)) {
+              return;
+            }
+            const body = [
+              marker,
+              'Job failed.',
+              `[Workflow run](${runUrl}).`,
+            ].join('\n\n');
+            await core.summary.addRaw(body).write();
+            if (pr.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.notice('Fork PR tokens cannot write comments; benchmark failure is available in this job summary.');
+              return;
+            }
             if (previous) {
               await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
             } else {

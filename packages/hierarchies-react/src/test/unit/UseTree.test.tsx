@@ -3,7 +3,12 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { collect, createAsyncIterator, ResolvablePromise, throwingAsyncIterator } from "presentation-test-utilities";
+import {
+  collect,
+  createAsyncIterator,
+  createNeverResolvingPromise,
+  throwingAsyncIterator,
+} from "presentation-test-utilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BeEvent } from "@itwin/core-bentley";
 import {
@@ -150,8 +155,8 @@ describe("useTree", () => {
     });
 
     const searchTree = await HierarchySearchTree.createFromPathsList([[{ id: "0x1", className: "Schema.Class" }]]);
-    const promise = new ResolvablePromise<HierarchySearchTree[]>();
-    const getSearchPaths = async () => promise;
+    const searchPaths = Promise.withResolvers<HierarchySearchTree[]>();
+    const getSearchPaths = async () => searchPaths.promise;
 
     const { result } = renderHook(useTree, { initialProps: { ...initialProps, getSearchPaths } });
 
@@ -160,9 +165,7 @@ describe("useTree", () => {
       expect(treeRenderProps).toBeUndefined();
     });
 
-    await act(async () => {
-      await promise.resolve(searchTree);
-    });
+    searchPaths.resolve(searchTree);
 
     await waitFor(() => {
       const treeRenderProps = getTreeRendererProps(result.current);
@@ -192,30 +195,32 @@ describe("useTree", () => {
       },
     }));
 
-    const promise = new ResolvablePromise<HierarchySearchTree[]>();
+    const searchPaths = Promise.withResolvers<HierarchySearchTree[]>();
     const { result, rerender } = renderHook(useTree, {
-      initialProps: { getHierarchyProvider: () => customHierarchyProvider, getSearchPaths: () => promise },
+      initialProps: {
+        getHierarchyProvider: () => customHierarchyProvider,
+        getSearchPaths: async () => searchPaths.promise,
+      },
     });
     await waitFor(() => {
       expect(getNodesCallCount).to.eq(0);
       expect(result.current.isLoading).toBe(true);
     });
-    await waitFor(async () => {
-      await promise.resolve([]);
+    searchPaths.resolve([]);
+    await waitFor(() => {
       expect(getNodesCallCount).to.eq(1);
       expect(result.current.isLoading).toBe(false);
     });
     let treeRenderProps = getTreeRendererProps(result.current);
     expect(treeRenderProps?.rootNodes).toHaveLength(2);
 
-    rerender({ getHierarchyProvider: () => customHierarchyProvider, getSearchPaths: () => promise });
+    rerender({ getHierarchyProvider: () => customHierarchyProvider, getSearchPaths: async () => searchPaths.promise });
     await waitFor(() => {
       expect(getNodesCallCount).to.eq(1);
       expect(result.current.isLoading).toBe(true);
     });
 
-    await waitFor(async () => {
-      await promise.resolve([]);
+    await waitFor(() => {
       expect(result.current.isLoading).toBe(false);
     });
     treeRenderProps = getTreeRendererProps(result.current);
@@ -227,11 +232,11 @@ describe("useTree", () => {
       return createAsyncIterator(props.parentNode === undefined ? [createTestHierarchyNode({ id: "root-1" })] : []);
     });
 
-    const promise = new ResolvablePromise<HierarchySearchTree[]>();
+    const searchPaths = createNeverResolvingPromise<HierarchySearchTree[]>();
     let signal: AbortSignal | undefined;
     const getSearchPaths = async ({ abortSignal }: { abortSignal: AbortSignal }) => {
       signal = abortSignal;
-      return promise;
+      return searchPaths;
     };
 
     const { result, unmount } = renderHook(useTree, { initialProps: { ...initialProps, getSearchPaths } });
@@ -250,8 +255,8 @@ describe("useTree", () => {
       return createAsyncIterator(props.parentNode === undefined ? [createTestHierarchyNode({ id: "root-1" })] : []);
     });
 
-    const promise = new ResolvablePromise<HierarchySearchTree[] | undefined>();
-    const getSearchPaths = async () => promise;
+    const searchPaths = Promise.withResolvers<HierarchySearchTree[] | undefined>();
+    const getSearchPaths = async () => searchPaths.promise;
 
     const { result } = renderHook(useTree, { initialProps: { ...initialProps, getSearchPaths } });
 
@@ -260,9 +265,7 @@ describe("useTree", () => {
       expect(treeRenderProps).toBeUndefined();
     });
 
-    await act(async () => {
-      await promise.resolve(undefined);
-    });
+    searchPaths.resolve(undefined);
 
     await waitFor(() => {
       const treeRenderProps = getTreeRendererProps(result.current);
@@ -291,8 +294,8 @@ describe("useTree", () => {
       return createAsyncIterator([]);
     });
 
-    const promise1 = new ResolvablePromise<HierarchySearchTree[]>();
-    const getSearchPaths1 = vi.fn().mockImplementation(async () => promise1);
+    const searchPaths1 = Promise.withResolvers<HierarchySearchTree[]>();
+    const getSearchPaths1 = vi.fn().mockImplementation(async () => searchPaths1.promise);
 
     const { result, rerender } = renderHook(useTree, {
       initialProps: { ...initialProps, getSearchPaths: getSearchPaths1 },
@@ -305,8 +308,8 @@ describe("useTree", () => {
       expect(hierarchyProvider.setHierarchySearch).not.toHaveBeenCalled();
     });
 
-    const promise2 = new ResolvablePromise<HierarchySearchTree[]>();
-    const getSearchPaths2 = vi.fn().mockImplementation(async () => promise2);
+    const searchPaths2 = Promise.withResolvers<HierarchySearchTree[]>();
+    const getSearchPaths2 = vi.fn().mockImplementation(async () => searchPaths2.promise);
 
     rerender({ ...initialProps, getSearchPaths: getSearchPaths2 });
 
@@ -317,9 +320,7 @@ describe("useTree", () => {
       expect(hierarchyProvider.setHierarchySearch).not.toHaveBeenCalled();
     });
 
-    await act(async () => {
-      await promise2.resolve(searchTree2);
-    });
+    searchPaths2.resolve(searchTree2);
 
     await waitFor(() => {
       const treeRenderProps = getTreeRendererProps(result.current);
@@ -329,7 +330,8 @@ describe("useTree", () => {
     });
 
     await act(async () => {
-      await promise1.resolve(searchTree1);
+      searchPaths1.resolve(searchTree1);
+      await searchPaths1.promise;
     });
 
     await waitFor(() => {

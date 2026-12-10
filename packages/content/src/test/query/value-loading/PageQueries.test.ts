@@ -349,7 +349,7 @@ describe("buildValueQuery", () => {
   it("restricts the group to a page of ids via an IdSet join", () => {
     const baseQuery = createBaseQueryGroup();
     const projection = createProjection();
-    const query = buildValueQuery({ baseQuery, projection, ids: ["0x1", "0x2"] });
+    const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x1", "0x2"] });
 
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
@@ -363,5 +363,28 @@ describe("buildValueQuery", () => {
       `),
     );
     expect(query.bindings).to.deep.equal({ ["pres_page_ids"]: { type: "idset", value: ["0x1", "0x2"] } });
+  });
+
+  it("reuses the target IdSet for the supplied page IDs", () => {
+    const baseQuery = createBaseQueryGroup({
+      from: "FROM IdSet(:pres_TargetInstanceIds) [pres_TargetInstanceIds]",
+      joins: "CROSS JOIN [Schema].[A] [this] ON [this].[ECInstanceId] = [pres_TargetInstanceIds].[id]",
+      where: "WHERE [this].[Code] = :code",
+      bindings: {
+        pres_TargetInstanceIds: { type: "idset", value: ["0x1", "0x2"] },
+        code: { type: "string", value: "A" },
+      },
+      instanceIds: { binding: "pres_TargetInstanceIds", ids: new Set(["0x1", "0x2"]) },
+    });
+    const projection = createProjection();
+    const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x2"] });
+
+    expect(query.ecsql).toBe(
+      `${projection.clauses.select} ${baseQuery.parts.from} ${baseQuery.parts.joins} ${baseQuery.parts.where}`,
+    );
+    expect(query.bindings).toEqual({
+      pres_TargetInstanceIds: { type: "idset", value: ["0x2"] },
+      code: { type: "string", value: "A" },
+    });
   });
 });

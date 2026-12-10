@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { ResolvablePromise } from "presentation-test-utilities";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PropertyValueFormat as AbstractPropertyValueFormat } from "@itwin/appui-abstract";
 import { UiComponents } from "@itwin/components-react";
@@ -21,7 +20,6 @@ import {
   createTestPropertiesContentField,
 } from "../_helpers/Content.js";
 import {
-  act,
   getAllByRole,
   getByPlaceholderText,
   getByRole,
@@ -491,9 +489,9 @@ describe("PresentationInstanceFilterDialog", () => {
   });
 
   it("renders spinner while loading descriptor", async () => {
-    const propertiesSourcePromise = new ResolvablePromise<PresentationInstanceFilterPropertiesSource>();
+    const pendingPropertiesSource = Promise.withResolvers<PresentationInstanceFilterPropertiesSource>();
     // simulate long loading descriptor
-    const propertiesSourceGetter = async () => propertiesSourcePromise;
+    const propertiesSourceGetter = async () => pendingPropertiesSource.promise;
 
     const { baseElement } = render(
       <PresentationInstanceFilterDialog
@@ -509,9 +507,7 @@ describe("PresentationInstanceFilterDialog", () => {
       expect(baseElement.querySelector(".presentation-instance-filter-dialog-progress")).not.toBeNull();
     });
 
-    await act(async () => {
-      await propertiesSourcePromise.resolve(propertiesSource);
-    });
+    pendingPropertiesSource.resolve(propertiesSource);
 
     await waitFor(() => {
       expect(baseElement.querySelector(".presentation-instance-filter-dialog-progress")).toBeNull();
