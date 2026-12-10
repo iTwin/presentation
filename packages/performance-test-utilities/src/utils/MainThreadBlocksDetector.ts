@@ -3,7 +3,6 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { setInterval } from "timers/promises";
 import { SortedArray } from "@itwin/core-bentley";
 import { LOGGER } from "./Logging.js";
 
@@ -53,7 +52,8 @@ export class MainThreadBlocksDetector {
       this._samples.clear();
 
       let lastTime = new Date();
-      for await (const _ of setInterval(interval)) {
+      do {
+        await new Promise((resolve) => setTimeout(resolve, interval));
         const currentTime = new Date();
         const lateAmount = currentTime.getTime() - lastTime.getTime() - interval;
         if (lateAmount > threshold) {
@@ -64,11 +64,7 @@ export class MainThreadBlocksDetector {
           log(() => `[${currentTime.toISOString()}] Ping`);
         }
         lastTime = new Date();
-
-        if (!this._promise) {
-          break;
-        }
-      }
+      } while (this._promise);
     };
 
     if (this._promise) {

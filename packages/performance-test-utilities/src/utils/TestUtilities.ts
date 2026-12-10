@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { it, type TaskMeta } from "vitest";
+import { inject, it, type TaskMeta } from "vitest";
 import { MainThreadBlocksDetector, type Summary } from "./MainThreadBlocksDetector.js";
 
 export interface RunOptions<TContext> {
@@ -32,12 +32,11 @@ export function run<T>(props: RunOptions<T>): void {
     return;
   }
 
-  // Number of times the measured section is run; the fastest run is reported. A single setup/cleanup is
-  // shared across all iterations. Best-of-N guards against the occasional slow run; defaults to 1 so CI
-  // time is unchanged unless explicitly increased via the `BENCHMARK_ITERATIONS` environment variable.
-  const iterations = Math.max(1, Number.parseInt(process.env.BENCHMARK_ITERATIONS ?? "1", 10) || 1);
-
   const testFunc = async ({ task }: { task: { meta: TaskMeta } }) => {
+    // Number of times the measured section is run; the fastest run is reported. A single setup/cleanup is
+    // shared across all iterations. Best-of-N guards against the occasional slow run; defaults to 1 so CI
+    // time is unchanged unless explicitly increased via the `BENCHMARK_ITERATIONS` environment variable.
+    const iterations = inject("benchmarkIterations");
     const value = await props.setup();
     try {
       let bestDuration = Number.POSITIVE_INFINITY;
@@ -52,9 +51,9 @@ export function run<T>(props: RunOptions<T>): void {
         // Scavenge an order of magnitude costlier - a slow-GC regime that, once entered, persists for
         // the rest of the worker's life and produces a bimodal ~1.5-2x run-to-run variance. Starting
         // each measurement from a clean heap prevents the worker from ever tipping into that regime.
-        // Requires running node with `--expose-gc` (set by `performanceTestProjectOptions`);
-        // `global.gc` is left undefined otherwise, so this is a no-op.
-        global.gc?.();
+        // Requires `--expose-gc` (set by `performanceTestProjectOptions`; browsers need `--js-flags=--expose-gc`);
+        // `gc` is left undefined otherwise, so this is a no-op.
+        globalThis.gc?.();
 
         const start = Date.now();
         blockHandler.start();

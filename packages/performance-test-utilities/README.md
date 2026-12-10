@@ -32,7 +32,7 @@ To add performance tests to a package:
 
 ## Measurement
 
-The [test runner](./src/utils/TestUtilities.ts) measures the `test` callback, including its assertions. Dataset initialization, `setup`, and `cleanup` are outside the measurement. Test files run sequentially, as set by the [project options](./src/config/PerformanceTestProject.ts). Browser tests can't use the test runner and set `task.meta.duration` themselves; `BENCHMARK_ITERATIONS` doesn't apply to them.
+The [test runner](./src/utils/TestUtilities.ts) measures the `test` callback, including its assertions. Dataset initialization, `setup`, and `cleanup` are outside the measurement. Test files run sequentially, as set by the [project options](./src/config/PerformanceTestProject.ts).
 
 By default, each test runs once. Set `BENCHMARK_ITERATIONS=3` to report the fastest of three iterations and its blocking measurements. Setup and cleanup run only once, so each measured callback must repeat the intended work rather than return a cached result. The Node configuration enables explicit garbage collection, which runs before each timed iteration.
 

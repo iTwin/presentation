@@ -50,7 +50,8 @@ export default defineConfig({
       {
         // measure the same React Compiler output as the published build
         plugins: [react(), babel({ presets: [reactCompilerPreset({ target: "18" })] })],
-        optimizeDeps: { include: ["@mui/material"] },
+        // `@itwin/core-backend` is only loaded by Node test setups
+        optimizeDeps: { include: ["@mui/material"], exclude: ["@itwin/core-backend"] },
         test: {
           ...performanceTestProjectOptions,
           name: "hierarchies-react-performance",
