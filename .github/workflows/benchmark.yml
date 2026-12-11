@@ -181,6 +181,8 @@ jobs:
       # Cache key of the base revision datasets, restored from `./.benchmark-base/packages/performance-test-utilities/datasets/*.bim`.
       key: ${{ steps.key.outputs.key }}
       cache-hit: ${{ steps.lookup.outputs.cache-hit }}
+      # 'false' when the base revision predates the dataset generators, so it has no benchmarks that use them.
+      has-generators: ${{ steps.generators.outputs.has-generators }}
     steps:
       - name: Checkout base revision
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -188,6 +190,12 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: .benchmark-base
           persist-credentials: false
+
+      - name: Check dataset generators
+        id: generators
+        run: printf 'has-generators=%s\n' "$HAS_GENERATORS" >> "$GITHUB_OUTPUT"
+        env:
+          HAS_GENERATORS: ${{ hashFiles('./.benchmark-base/packages/performance-test-utilities/package.json') != '' }}
 
       - name: Export cache key
         id: key
@@ -210,6 +218,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       needs.select-suites.outputs.needs-datasets == 'true' &&
+      needs.check-base-datasets.outputs.has-generators == 'true' &&
       needs.check-base-datasets.outputs.cache-hit != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -236,7 +245,6 @@ jobs:
         working-directory: .benchmark-base
         run: pnpm install --frozen-lockfile
 
-      # No-ops when the base revision predates the package.
       - name: Build dataset generators
         working-directory: .benchmark-base
         run: pnpm lage build --to presentation-performance-test-utilities
