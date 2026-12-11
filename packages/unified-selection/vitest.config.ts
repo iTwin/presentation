@@ -2,13 +2,22 @@
  * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
+
+import { performanceTestProjectOptions } from "presentation-performance-test-utilities/config";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    name: "Unified-selection tests",
-    include: ["src/test/**/*.test.ts"],
-    mockReset: true,
+    projects: [
+      { test: { name: "unified-selection-unit", include: ["src/test/unit/**/*.test.ts"], mockReset: true } },
+      {
+        test: {
+          ...performanceTestProjectOptions,
+          name: "unified-selection-performance",
+          setupFiles: ["./src/test/performance/setup.ts"],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/unified-selection/**/*.ts"],

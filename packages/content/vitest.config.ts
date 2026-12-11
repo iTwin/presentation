@@ -3,17 +3,31 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { performanceTestProjectOptions } from "presentation-performance-test-utilities/config";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    name: "Content tests",
-    include: ["src/test/**/*.test.ts"],
-    testTimeout: 60000,
-    env: { NODE_ENV: "development" },
-    restoreMocks: true,
-    clearMocks: true,
-    mockReset: true,
+    projects: [
+      {
+        test: {
+          name: "content-unit",
+          include: ["src/test/unit/**/*.test.ts"],
+          testTimeout: 60000,
+          env: { NODE_ENV: "development" },
+          restoreMocks: true,
+          clearMocks: true,
+          mockReset: true,
+        },
+      },
+      {
+        test: {
+          ...performanceTestProjectOptions,
+          name: "content-performance",
+          setupFiles: ["./src/test/performance/setup.ts"],
+        },
+      },
+    ],
     coverage: {
       provider: "v8",
       include: ["src/content/**/*.ts"],

@@ -22,10 +22,13 @@ jobs:
     if: '!github.event.pull_request.draft'
     runs-on: ubuntu-latest
     outputs:
-      # [{ id, name, shards: [{ index, files }] }]; files is a space-separated list.
+      # [{ id, name, packageName, packageDir, needsBrowser, needsDatasets, shards: [{ index, files }] }]; files is a
+      # space-separated list of paths relative to `packageDir`.
       suites: ${{ steps.changes.outputs.suites }}
-      # The same shards flattened for job matrices: [{ suite: { id, name }, index, files }].
+      # The same shards flattened for job matrices: [{ suite: { id, name, packageName, packageDir, needsBrowser, needsDatasets }, index, files }].
       shards: ${{ steps.shards.outputs.shards }}
+      # 'true' when any selected suite needs the datasets.
+      needs-datasets: ${{ steps.changes.outputs.needs-datasets }}
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -49,7 +52,7 @@ jobs:
       - name: Create shard matrix
         id: shards
         run: |
-          shards=$(jq -c '[.[] | {id, name} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
+          shards=$(jq -c '[.[] | {id, name, packageName, packageDir, needsBrowser, needsDatasets} as $suite | .shards[] | {suite: $suite, index, files}]' <<< "$SUITES")
           printf 'shards=%s\n' "$shards" >> "$GITHUB_OUTPUT"
         env:
           SUITES: ${{ steps.changes.outputs.suites }}
@@ -102,10 +105,10 @@ jobs:
   check-head-datasets:
     name: Check head dataset cache
     needs: select-suites
-    if: needs.select-suites.outputs.suites != '[]'
+    if: needs.select-suites.outputs.needs-datasets == 'true'
     runs-on: ubuntu-latest
     outputs:
-      # Cache key of the head revision datasets, restored from `./apps/performance-tests/datasets/*.bim`.
+      # Cache key of the head revision datasets, restored from `./packages/performance-test-utilities/datasets/*.bim`.
       key: ${{ steps.key.outputs.key }}
       cache-hit: ${{ steps.lookup.outputs.cache-hit }}
     steps:
@@ -118,13 +121,13 @@ jobs:
         id: key
         run: printf 'key=performance-test-datasets-%s\n' "$KEY" >> "$GITHUB_OUTPUT"
         env:
-          KEY: ${{ hashFiles('./apps/performance-tests/src/util/Datasets.ts', './apps/performance-tests/src/util/IModelUtilities.ts', './packages/test-utilities/src/**', './pnpm-lock.yaml') }}
+          KEY: ${{ hashFiles('./packages/performance-test-utilities/src/datasets/**', './packages/test-utilities/src/**', './pnpm-lock.yaml') }}
 
       - name: Check datasets cache
         id: lookup
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./apps/performance-tests/datasets/*.bim
+          path: ./packages/performance-test-utilities/datasets/*.bim
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
 
@@ -133,7 +136,7 @@ jobs:
     name: Prepare head datasets
     needs: [select-suites, check-head-datasets]
     if: >-
-      needs.select-suites.outputs.suites != '[]' &&
+      needs.select-suites.outputs.needs-datasets == 'true' &&
       needs.check-head-datasets.outputs.cache-hit != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -154,16 +157,16 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build benchmark tests
-        run: pnpm lage build --to presentation-performance-tests
+      - name: Build dataset generators
+        run: pnpm lage build --to presentation-performance-test-utilities
 
       - name: Generate datasets
-        run: pnpm --dir apps/performance-tests prepare:datasets
+        run: pnpm --dir packages/performance-test-utilities prepare:datasets
 
       - name: Save datasets
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./apps/performance-tests/datasets/*.bim
+          path: ./packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-head-datasets.outputs.key }}
 
   # Look up the base dataset cache and provide its key to benchmark jobs.
@@ -172,12 +175,14 @@ jobs:
     needs: select-suites
     if: >-
       github.event_name == 'pull_request' &&
-      needs.select-suites.outputs.suites != '[]'
+      needs.select-suites.outputs.needs-datasets == 'true'
     runs-on: ubuntu-latest
     outputs:
-      # Cache key of the base revision datasets, restored from `./.benchmark-base/apps/performance-tests/datasets/*.bim`.
+      # Cache key of the base revision datasets, restored from `./.benchmark-base/packages/performance-test-utilities/datasets/*.bim`.
       key: ${{ steps.key.outputs.key }}
       cache-hit: ${{ steps.lookup.outputs.cache-hit }}
+      # 'false' when the base revision predates the dataset generators, so it has no benchmarks that use them.
+      has-generators: ${{ steps.generators.outputs.has-generators }}
     steps:
       - name: Checkout base revision
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -186,17 +191,23 @@ jobs:
           path: .benchmark-base
           persist-credentials: false
 
+      - name: Check dataset generators
+        id: generators
+        run: printf 'has-generators=%s\n' "$HAS_GENERATORS" >> "$GITHUB_OUTPUT"
+        env:
+          HAS_GENERATORS: ${{ hashFiles('./.benchmark-base/packages/performance-test-utilities/package.json') != '' }}
+
       - name: Export cache key
         id: key
         run: printf 'key=performance-test-datasets-%s\n' "$KEY" >> "$GITHUB_OUTPUT"
         env:
-          KEY: ${{ hashFiles('./.benchmark-base/apps/performance-tests/src/util/Datasets.ts', './.benchmark-base/apps/performance-tests/src/util/IModelUtilities.ts', './.benchmark-base/packages/test-utilities/src/**', './.benchmark-base/pnpm-lock.yaml') }}
+          KEY: ${{ hashFiles('./.benchmark-base/packages/performance-test-utilities/src/datasets/**', './.benchmark-base/packages/test-utilities/src/**', './.benchmark-base/pnpm-lock.yaml') }}
 
       - name: Check datasets cache
         id: lookup
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./.benchmark-base/apps/performance-tests/datasets/*.bim
+          path: ./.benchmark-base/packages/performance-test-utilities/datasets/*.bim
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
 
@@ -206,7 +217,8 @@ jobs:
     needs: [select-suites, check-base-datasets]
     if: >-
       github.event_name == 'pull_request' &&
-      needs.select-suites.outputs.suites != '[]' &&
+      needs.select-suites.outputs.needs-datasets == 'true' &&
+      needs.check-base-datasets.outputs.has-generators == 'true' &&
       needs.check-base-datasets.outputs.cache-hit != 'true'
     runs-on: ubuntu-latest
     steps:
@@ -233,18 +245,18 @@ jobs:
         working-directory: .benchmark-base
         run: pnpm install --frozen-lockfile
 
-      - name: Build benchmark tests
+      - name: Build dataset generators
         working-directory: .benchmark-base
-        run: pnpm lage build --to presentation-performance-tests
+        run: pnpm lage build --to presentation-performance-test-utilities
 
       - name: Generate datasets
         working-directory: .benchmark-base
-        run: pnpm --dir apps/performance-tests prepare:datasets
+        run: pnpm --filter presentation-performance-test-utilities run prepare:datasets
 
       - name: Save datasets
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./.benchmark-base/apps/performance-tests/datasets/*.bim
+          path: ./.benchmark-base/packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-base-datasets.outputs.key }}
 
   # Run master/manual benchmarks without comparing against a second checkout.
@@ -256,7 +268,7 @@ jobs:
       github.event_name != 'pull_request' &&
       needs.select-suites.outputs.suites != '[]' &&
       needs.select-suites.result == 'success' &&
-      needs.check-head-datasets.result == 'success' &&
+      (needs.check-head-datasets.result == 'success' || needs.check-head-datasets.result == 'skipped') &&
       (needs.prepare-head-datasets.result == 'success' || needs.prepare-head-datasets.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
@@ -282,19 +294,29 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build benchmark tests
-        run: pnpm lage build --to presentation-performance-tests
+        run: pnpm lage build --to "$PACKAGE_NAME"
+        env:
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
+
+      - name: Install browsers
+        if: matrix.shard.suite.needsBrowser
+        run: pnpm --dir "$PACKAGE_DIR" install-browsers
+        env:
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
 
       - name: Restore datasets
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./apps/performance-tests/datasets/*.bim
+          path: ./packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-head-datasets.outputs.key }}
 
       - name: Run benchmark tests
         run: |
           mkdir -p benchmark-results/head
-          pnpm --dir apps/performance-tests test $TEST_FILES --allowOnly=false
+          pnpm --dir "$PACKAGE_DIR" test:performance $TEST_FILES --allowOnly=false
         env:
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
           TEST_FILES: ${{ matrix.shard.files }}
           BENCHMARK_ITERATIONS: '3'
           BENCHMARK_OUTPUT_PATH: ${{ github.workspace }}/benchmark-results/head/${{ matrix.shard.suite.id }}-benchmark-shard-${{ matrix.shard.index }}.json
@@ -357,14 +379,14 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           name: benchmark
-          path: ./apps/performance-tests
+          path: .
 
       - name: Store benchmark result
         uses: JonasDov/github-action-benchmark@04d30c72aa7aad091b58aacbb6c182ebb2ecb6c0
         with:
           name: Performance benchmark
           tool: 'customSmallerIsBetter'
-          output-file-path: ./apps/performance-tests/benchmark.json
+          output-file-path: ./benchmark.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           auto-push: true
 
@@ -385,9 +407,9 @@ jobs:
       github.event_name == 'pull_request' &&
       needs.select-suites.outputs.suites != '[]' &&
       needs.select-suites.result == 'success' &&
-      needs.check-head-datasets.result == 'success' &&
+      (needs.check-head-datasets.result == 'success' || needs.check-head-datasets.result == 'skipped') &&
       (needs.prepare-head-datasets.result == 'success' || needs.prepare-head-datasets.result == 'skipped') &&
-      needs.check-base-datasets.result == 'success' &&
+      (needs.check-base-datasets.result == 'success' || needs.check-base-datasets.result == 'skipped') &&
       (needs.prepare-base-datasets.result == 'success' || needs.prepare-base-datasets.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
@@ -422,7 +444,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build benchmark tests
-        run: pnpm lage build --to presentation-performance-tests
+        run: pnpm lage build --to "$PACKAGE_NAME"
+        env:
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
 
       - name: Install base dependencies
         working-directory: .benchmark-base
@@ -430,26 +454,40 @@ jobs:
 
       - name: Build base benchmark tests
         working-directory: .benchmark-base
-        run: pnpm lage build --to presentation-performance-tests
+        run: pnpm lage build --to "$PACKAGE_NAME"
+        env:
+          PACKAGE_NAME: ${{ matrix.shard.suite.packageName }}
+
+      - name: Install browsers
+        if: matrix.shard.suite.needsBrowser
+        # The base revision may not have the script yet.
+        run: |
+          pnpm --dir "$PACKAGE_DIR" install-browsers
+          pnpm --dir ".benchmark-base/$PACKAGE_DIR" run --if-present install-browsers
+        env:
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
 
       - name: Restore head datasets
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./apps/performance-tests/datasets/*.bim
+          path: ./packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-head-datasets.outputs.key }}
 
       - name: Restore base datasets
+        if: matrix.shard.suite.needsDatasets
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          path: ./.benchmark-base/apps/performance-tests/datasets/*.bim
+          path: ./.benchmark-base/packages/performance-test-utilities/datasets/*.bim
           key: ${{ needs.check-base-datasets.outputs.key }}
 
       - name: Run alternating base and PR benchmarks
         run: |
-          node apps/performance-tests/tools/BenchmarkComparison.ts run \
-            "$GITHUB_WORKSPACE/.benchmark-base" "$GITHUB_WORKSPACE" \
+          node packages/performance-test-utilities/tools/BenchmarkComparison.ts run \
+            "$GITHUB_WORKSPACE/.benchmark-base" "$GITHUB_WORKSPACE" "$PACKAGE_DIR" \
             "$GITHUB_WORKSPACE/benchmark-results" "$RESULT_NAME" $TEST_FILES
         env:
+          PACKAGE_DIR: ${{ matrix.shard.suite.packageDir }}
           TEST_FILES: ${{ matrix.shard.files }}
           RESULT_NAME: ${{ matrix.shard.suite.id }}-benchmark-shard-${{ matrix.shard.index }}
 
@@ -510,7 +548,7 @@ jobs:
 
       - name: Compare same-runner benchmark results
         run: |
-          node apps/performance-tests/tools/BenchmarkComparison.ts report \
+          node packages/performance-test-utilities/tools/BenchmarkComparison.ts report \
             "$SUITE_NAME" "$SUITE-base-benchmark.json" "$SUITE-head-benchmark.json" comparison.md
         env:
           SUITE: ${{ matrix.suite.id }}

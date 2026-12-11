@@ -106,6 +106,6 @@
     "dependabot.yml",
     "apps/content-equivalence-tests/imodels.json",
     "apps/content-equivalence-tests/output",
-    "apps/performance-tests/datasets"
+    "packages/performance-test-utilities/datasets"
   ]
 }

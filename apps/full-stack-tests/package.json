@@ -11,7 +11,6 @@
     "lint": "oxlint src",
     "lint:no-internal": "eslint \"./src/**/*.{ts,tsx}\"",
     "test": "vitest run",
-    "test:watch": "vitest",
     "docs": "betools extract --fileExt=ts,tsx --extractFrom=./src --recursive --out=./build/docs/extract"
   },
   "devDependencies": {

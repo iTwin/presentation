@@ -36,7 +36,6 @@
     "lint": "oxlint src",
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
     "test": "vitest run",
-    "test:watch": "vitest",
     "extract-api": "betools extract-api --entry=lib/presentation-core-interop --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",
     "check-internal": "node ../../scripts/checkInternal.js --apiSummary ./api/presentation-core-interop.api.md",
     "update-extractions": "node ../../scripts/updateExtractions.js --targets=./README.md",

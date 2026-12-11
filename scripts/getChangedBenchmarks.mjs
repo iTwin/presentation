@@ -4,59 +4,72 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Writes the benchmark suites affected by changes between `BASE_SHA` and `HEAD_SHA` to a GitHub Actions output.
+ * Writes the benchmark suites affected by changes between `BASE_SHA` and `HEAD_SHA`, and whether any of them needs the
+ * datasets, to GitHub Actions outputs.
  * All suites are selected when `BASE_SHA` is not set (e.g. manual runs).
  * Each suite contains its shard assignments, shared between base and head for PR comparisons.
  */
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, globSync } from "node:fs";
+import { appendFileSync, globSync, readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 
+// Package files that can affect benchmarks: everything except unit and component tests.
+const PACKAGE_FILES =
+  "{src/!(test)/**,src/*.ts,src/test/performance/**,package.json,tsconfig*.json,types.d.ts,vitest.config.ts}";
+
 const COMMON_PATHS = [
-  "apps/performance-tests/package.json",
-  "apps/performance-tests/tsconfig.json",
-  "apps/performance-tests/vitest.config.ts",
-  "apps/performance-tests/src/setup.ts",
-  "apps/performance-tests/src/util/**",
-  "apps/performance-tests/tools/**",
-  "packages/{core-interop,shared,test-utilities}/{src/**,package.json,tsconfig*.json,types.d.ts}",
+  ".github/workflows/benchmark.yml",
   "package.json",
+  `packages/{core-interop,shared,test-utilities}/${PACKAGE_FILES}`,
+  "packages/performance-test-utilities/{src/**,tools/**,package.json,tsconfig.json}",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
-  "tsconfig.json",
-  ".github/workflows/benchmark.yml",
   "scripts/getChangedBenchmarks.mjs",
+  "tsconfig.json",
 ];
 
 const SUITES = [
-  // `shards` is the number of parallel jobs to split the suite's test files across.
+  // Each suite runs the `src/test/performance` tests of the package in `packageDir` across `shards` parallel jobs.
   {
     id: "content",
     name: "Content",
+    packageDir: "packages/content",
     shards: 8,
-    paths: [
-      "apps/performance-tests/src/content/**",
-      "packages/content/{src/**,package.json,tsconfig*.json,types.d.ts}",
-    ],
+    needsDatasets: true,
+    paths: [`packages/content/${PACKAGE_FILES}`],
   },
   {
     id: "hierarchies",
     name: "Hierarchies",
+    packageDir: "packages/hierarchies",
     shards: 4,
-    paths: [
-      "apps/performance-tests/src/hierarchies/**",
-      "packages/{hierarchies,tree-definitions}/{src/**,package.json,tsconfig*.json,types.d.ts}",
-    ],
+    needsDatasets: true,
+    paths: [`packages/hierarchies/${PACKAGE_FILES}`],
+  },
+  {
+    id: "hierarchies-react",
+    name: "Hierarchies React",
+    packageDir: "packages/hierarchies-react",
+    shards: 1,
+    needsBrowser: true,
+    paths: [`packages/hierarchies-react/${PACKAGE_FILES}`],
+  },
+  {
+    id: "tree-definitions",
+    name: "Tree definitions",
+    packageDir: "packages/tree-definitions",
+    shards: 1,
+    needsDatasets: true,
+    paths: [`packages/{hierarchies,tree-definitions}/${PACKAGE_FILES}`],
   },
   {
     id: "unified-selection",
     name: "Unified selection",
+    packageDir: "packages/unified-selection",
     shards: 2,
-    paths: [
-      "apps/performance-tests/src/unified-selection/**",
-      "packages/unified-selection/{src/**,package.json,tsconfig*.json,types.d.ts}",
-    ],
+    needsDatasets: true,
+    paths: [`packages/unified-selection/${PACKAGE_FILES}`],
   },
 ];
 
@@ -68,7 +81,7 @@ if (base && !/^0+$/.test(base)) {
   try {
     changedFiles = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", range], { encoding: "utf8" })
       .split("\0")
-      .filter((file) => file && !matchesGlob(file, "packages/*/src/test/**"));
+      .filter(Boolean);
   } catch (error) {
     if (eventName !== "push") {
       throw error;
@@ -80,14 +93,14 @@ if (base && !/^0+$/.test(base)) {
 const suites = SUITES.filter(
   ({ paths }) =>
     !changedFiles || changedFiles.some((file) => [...COMMON_PATHS, ...paths].some((glob) => matchesGlob(file, glob))),
-).map(({ id, name, shards: requestedShards }) => {
-  const directory = `apps/performance-tests/src/${id}`;
-  const headFiles = globSync(`${directory}/**/*.test.ts`);
+).map(({ id, name, packageDir, shards: requestedShards, needsBrowser = false, needsDatasets = false }) => {
+  const testsDirectory = `${packageDir}/src/test/performance`;
+  const headFiles = globSync(`${testsDirectory}/**/*.test.{ts,tsx}`);
   const baseFiles =
     eventName === "pull_request" && base
-      ? execFileSync("git", ["ls-tree", "-r", "--name-only", base, "--", directory], { encoding: "utf8" })
+      ? execFileSync("git", ["ls-tree", "-r", "--name-only", base, "--", testsDirectory], { encoding: "utf8" })
           .split("\n")
-          .filter((file) => file.endsWith(".test.ts"))
+          .filter((file) => /\.test\.tsx?$/.test(file))
       : [];
   const files = [...new Set([...headFiles, ...baseFiles])].sort((a, b) => a.localeCompare(b));
   if (files.length === 0) {
@@ -97,11 +110,15 @@ const suites = SUITES.filter(
   return {
     id,
     name,
+    packageName: JSON.parse(readFileSync(`${packageDir}/package.json`, "utf8")).name,
+    packageDir,
+    needsBrowser,
+    needsDatasets,
     shards: Array.from({ length: count }, (_, index) => ({
       index: index + 1,
       files: files
         .filter((_file, fileIndex) => fileIndex % count === index)
-        .map((file) => file.slice("apps/performance-tests/".length))
+        .map((file) => file.slice(`${packageDir}/`.length))
         .join(" "),
     })),
   };
@@ -109,3 +126,4 @@ const suites = SUITES.filter(
 
 console.log(`Changed benchmark suites: ${suites.map(({ name }) => name).join(", ") || "none"}`);
 appendFileSync(output, `suites=${JSON.stringify(suites)}\n`);
+appendFileSync(output, `needs-datasets=${suites.some(({ needsDatasets }) => needsDatasets)}\n`);

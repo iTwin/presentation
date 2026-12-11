@@ -59,6 +59,13 @@
       }
     },
     {
+      // reports benchmark results to the console
+      "files": ["packages/performance-test-utilities/**"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
       "files": ["**/learning-snippets/**"],
       "rules": {
         "import/no-duplicates": "off",

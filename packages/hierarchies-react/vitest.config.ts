@@ -3,8 +3,10 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { performanceTestProjectOptions } from "presentation-performance-test-utilities/config";
 import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { playwright } from "@vitest/browser-playwright";
 
 export default defineConfig({
@@ -42,6 +44,23 @@ export default defineConfig({
                 comparatorOptions: { threshold: 0.05 },
               },
             },
+          },
+        },
+      },
+      {
+        // measure the same React Compiler output as the published build
+        plugins: [react(), babel({ presets: [reactCompilerPreset({ target: "18" })] })],
+        optimizeDeps: { include: ["@mui/material"] },
+        test: {
+          ...performanceTestProjectOptions,
+          name: "hierarchies-react-performance",
+          browser: {
+            enabled: true,
+            // lets tests collect garbage before measuring
+            provider: playwright({ launchOptions: { args: ["--js-flags=--expose-gc"] } }),
+            headless: true,
+            screenshotFailures: false,
+            instances: [{ browser: "chromium", viewport: { width: 800, height: 600 } }],
           },
         },
       },

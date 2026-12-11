@@ -11,7 +11,7 @@ built-packages
 /packages/*/api/temp
 
 
-/apps/performance-tests/*benchmark.json
+/packages/*/benchmark.json
 
 /apps/full-stack-tests/run-forever.sh
 /apps/content-equivalence-tests/imodels.json

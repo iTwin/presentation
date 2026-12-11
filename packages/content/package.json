@@ -32,11 +32,12 @@
   "scripts": {
     "build": "npm run -s typecheck && tsc -p tsconfig.build.json",
     "clean": "rimraf lib",
-    "cover": "vitest run --coverage",
+    "cover": "vitest run --project content-unit --coverage",
     "extract-api": "betools extract-api --entry=lib/presentation-content --apiReportFolder=./api --apiReportTempFolder=./api/temp --apiSummaryFolder=./api --includeUnexportedApis",
     "lint": "oxlint src",
     "lint:no-internal": "eslint \"./src/**/*.ts\"",
-    "test": "vitest run",
+    "test": "vitest run --project content-unit",
+    "test:performance": "vitest run --project content-performance --reporter=presentation-performance-test-utilities/reporter",
     "typecheck": "tsc"
   },
   "dependencies": {
@@ -47,8 +48,12 @@
   },
   "devDependencies": {
     "@itwin/build-tools": "catalog:build-tools",
+    "@itwin/core-backend": "catalog:itwinjs-core-dev",
+    "@itwin/presentation-core-interop": "workspace:*",
+    "@types/node": "catalog:build-tools",
     "@typescript/native": "catalog:build-tools",
     "@vitest/coverage-v8": "catalog:test-tools",
+    "presentation-performance-test-utilities": "workspace:*",
     "presentation-test-utilities": "workspace:*",
     "rimraf": "catalog:build-tools",
     "typescript": "catalog:build-tools",
