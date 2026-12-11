@@ -42,6 +42,7 @@ export const showElementParentNavigationPropertyTransformer: DescriptorTransform
     for (const field of Object.values(descriptor.fields)) {
       if (
         field.kind === "property" &&
+        !field.related &&
         field.propertyName === "Parent" &&
         field.propertyClassName === "BisCore.Element"
       ) {

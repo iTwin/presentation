@@ -29,9 +29,11 @@ import {
 } from "@itwin/presentation-core-interop";
 import { createIModelInstanceLabelSelectClauseFactory, InstanceKey } from "@itwin/presentation-shared";
 import { UnifiedSelectionContextProvider, useUnifiedSelectionContext } from "@itwin/unified-selection-react";
-import { Button, CircularProgress, LinearProgress, Stack, Typography } from "@mui/material";
+import { Button, CircularProgress, IconButton, LinearProgress, Stack, Tooltip, Typography } from "@mui/material";
+import { Icon } from "@stratakit/mui";
 import { BisCoreIconProvider } from "./BisCoreIcons";
 import { createNavigationEditorSpec, createUrlTextEditorSpec } from "./NavigationPropertyEditor";
+import { filterPropertyData } from "./PropertySearch";
 import { createRelatedRecords, REFERENCE_GROUP_TYPE } from "./RelatedCollections";
 import { getNavigationRoleLabels } from "./RelationshipLabels";
 import { loadInstanceInfo, NAVIGATION_SELECTION_LEVEL, SelectionHeader } from "./SelectionHeader";
@@ -39,7 +41,12 @@ import { createPropertyData, RELATED_CATEGORY } from "./TransformToPropertyRecor
 import { DEFAULT_WIDGET_SETTINGS, WidgetSettingsButton } from "./WidgetSettings";
 
 import type { PropertyRecord, PropertyValue } from "@itwin/appui-abstract";
-import type { IPropertyDataProvider, PropertyData, PropertyUpdatedArgs } from "@itwin/components-react";
+import type {
+  HighlightingComponentProps,
+  IPropertyDataProvider,
+  PropertyData,
+  PropertyUpdatedArgs,
+} from "@itwin/components-react";
 import type { IModelConnection } from "@itwin/core-frontend";
 import type { Content } from "@itwin/presentation-content-react";
 import type {
@@ -50,6 +57,11 @@ import type {
 import type { DirectNavigationLink } from "./RelatedCollections";
 import type { InstanceInfo, PropertiesTab } from "./SelectionHeader";
 import type { EditingMode, WidgetSettings } from "./WidgetSettings";
+
+const searchSvg = new URL("@stratakit/icons/search.svg", import.meta.url).href;
+const dismissSvg = new URL("@stratakit/icons/dismiss.svg", import.meta.url).href;
+const chevronUpSvg = new URL("@stratakit/icons/chevron-up.svg", import.meta.url).href;
+const chevronDownSvg = new URL("@stratakit/icons/chevron-down.svg", import.meta.url).href;
 
 /**
  * Properties widget backed by `useUnifiedSelectionContent` from `@itwin/presentation-content-react`. Loads content
@@ -90,6 +102,8 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
   }, [imodelAccess]);
   const [settings, setSettings] = useState(DEFAULT_WIDGET_SETTINGS);
   const [activeTab, setActiveTab] = useState<PropertiesTab>("properties");
+  const [searchText, setSearchText] = useState("");
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
   const [mockEdits, setMockEdits] = useState<ReadonlyMap<string, ReadonlyMap<string, PropertyValue>>>(() => new Map());
   const isInitialView = settings.view === "initial";
   const editingMode: EditingMode = isInitialView ? "off" : settings.editingMode;
@@ -174,6 +188,25 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
     () => [createNavigationEditorSpec({ imodelAccess, labelFactory, selectionStorage }), createUrlTextEditorSpec()],
     [imodelAccess, labelFactory, selectionStorage],
   );
+  const trimmedSearch = searchText.trim();
+  const filteredProperties = useMemo(
+    () => (data && !isInitialView ? filterPropertyData(data, trimmedSearch) : undefined),
+    [data, isInitialView, trimmedSearch],
+  );
+  const matchCount = filteredProperties?.matches.length ?? 0;
+  const safeMatchIndex = matchCount > 0 ? activeMatchIndex % matchCount : 0;
+  const propertiesHighlight = useMemo<HighlightingComponentProps | undefined>(
+    () =>
+      trimmedSearch && filteredProperties
+        ? {
+            highlightedText: trimmedSearch,
+            activeHighlight: filteredProperties.matches[safeMatchIndex],
+            filteredTypes: filteredProperties.filteredTypes,
+          }
+        : undefined,
+    [trimmedSearch, filteredProperties, safeMatchIndex],
+  );
+  const showPropertiesSearch = !isInitialView && effectiveTab === "properties" && !!data;
 
   const { width, height, ref } = useResizeDetector();
   return (
@@ -216,6 +249,81 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
                 }}
               />
             )}
+            {showPropertiesSearch ? (
+              <div className="ContentPropertiesWidget-search">
+                <Icon className="ContentPropertiesWidget-search-icon" href={searchSvg} />
+                <input
+                  type="text"
+                  className="ContentPropertiesWidget-search-input"
+                  placeholder="Search properties..."
+                  aria-label="Search properties"
+                  value={searchText}
+                  onChange={(event) => {
+                    setSearchText(event.target.value);
+                    setActiveMatchIndex(0);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setSearchText("");
+                      setActiveMatchIndex(0);
+                    } else if (event.key === "Enter" && matchCount > 0) {
+                      event.preventDefault();
+                      setActiveMatchIndex((i) =>
+                        event.shiftKey ? (i - 1 + matchCount) % matchCount : (i + 1) % matchCount,
+                      );
+                    }
+                  }}
+                />
+                {trimmedSearch ? (
+                  <span className="ContentPropertiesWidget-search-controls">
+                    <Typography
+                      variant="caption-md"
+                      color="text.secondary"
+                      className="ContentPropertiesWidget-search-count"
+                    >
+                      {matchCount > 0 ? `${safeMatchIndex + 1} of ${matchCount}` : "0 results"}
+                    </Typography>
+                    {matchCount > 1 ? (
+                      <>
+                        <Tooltip title="Previous match (Shift+Enter)">
+                          <IconButton
+                            size="small"
+                            className="ContentPropertiesWidget-search-action"
+                            aria-label="Previous match"
+                            onClick={() => setActiveMatchIndex((i) => (i - 1 + matchCount) % matchCount)}
+                          >
+                            <Icon href={chevronUpSvg} />
+                          </IconButton>
+                        </Tooltip>
+                        <Tooltip title="Next match (Enter)">
+                          <IconButton
+                            size="small"
+                            className="ContentPropertiesWidget-search-action"
+                            aria-label="Next match"
+                            onClick={() => setActiveMatchIndex((i) => (i + 1) % matchCount)}
+                          >
+                            <Icon href={chevronDownSvg} />
+                          </IconButton>
+                        </Tooltip>
+                      </>
+                    ) : null}
+                    <Tooltip title="Clear search">
+                      <IconButton
+                        size="small"
+                        className="ContentPropertiesWidget-search-action"
+                        aria-label="Clear search"
+                        onClick={() => {
+                          setSearchText("");
+                          setActiveMatchIndex(0);
+                        }}
+                      >
+                        <Icon href={dismissSvg} />
+                      </IconButton>
+                    </Tooltip>
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <div className="ContentContainer" aria-busy={isRefreshing}>
               <div
                 ref={ref}
@@ -276,15 +384,34 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
                       />
                     );
                   }
+                  if (trimmedSearch && filteredProperties && filteredProperties.data.categories.length === 0) {
+                    return (
+                      <Message>
+                        <Typography color="text.secondary">
+                          No properties matching &ldquo;{trimmedSearch}&rdquo;
+                        </Typography>
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            setSearchText("");
+                            setActiveMatchIndex(0);
+                          }}
+                        >
+                          Clear search
+                        </Button>
+                      </Message>
+                    );
+                  }
                   return (
                     <LoadedPropertyGrid
                       key={`properties-${propertyData.revision}-${editingMode}`}
                       width={width}
                       height={height}
-                      data={data}
+                      data={filteredProperties?.data ?? data}
                       isInitialView={propertyData.isInitialView}
                       editingMode={displayedCount === 1 ? editingMode : "off"}
                       onPropertyUpdated={displayedCount === 1 ? handlePropertyUpdated : undefined}
+                      highlight={propertiesHighlight}
                     />
                   );
                 })()}
@@ -462,15 +589,34 @@ function useRelatedData(
     count?: number;
     error?: unknown;
   }>({});
+  const activeLoadRef = useRef<
+    { imodel: IModelConnection; content: Content; propertiesData: PropertyData } | undefined
+  >(undefined);
+  const unmountedRef = useRef(false);
   useEffect(() => {
-    if (!content || !propertiesData || content.items.length !== 1) {
-      return undefined;
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      activeLoadRef.current = undefined;
+    };
+  }, []);
+  useEffect(() => {
+    if (!enabled || !content || !propertiesData || content.items.length !== 1) {
+      return;
     }
-    if (!enabled || (state.imodel === imodel && state.content === content && state.propertiesData === propertiesData)) {
-      return undefined;
+    if (
+      activeLoadRef.current?.imodel === imodel &&
+      activeLoadRef.current.content === content &&
+      activeLoadRef.current.propertiesData === propertiesData
+    ) {
+      return;
     }
-    let cancelled = false;
-    const isCancelled = () => cancelled;
+    activeLoadRef.current = { imodel, content, propertiesData };
+    const isCurrent = () =>
+      !unmountedRef.current &&
+      activeLoadRef.current?.imodel === imodel &&
+      activeLoadRef.current.content === content &&
+      activeLoadRef.current.propertiesData === propertiesData;
     void createRelatedRecords({
       target: content.items[0].primaryKey,
       imodel,
@@ -479,7 +625,7 @@ function useRelatedData(
       labelFactory,
       directLinks: extractDirectNavigationLinks(propertiesData, roleLabels),
       replaceRecord: (previous, next) => {
-        if (isCancelled()) {
+        if (!isCurrent()) {
           return;
         }
         setState((current) => {
@@ -504,7 +650,7 @@ function useRelatedData(
       },
     }).then(
       ({ records, totalCount }) => {
-        if (isCancelled()) {
+        if (!isCurrent()) {
           return;
         }
         const data: PropertyData | undefined =
@@ -525,26 +671,12 @@ function useRelatedData(
         }));
       },
       (error: unknown) => {
-        if (!isCancelled()) {
+        if (isCurrent()) {
           setState({ imodel, content, propertiesData, error });
         }
       },
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    content,
-    propertiesData,
-    roleLabels,
-    enabled,
-    imodel,
-    imodelAccess,
-    labelFactory,
-    state.imodel,
-    state.content,
-    state.propertiesData,
-  ]);
+  }, [content, propertiesData, roleLabels, enabled, imodel, imodelAccess, labelFactory]);
   return content && state.imodel === imodel ? state : {};
 }
 
@@ -577,6 +709,7 @@ function LoadedPropertyGrid({
   isInitialView,
   editingMode = "off",
   onPropertyUpdated,
+  highlight,
 }: {
   data: PropertyData;
   width: number;
@@ -584,6 +717,7 @@ function LoadedPropertyGrid({
   isInitialView?: boolean;
   editingMode?: EditingMode;
   onPropertyUpdated?: (args: PropertyUpdatedArgs) => Promise<boolean>;
+  highlight?: HighlightingComponentProps;
 }) {
   const [modelSource] = useState(() => {
     const source = new PropertyGridModelSource(new StableKeyGridItemFactory());
@@ -641,6 +775,7 @@ function LoadedPropertyGrid({
         isPropertyEditingEnabled={isEditing}
         alwaysShowEditor={isEditing ? () => true : undefined}
         onPropertyUpdated={onPropertyUpdated}
+        highlight={highlight}
         editorSystem="new"
       />
     </div>

@@ -299,7 +299,7 @@ async function createExternalSourceContribution(
         {
           stepIndex: 2,
           target: {
-            select: "all",
+            select: { exclude: ["Parent"] },
             defaultOverrides: { categoryId: DOCUMENT_LINK_CATEGORY_ID },
             // EC property names are PascalCase; disable the naming-convention rule for these keys.
             overrides: { UserLabel: { label: "Name" }, Url: { label: "Path" }, Model: { hidden: true } },
