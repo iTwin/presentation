@@ -1,5 +1,16 @@
 # @itwin/presentation-hierarchies-react
 
+## 2.2.2
+
+### Patch Changes
+
+- [#1782](https://github.com/iTwin/presentation/pull/1782): Bump StrataKit and `@tanstack/react-virtual` dependencies.
+- [#1782](https://github.com/iTwin/presentation/pull/1782): Bump iTwin.js dependencies to `^5.16.1`.
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.2
+  - @itwin/presentation-hierarchies@2.3.2
+  - @itwin/unified-selection@2.0.6
+
 ## 2.2.1
 
 ### Patch Changes
