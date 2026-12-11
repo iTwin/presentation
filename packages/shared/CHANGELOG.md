@@ -1,5 +1,12 @@
 # @itwin/presentation-shared
 
+## 3.0.2
+
+### Patch Changes
+
+- [#1780](https://github.com/iTwin/presentation/pull/1780): Fix navigation-property joins for derived relationship classes.
+- [#1782](https://github.com/iTwin/presentation/pull/1782): Bump iTwin.js dependencies to `^5.16.1`.
+
 ## 3.0.1
 
 ### Patch Changes
