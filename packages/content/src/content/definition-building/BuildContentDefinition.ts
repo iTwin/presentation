@@ -9,7 +9,10 @@ import {
   DEFAULT_DESCRIPTOR_TRANSFORMER_PRIORITY,
 } from "../extensions/DescriptorTransformer.js";
 import { collectInParallel, getOrCreate } from "../InternalUtils.js";
-import { createValueDescriptorFromProperty } from "../model/PropertyValueDescriptor.js";
+import {
+  createValueDescriptorFromProperty,
+  resolveNavigationValueDescriptor,
+} from "../model/PropertyValueDescriptor.js";
 import { createPathCardinalityClassifier } from "../PathCardinality.js";
 import { createPropertyValueDecoder } from "../query/value-loading/RowDecoder.js";
 import { collectCalculatedFields } from "./CalculatedFields.js";
@@ -114,6 +117,10 @@ export async function buildContentDefinition(props: BuildContentDefinitionProps)
   // Merge keeps each field's category facts; `collectCategories` (below) is the single place that
   // turns those facts into categories and places fields in them (mutating the merged field objects).
   const mergedPropertyFields = mergePropertyFieldsByIdentity(candidates);
+  await narrowNavigationFieldTargets(
+    imodelAccess,
+    mergedPropertyFields.map(({ field }) => field),
+  );
 
   const [categories, calculatedFields] = await Promise.all([
     collectCategories({
@@ -170,6 +177,45 @@ export async function buildContentDefinition(props: BuildContentDefinitionProps)
   });
 
   return { descriptor, selectors, fieldSelectorIds, externalInputs, externalProviders };
+}
+
+/**
+ * Narrows navigation fields' `targetClassName` when derived relationship subclasses specialize the
+ * property's base relationship for the field's concrete `valueClassNames`.
+ */
+async function narrowNavigationFieldTargets(imodelAccess: ECSchemaProvider, fields: PropertyField[]): Promise<void> {
+  const navFields = fields.filter((field) => field.type.kind === "navigation");
+  if (navFields.length === 0) {
+    return;
+  }
+  const classes = new Map<EC.FullClassNameDotNotation, Promise<EC.Class>>();
+  await Promise.all(
+    navFields.map(async (field) => {
+      if (field.type.kind !== "navigation") {
+        return;
+      }
+      const declaringClass = await getOrCreate({
+        map: classes,
+        key: field.propertyClassName,
+        createFunc: async () => getClass(imodelAccess, field.propertyClassName),
+      });
+      const property = declaringClass.getProperty(field.propertyName);
+      if (!property?.isNavigation()) {
+        return;
+      }
+      const narrowed = await resolveNavigationValueDescriptor({
+        imodelAccess,
+        property,
+        valueClassNames: field.valueClassNames,
+      });
+      if (
+        narrowed &&
+        (narrowed.targetClassName !== field.type.targetClassName || narrowed.required !== field.type.required)
+      ) {
+        field.type = narrowed;
+      }
+    }),
+  );
 }
 
 /**

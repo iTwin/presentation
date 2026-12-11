@@ -588,6 +588,8 @@ export interface NavigationValueDescriptor {
    * (the referenced instance's class, or its base constraint class).
    */
   targetClassName: EC.FullClassNameDotNotation;
+  /** When `true`, the relationship's target constraint has a non-zero lower multiplicity (cannot be cleared to null). */
+  required?: true;
 }
 
 /**

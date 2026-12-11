@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useResizeDetector } from "react-resize-detector";
 import { PropertyValueFormat, StandardTypeNames } from "@itwin/appui-abstract";
 import {
+  EditorsRegistryProvider,
   MutableGridItemFactory,
   Orientation,
   PropertyDataChangeEvent,
@@ -30,14 +31,15 @@ import { createIModelInstanceLabelSelectClauseFactory, InstanceKey } from "@itwi
 import { UnifiedSelectionContextProvider, useUnifiedSelectionContext } from "@itwin/unified-selection-react";
 import { Button, CircularProgress, LinearProgress, Stack, Typography } from "@mui/material";
 import { BisCoreIconProvider } from "./BisCoreIcons";
+import { createNavigationEditorSpec, createUrlTextEditorSpec } from "./NavigationPropertyEditor";
 import { createRelatedRecords, REFERENCE_GROUP_TYPE } from "./RelatedCollections";
 import { getNavigationRoleLabels } from "./RelationshipLabels";
 import { loadInstanceInfo, NAVIGATION_SELECTION_LEVEL, SelectionHeader } from "./SelectionHeader";
 import { createPropertyData, RELATED_CATEGORY } from "./TransformToPropertyRecord";
 import { DEFAULT_WIDGET_SETTINGS, WidgetSettingsButton } from "./WidgetSettings";
 
-import type { PropertyRecord } from "@itwin/appui-abstract";
-import type { IPropertyDataProvider, PropertyData } from "@itwin/components-react";
+import type { PropertyRecord, PropertyValue } from "@itwin/appui-abstract";
+import type { IPropertyDataProvider, PropertyData, PropertyUpdatedArgs } from "@itwin/components-react";
 import type { IModelConnection } from "@itwin/core-frontend";
 import type { Content } from "@itwin/presentation-content-react";
 import type {
@@ -47,7 +49,7 @@ import type {
 } from "@itwin/presentation-shared";
 import type { DirectNavigationLink } from "./RelatedCollections";
 import type { InstanceInfo, PropertiesTab } from "./SelectionHeader";
-import type { WidgetSettings } from "./WidgetSettings";
+import type { EditingMode, WidgetSettings } from "./WidgetSettings";
 
 /**
  * Properties widget backed by `useUnifiedSelectionContent` from `@itwin/presentation-content-react`. Loads content
@@ -88,7 +90,9 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
   }, [imodelAccess]);
   const [settings, setSettings] = useState(DEFAULT_WIDGET_SETTINGS);
   const [activeTab, setActiveTab] = useState<PropertiesTab>("properties");
+  const [mockEdits, setMockEdits] = useState<ReadonlyMap<string, ReadonlyMap<string, PropertyValue>>>(() => new Map());
   const isInitialView = settings.view === "initial";
+  const editingMode: EditingMode = isInitialView ? "off" : settings.editingMode;
   const handleSettingsChange = useCallback(
     (next: WidgetSettings) => {
       if (next.view === "initial") {
@@ -112,10 +116,19 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
   const propertyData = usePropertyData(content, isLoading, imodel, imodelAccess, labelFactory, isInitialView);
   const isEmpty = !isLoading && selectedInstancesCount === 0;
   const displayedCount = propertyData.data ? (propertyData.content?.items.length ?? 0) : 0;
+  const displayedInstanceId =
+    displayedCount === 1 && propertyData.content
+      ? `${propertyData.content.items[0].primaryKey.className}:${propertyData.content.items[0].primaryKey.id}`
+      : undefined;
+  const instanceMockEdits = displayedInstanceId ? mockEdits.get(displayedInstanceId) : undefined;
+  const displayedPropertiesData = useMemo(
+    () => (propertyData.data ? applyMockEdits(propertyData.data, instanceMockEdits) : undefined),
+    [propertyData.data, instanceMockEdits],
+  );
   const effectiveTab: PropertiesTab = !isInitialView && displayedCount === 1 ? activeTab : "properties";
   const related = useRelatedData(
     propertyData.content,
-    propertyData.data,
+    displayedPropertiesData,
     propertyData.roleLabels,
     !isInitialView && effectiveTab === "related",
     imodel,
@@ -126,132 +139,166 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
     error ??
     (!isLoading && propertyData.content === content ? propertyData.error : undefined) ??
     (effectiveTab === "related" && related.content === propertyData.content ? related.error : undefined);
-  const data = !isOverLimit && !isEmpty && loadingError === undefined ? propertyData.data : undefined;
+  const data = !isOverLimit && !isEmpty && loadingError === undefined ? displayedPropertiesData : undefined;
   const relatedForDisplayed = related.content === propertyData.content;
   const relatedData =
     !isOverLimit && !isEmpty && loadingError === undefined && relatedForDisplayed ? related.data : undefined;
   const isRelatedLoading = effectiveTab === "related" && !!data && !relatedForDisplayed;
   const isRefreshing =
     !!data && (isLoading || propertyData.content !== content || propertyData.isInitialView !== isInitialView);
+  const mockEditsCount = useMemo(() => {
+    let count = 0;
+    for (const edits of mockEdits.values()) {
+      count += edits.size;
+    }
+    return count;
+  }, [mockEdits]);
+  const handleResetMockEdits = useCallback(() => setMockEdits(new Map()), []);
+  const handlePropertyUpdated = useCallback(
+    async (args: PropertyUpdatedArgs): Promise<boolean> => {
+      if (!displayedInstanceId) {
+        return false;
+      }
+      setMockEdits((prev) => {
+        const next = new Map(prev);
+        const itemEdits = new Map(next.get(displayedInstanceId));
+        itemEdits.set(args.propertyRecord.property.name, args.newValue);
+        next.set(displayedInstanceId, itemEdits);
+        return next;
+      });
+      return true;
+    },
+    [displayedInstanceId],
+  );
+  const navigationEditorSpecs = useMemo(
+    () => [createNavigationEditorSpec({ imodelAccess, labelFactory, selectionStorage }), createUrlTextEditorSpec()],
+    [imodelAccess, labelFactory, selectionStorage],
+  );
 
   const { width, height, ref } = useResizeDetector();
   return (
     <UnifiedSelectionContextProvider storage={selectionStorage} selectionLevel={NAVIGATION_SELECTION_LEVEL}>
       <BisCoreIconProvider schemaProvider={imodelAccess}>
-        <div
-          className={
-            isInitialView ? "ContentPropertiesWidget ContentPropertiesWidget--initial" : "ContentPropertiesWidget"
-          }
-        >
-          {isInitialView ? (
-            <Stack direction="row" className="ContentPropertiesWidget-title">
-              <Typography className="ContentPropertiesWidget-initial-title">
-                Properties (presentation-content)
-              </Typography>
-              <WidgetSettingsButton settings={settings} onChange={handleSettingsChange} />
-            </Stack>
-          ) : (
-            <SelectionHeader
-              imodelAccess={imodelAccess}
-              selectionStorage={selectionStorage}
-              current={propertyData.info}
-              isRefreshing={isRefreshing}
-              selectedInstancesCount={data && width && height ? displayedCount : 0}
-              activeTab={effectiveTab}
-              onTabChange={setActiveTab}
-              relatedCount={relatedForDisplayed ? related.count : undefined}
-              settings={settings}
-              onSettingsChange={handleSettingsChange}
-              getNavigationPropertyLabel={(key) => {
-                const primary = effectiveTab === "related" ? relatedData : propertyData.data;
-                const secondary = effectiveTab === "related" ? propertyData.data : relatedData;
-                return (
-                  (primary ? findNavigationPropertyLabel(primary, key, propertyData.roleLabels) : undefined) ??
-                  (secondary ? findNavigationPropertyLabel(secondary, key, propertyData.roleLabels) : undefined)
-                );
-              }}
-            />
-          )}
-          <div className="ContentContainer" aria-busy={isRefreshing}>
-            <div
-              ref={ref}
-              className={
-                effectiveTab === "related"
-                  ? "ContentPropertiesWidget-grid ContentPropertiesWidget-grid--related"
-                  : "ContentPropertiesWidget-grid"
-              }
-              inert={isRefreshing}
-            >
-              {(() => {
-                if (isOverLimit) {
+        <EditorsRegistryProvider editors={navigationEditorSpecs}>
+          <div
+            className={
+              isInitialView ? "ContentPropertiesWidget ContentPropertiesWidget--initial" : "ContentPropertiesWidget"
+            }
+          >
+            {isInitialView ? (
+              <Stack direction="row" className="ContentPropertiesWidget-title">
+                <Typography className="ContentPropertiesWidget-initial-title">
+                  Properties (presentation-content)
+                </Typography>
+                <WidgetSettingsButton settings={settings} onChange={handleSettingsChange} />
+              </Stack>
+            ) : (
+              <SelectionHeader
+                imodelAccess={imodelAccess}
+                selectionStorage={selectionStorage}
+                current={propertyData.info}
+                isRefreshing={isRefreshing}
+                selectedInstancesCount={data && width && height ? displayedCount : 0}
+                activeTab={effectiveTab}
+                onTabChange={setActiveTab}
+                relatedCount={relatedForDisplayed ? related.count : undefined}
+                settings={settings}
+                onSettingsChange={handleSettingsChange}
+                mockEditsCount={mockEditsCount}
+                onResetMockEdits={handleResetMockEdits}
+                getNavigationPropertyLabel={(key) => {
+                  const primary = effectiveTab === "related" ? relatedData : displayedPropertiesData;
+                  const secondary = effectiveTab === "related" ? displayedPropertiesData : relatedData;
                   return (
-                    <Message>
-                      {IModelApp.localization.getLocalizedString("Sample:property-grid.too-many-elements-selected")}
-                    </Message>
+                    (primary ? findNavigationPropertyLabel(primary, key, propertyData.roleLabels) : undefined) ??
+                    (secondary ? findNavigationPropertyLabel(secondary, key, propertyData.roleLabels) : undefined)
                   );
+                }}
+              />
+            )}
+            <div className="ContentContainer" aria-busy={isRefreshing}>
+              <div
+                ref={ref}
+                className={
+                  effectiveTab === "related"
+                    ? "ContentPropertiesWidget-grid ContentPropertiesWidget-grid--related"
+                    : "ContentPropertiesWidget-grid"
                 }
-                if (loadingError !== undefined) {
-                  return (
-                    <Message>
-                      <Typography color="error">{getErrorMessage(loadingError)}</Typography>
-                      <Button onClick={reload}>Reload</Button>
-                    </Message>
-                  );
-                }
-                if (isEmpty) {
-                  return (
-                    <Message>
-                      {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
-                    </Message>
-                  );
-                }
-                if (!data || !width || !height) {
-                  return (
-                    <Message>
-                      <CircularProgress size={24} />
-                    </Message>
-                  );
-                }
-                if (effectiveTab === "related") {
-                  if (isRelatedLoading) {
+                inert={isRefreshing}
+              >
+                {(() => {
+                  if (isOverLimit) {
+                    return (
+                      <Message>
+                        {IModelApp.localization.getLocalizedString("Sample:property-grid.too-many-elements-selected")}
+                      </Message>
+                    );
+                  }
+                  if (loadingError !== undefined) {
+                    return (
+                      <Message>
+                        <Typography color="error">{getErrorMessage(loadingError)}</Typography>
+                        <Button onClick={reload}>Reload</Button>
+                      </Message>
+                    );
+                  }
+                  if (isEmpty) {
+                    return (
+                      <Message>
+                        {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
+                      </Message>
+                    );
+                  }
+                  if (!data || !width || !height) {
                     return (
                       <Message>
                         <CircularProgress size={24} />
                       </Message>
                     );
                   }
-                  if (!relatedData) {
-                    return <Message>No relationships</Message>;
+                  if (effectiveTab === "related") {
+                    if (isRelatedLoading) {
+                      return (
+                        <Message>
+                          <CircularProgress size={24} />
+                        </Message>
+                      );
+                    }
+                    if (!relatedData) {
+                      return <Message>No relationships</Message>;
+                    }
+                    return (
+                      <LoadedPropertyGrid
+                        key={`related-${related.revision}`}
+                        width={width}
+                        height={height}
+                        data={relatedData}
+                      />
+                    );
                   }
                   return (
                     <LoadedPropertyGrid
-                      key={`related-${related.revision}`}
+                      key={`properties-${propertyData.revision}-${editingMode}`}
                       width={width}
                       height={height}
-                      data={relatedData}
+                      data={data}
+                      isInitialView={propertyData.isInitialView}
+                      editingMode={displayedCount === 1 ? editingMode : "off"}
+                      onPropertyUpdated={displayedCount === 1 ? handlePropertyUpdated : undefined}
                     />
                   );
-                }
-                return (
-                  <LoadedPropertyGrid
-                    key={`properties-${propertyData.revision}`}
-                    width={width}
-                    height={height}
-                    data={data}
-                    isInitialView={propertyData.isInitialView}
-                  />
-                );
-              })()}
-            </div>
-            {isRefreshing && (
-              <div className="ContentPropertiesWidget-refresh-progress">
-                <LinearProgress
-                  aria-label={IModelApp.localization.getLocalizedString("Sample:controls.notifications.loading")}
-                />
+                })()}
               </div>
-            )}
+              {isRefreshing && (
+                <div className="ContentPropertiesWidget-refresh-progress">
+                  <LinearProgress
+                    aria-label={IModelApp.localization.getLocalizedString("Sample:controls.notifications.loading")}
+                  />
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        </EditorsRegistryProvider>
       </BisCoreIconProvider>
     </UnifiedSelectionContextProvider>
   );
@@ -409,6 +456,7 @@ function useRelatedData(
   const [state, setState] = useState<{
     imodel?: IModelConnection;
     content?: Content;
+    propertiesData?: PropertyData;
     revision?: number;
     data?: PropertyData;
     count?: number;
@@ -418,7 +466,7 @@ function useRelatedData(
     if (!content || !propertiesData || content.items.length !== 1) {
       return undefined;
     }
-    if (!enabled || (state.imodel === imodel && state.content === content)) {
+    if (!enabled || (state.imodel === imodel && state.content === content && state.propertiesData === propertiesData)) {
       return undefined;
     }
     let cancelled = false;
@@ -467,19 +515,59 @@ function useRelatedData(
                 records: { [RELATED_CATEGORY.name]: records },
               }
             : undefined;
-        setState((prev) => ({ imodel, content, data, count: totalCount, revision: (prev.revision ?? 0) + 1 }));
+        setState((prev) => ({
+          imodel,
+          content,
+          propertiesData,
+          data,
+          count: totalCount,
+          revision: (prev.revision ?? 0) + 1,
+        }));
       },
       (error: unknown) => {
         if (!isCancelled()) {
-          setState({ imodel, content, error });
+          setState({ imodel, content, propertiesData, error });
         }
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [content, propertiesData, roleLabels, enabled, imodel, imodelAccess, labelFactory, state.imodel, state.content]);
+  }, [
+    content,
+    propertiesData,
+    roleLabels,
+    enabled,
+    imodel,
+    imodelAccess,
+    labelFactory,
+    state.imodel,
+    state.content,
+    state.propertiesData,
+  ]);
   return content && state.imodel === imodel ? state : {};
+}
+
+function applyMockEdits(data: PropertyData, edits: ReadonlyMap<string, PropertyValue> | undefined): PropertyData {
+  if (!edits?.size) {
+    return data;
+  }
+  const patchRecord = (record: PropertyRecord): PropertyRecord => {
+    const edited = edits.get(record.property.name);
+    if (edited) {
+      const updated = record.copyWithNewValue(edited);
+      Object.assign(updated, { imodelKey: (record as { imodelKey?: string }).imodelKey });
+      return updated;
+    }
+    return record;
+  };
+  return {
+    ...data,
+    reusePropertyDataState: true,
+    records: Object.fromEntries(
+      Object.entries(data.records).map(([category, records]) => [category, records.map(patchRecord)]),
+    ),
+  };
 }
 
 function LoadedPropertyGrid({
@@ -487,11 +575,15 @@ function LoadedPropertyGrid({
   width,
   height,
   isInitialView,
+  editingMode = "off",
+  onPropertyUpdated,
 }: {
   data: PropertyData;
   width: number;
   height: number;
   isInitialView?: boolean;
+  editingMode?: EditingMode;
+  onPropertyUpdated?: (args: PropertyUpdatedArgs) => Promise<boolean>;
 }) {
   const [modelSource] = useState(() => {
     const source = new PropertyGridModelSource(new StableKeyGridItemFactory());
@@ -511,21 +603,47 @@ function LoadedPropertyGrid({
     () => modelSource.getModel(),
   );
   const eventHandler = usePropertyGridEventHandler({ modelSource });
+  const handleAlwaysEditingClickCapture = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest(".components-property-record--horizontal")) {
+      return;
+    }
+    // Keep interactive controls, expandable non-primitive labels, and column resizers working,
+    // while preventing label/row clicks from toggling isEditing (which triggers components-react's
+    // hardcoded 28px useResetHeightOnEdit on taller rows).
+    if (
+      target.closest(
+        "button, input, textarea, select, a, [role='combobox'], .components-nonprimitive-property-label-renderer, .core-element-separator",
+      )
+    ) {
+      return;
+    }
+    event.stopPropagation();
+  }, []);
   if (!model) {
     return null;
   }
+  const isEditing = editingMode === "on";
   return (
-    <VirtualizedPropertyGrid
-      width={width}
-      height={height}
-      dataProvider={dataProvider}
-      model={model}
-      eventHandler={eventHandler}
-      orientation={Orientation.Horizontal}
-      isOrientationFixed={!isInitialView}
-      horizontalOrientationMinWidth={isInitialView ? 500 : undefined}
-      editorSystem="new"
-    />
+    <div
+      className={isEditing ? "ContentPropertiesWidget-always-editing" : undefined}
+      onClickCapture={isEditing ? handleAlwaysEditingClickCapture : undefined}
+    >
+      <VirtualizedPropertyGrid
+        width={width}
+        height={height}
+        dataProvider={dataProvider}
+        model={model}
+        eventHandler={eventHandler}
+        orientation={Orientation.Horizontal}
+        isOrientationFixed={!isInitialView}
+        horizontalOrientationMinWidth={isInitialView ? 500 : undefined}
+        isPropertyEditingEnabled={isEditing}
+        alwaysShowEditor={isEditing ? () => true : undefined}
+        onPropertyUpdated={onPropertyUpdated}
+        editorSystem="new"
+      />
+    </div>
   );
 }
 

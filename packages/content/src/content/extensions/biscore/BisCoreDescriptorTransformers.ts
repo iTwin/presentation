@@ -46,6 +46,7 @@ export const showElementParentNavigationPropertyTransformer: DescriptorTransform
         field.propertyClassName === "BisCore.Element"
       ) {
         field.hidden = false;
+        field.readOnly = true;
       }
     }
   },

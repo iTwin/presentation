@@ -116,7 +116,10 @@ const InstanceKeyValueRendererImpl: React.FC<InstanceKeyValueRendererImplProps> 
               ? undefined
               : `${translate("instance-key-value-renderer.select-instance")}: ${stringValue ?? ""}`
           }
-          onClick={handleClick}
+          onClick={(event) => {
+            event.stopPropagation();
+            handleClick();
+          }}
         >
           {props.renderIcon ? (
             props.renderIcon(instanceKey)

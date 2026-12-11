@@ -205,6 +205,6 @@ function toComparableValueDescriptor(descriptor: ValueDescriptor): unknown {
         descriptor.members.map((member) => [member.name, member.label, toComparableValueDescriptor(member.type)]),
       ];
     case "navigation":
-      return ["navigation", descriptor.targetClassName];
+      return ["navigation", descriptor.targetClassName, descriptor.required ?? false];
   }
 }

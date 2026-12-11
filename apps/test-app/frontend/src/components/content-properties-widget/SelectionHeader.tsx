@@ -74,6 +74,8 @@ export function SelectionHeader(props: {
   relatedCount?: number;
   settings: WidgetSettings;
   onSettingsChange: (settings: WidgetSettings) => void;
+  mockEditsCount?: number;
+  onResetMockEdits?: () => void;
   /** Returns the relationship role or fallback grid label for navigation to the given instance. */
   getNavigationPropertyLabel: (key: InstanceKey) => string | undefined;
 }) {
@@ -149,7 +151,12 @@ export function SelectionHeader(props: {
                 </Typography>
               ) : null}
             </Stack>
-            <WidgetSettingsButton settings={props.settings} onChange={props.onSettingsChange} />
+            <WidgetSettingsButton
+              settings={props.settings}
+              onChange={props.onSettingsChange}
+              mockEditsCount={props.mockEditsCount}
+              onResetMockEdits={props.onResetMockEdits}
+            />
           </Stack>
           <Stack direction="row" className="ContentPropertiesWidget-toolbar">
             <HistoryControls
@@ -208,7 +215,12 @@ export function SelectionHeader(props: {
         </>
       ) : (
         <Stack direction="row" className="ContentPropertiesWidget-title">
-          <WidgetSettingsButton settings={props.settings} onChange={props.onSettingsChange} />
+          <WidgetSettingsButton
+            settings={props.settings}
+            onChange={props.onSettingsChange}
+            mockEditsCount={props.mockEditsCount}
+            onResetMockEdits={props.onResetMockEdits}
+          />
         </Stack>
       )}
     </>

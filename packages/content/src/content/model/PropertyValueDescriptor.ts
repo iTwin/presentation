@@ -3,7 +3,16 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import type { EC, PrimitiveValueDescriptor, StructValueDescriptor, ValueDescriptor } from "@itwin/presentation-shared";
+import { parseFullClassName } from "@itwin/presentation-shared";
+
+import type {
+  EC,
+  ECSchemaProvider,
+  NavigationValueDescriptor,
+  PrimitiveValueDescriptor,
+  StructValueDescriptor,
+  ValueDescriptor,
+} from "@itwin/presentation-shared";
 
 /** The set of primitive value types supported by a `PrimitiveValueDescriptor`. */
 type PrimitiveValueType = PrimitiveValueDescriptor["type"];
@@ -69,7 +78,12 @@ function createNavigationValueDescriptor(property: EC.NavigationProperty): Value
   if (!constraintClass) {
     return undefined;
   }
-  return { kind: "navigation", targetClassName: constraintClass.fullName };
+  const required = constraint.multiplicity.lowerLimit > 0;
+  return {
+    kind: "navigation",
+    targetClassName: constraintClass.fullName,
+    ...(required ? { required: true as const } : undefined),
+  };
 }
 
 function createEnumerationValueDescriptor(property: EC.EnumerationProperty): PrimitiveValueDescriptor {
@@ -148,4 +162,140 @@ function toPrimitiveValueType(type: EC.PrimitiveType): PrimitiveValueType | unde
     return undefined;
   }
   return type;
+}
+
+/**
+ * Narrows a navigation property's descriptor (`targetClassName` and `required`) for concrete
+ * `valueClassNames` by inspecting derived relationship subclasses of `property.relationshipClass`.
+ * When every class in `valueClassNames` matches one or more derived relationships, returns the
+ * lowest common base class of their target constraints (provided it derives from the base
+ * relationship's target constraint) and marks `required: true` when all matched target constraints
+ * have a non-zero lower multiplicity; otherwise keeps the base relationship's descriptor.
+ *
+ * @internal
+ */
+export async function resolveNavigationValueDescriptor(props: {
+  imodelAccess: ECSchemaProvider;
+  property: EC.NavigationProperty;
+  valueClassNames: readonly EC.FullClassNameDotNotation[];
+}): Promise<NavigationValueDescriptor | undefined> {
+  const { imodelAccess, property, valueClassNames } = props;
+  const baseRel = property.relationshipClass;
+  const isForward = property.direction === "Forward";
+  const baseConstraint = isForward ? baseRel.target : baseRel.source;
+  const baseTarget = baseConstraint.abstractConstraint;
+  if (!baseTarget) {
+    return undefined;
+  }
+  const baseRequired = baseConstraint.multiplicity.lowerLimit > 0;
+  const baseDescriptor: NavigationValueDescriptor = {
+    kind: "navigation",
+    targetClassName: baseTarget.fullName,
+    ...(baseRequired ? { required: true as const } : undefined),
+  };
+  const derivedNames = baseRel.getDerivedClassNames();
+  if (derivedNames.length === 0 || valueClassNames.length === 0) {
+    return baseDescriptor;
+  }
+
+  const derivedRels = (
+    await Promise.all(
+      derivedNames.map(async (fullName) => {
+        const { schemaName, className } = parseFullClassName(fullName);
+        const cls = (await imodelAccess.getSchema(schemaName))?.getClass(className);
+        return cls?.isRelationshipClass() ? cls : undefined;
+      }),
+    )
+  ).filter((rel): rel is EC.RelationshipClass => rel !== undefined);
+
+  if (derivedRels.length === 0) {
+    return baseDescriptor;
+  }
+
+  const targetClasses: EC.Class[] = [];
+  let allRequired = true;
+  for (const valueClassName of valueClassNames) {
+    const matchedTargets: EC.Class[] = [];
+    for (const rel of derivedRels) {
+      const sourceConstraint = isForward ? rel.source : rel.target;
+      const targetConstraint = isForward ? rel.target : rel.source;
+      if (await constraintAcceptsClass(imodelAccess, sourceConstraint, valueClassName)) {
+        const targets = targetConstraint.abstractConstraint
+          ? [targetConstraint.abstractConstraint]
+          : targetConstraint.constraintClasses;
+        if (targets.length === 0) {
+          return baseDescriptor;
+        }
+        if (targetConstraint.multiplicity.lowerLimit === 0) {
+          allRequired = false;
+        }
+        matchedTargets.push(...targets);
+      }
+    }
+    if (matchedTargets.length === 0) {
+      return baseDescriptor;
+    }
+    targetClasses.push(...matchedTargets);
+  }
+
+  const commonTarget = await findLowestCommonBaseClass(imodelAccess, targetClasses);
+  if (!commonTarget || !(await imodelAccess.classDerivesFrom(commonTarget.fullName, baseTarget.fullName))) {
+    return baseDescriptor;
+  }
+  return {
+    kind: "navigation",
+    targetClassName: commonTarget.fullName,
+    ...(allRequired ? { required: true as const } : undefined),
+  };
+}
+
+async function constraintAcceptsClass(
+  imodelAccess: ECSchemaProvider,
+  constraint: EC.RelationshipConstraint,
+  className: EC.FullClassNameDotNotation,
+): Promise<boolean> {
+  const classes =
+    constraint.constraintClasses.length > 0
+      ? constraint.constraintClasses
+      : constraint.abstractConstraint
+        ? [constraint.abstractConstraint]
+        : [];
+  for (const constraintClass of classes) {
+    if (constraint.polymorphic) {
+      if (await imodelAccess.classDerivesFrom(className, constraintClass.fullName)) {
+        return true;
+      }
+    } else if (className === constraintClass.fullName) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function findLowestCommonBaseClass(
+  imodelAccess: ECSchemaProvider,
+  classes: readonly EC.Class[],
+): Promise<EC.Class | undefined> {
+  const unique = [...new Map(classes.map((cls) => [cls.fullName, cls])).values()];
+  if (unique.length === 0) {
+    return undefined;
+  }
+  if (unique.length === 1) {
+    return unique[0];
+  }
+  let candidate: EC.Class | undefined = unique[0];
+  while (candidate) {
+    let allDerive = true;
+    for (let i = 1; i < unique.length; ++i) {
+      if (!(await imodelAccess.classDerivesFrom(unique[i].fullName, candidate.fullName))) {
+        allDerive = false;
+        break;
+      }
+    }
+    if (allDerive) {
+      return candidate;
+    }
+    candidate = candidate.baseClass;
+  }
+  return undefined;
 }

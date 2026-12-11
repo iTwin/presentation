@@ -74,6 +74,17 @@ function isElementLink(type: DeepReadonly<ValueDescriptor>): boolean {
   return type.kind === "struct" && type.className === "BisCore.UrlLink";
 }
 
+function isUriProperty(type: DeepReadonly<ValueDescriptor>): boolean {
+  if (isElementLink(type)) {
+    return true;
+  }
+  if (type.kind === "primitive" && type.type === "String" && type.extendedType) {
+    const normalized = type.extendedType.toLowerCase();
+    return normalized === "uri" || normalized === "url";
+  }
+  return false;
+}
+
 function isElementCollection(type: DeepReadonly<ValueDescriptor>): boolean {
   return type.kind === "array" && (isElementLink(type.elementType) || type.elementType.kind === "navigation");
 }
@@ -204,6 +215,15 @@ async function createRecord(props: RecordProps): Promise<PropertyRecord> {
   const record = new PropertyRecord(await createValue(props), description);
   if (!props.initialView) {
     Object.assign(record, { imodelKey: props.imodelKey });
+    if (props.type.kind === "navigation") {
+      record.extendedData = {
+        ...record.extendedData,
+        targetClassName: props.type.targetClassName,
+        ...(props.type.required ? { required: true } : undefined),
+      };
+    } else if (isUriProperty(props.type)) {
+      record.extendedData = { ...record.extendedData, isUri: true };
+    }
   }
   record.isReadonly = props.isReadonly;
   return record;
@@ -292,7 +312,8 @@ function createDescription({
   structTypeName,
   initialView,
 }: Omit<RecordProps, "value" | "imodelKey">): PropertyDescription {
-  const description: PropertyDescription = { name, displayLabel: label, typename: getTypeName(type, structTypeName) };
+  const typename = !initialView && isUriProperty(type) ? StandardTypeNames.String : getTypeName(type, structTypeName);
+  const description: PropertyDescription = { name, displayLabel: label, typename };
   if (!initialView && isElementLink(type)) {
     description.renderer = { name: ELEMENT_LINK_RENDERER };
   }
