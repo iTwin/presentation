@@ -23,7 +23,7 @@ async function renderTreeErrorRenderer(
     { colorScheme },
   );
   await result.locator.getByRole("button").click();
-  await expect.element(result.locator.getByText(waitForText)).toBeVisible();
+  await expect.element(result.locator.getByText(waitForText, { exact: false })).toBeVisible();
   return result;
 }
 
