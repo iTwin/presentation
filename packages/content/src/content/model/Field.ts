@@ -136,6 +136,11 @@ export interface RelatedPropertyFieldAttributes {
    * or relationship class.
    */
   propertyClassKind: "target" | "relationship";
+  /**
+   * When `true`, values for this field are not loaded by `ContentProvider.getItems` and must be
+   * loaded on demand via `ContentProvider.getRelatedInstances`.
+   */
+  deferred?: true;
 }
 
 /** @public */

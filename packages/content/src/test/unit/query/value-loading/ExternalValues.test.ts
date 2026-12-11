@@ -9,12 +9,14 @@ import { computePropertySelectorId } from "../../../../content/definition-buildi
 import { serializeRelationshipPath } from "../../../../content/model/Utils.js";
 import { createExternalValuePopulator } from "../../../../content/query/value-loading/ExternalValues.js";
 
-import type { Value } from "@itwin/presentation-shared";
+import type { InstanceKey, Value } from "@itwin/presentation-shared";
 import type { ExternalProviderPlan } from "../../../../content/definition-building/ExternalProviders.js";
 import type { ExternalFieldsProvider } from "../../../../content/extensions/ExternalFieldsProvider.js";
 import type { ContentDescriptor } from "../../../../content/model/ContentDescriptor.js";
 import type { RelatedInstanceEntry } from "../../../../content/model/ContentItem.js";
 import type { GroupValues } from "../../../../content/query/value-loading/RowDecoder.js";
+
+const primaryKey = { className: "Schema.A", id: "0xa" } as const;
 
 const codeSelectorId = computePropertySelectorId({ propertyClassName: "Schema.A", propertyName: "Code" });
 const namePath = [
@@ -44,12 +46,19 @@ function createStatusPlan(
   return { provider, inputs, outputs: [{ localId: "status", fieldId: "ext_v1:status" }] };
 }
 
-function createRow(values: Array<[string, Value]> = []): GroupValues {
-  return { selectorValues: new Map(values.map(([key, value]) => [key, [value]])), relatedInstances: new Map() };
+function withPrimaryKey(values: GroupValues) {
+  return { primaryKey, values };
 }
 
-function createRelatedRow(props: { code: Value; names: Value[] }): GroupValues {
-  return {
+function createRow(values: Array<[string, Value]> = []) {
+  return withPrimaryKey({
+    selectorValues: new Map(values.map(([key, value]) => [key, [value]])),
+    relatedInstances: new Map(),
+  });
+}
+
+function createRelatedRow(props: { code: Value; names: Value[] }) {
+  return withPrimaryKey({
     selectorValues: new Map([
       [codeSelectorId, [props.code]],
       [nameSelectorId, props.names],
@@ -57,7 +66,7 @@ function createRelatedRow(props: { code: Value; names: Value[] }): GroupValues {
     relatedInstances: new Map([
       [namePathKey, props.names.map((_, index) => ({ key: { className: "Schema.B", id: `0x${index + 1}` } }))],
     ]),
-  };
+  });
 }
 
 function createDescriptor(fieldIds: string[]): ContentDescriptor {
@@ -119,8 +128,9 @@ describe("createExternalValuePopulator", () => {
   });
 
   it("extracts declared input values from the row's selectors and maps local ids back to global field ids", async () => {
-    const getValues = vi.fn(async (args: { items: Array<{ inputValues: { code: string; name: string } }> }) =>
-      args.items.map((item) => ({ status: `${item.inputValues.code}/${item.inputValues.name}` })),
+    const getValues = vi.fn(
+      async (args: { items: Array<{ primaryKey: InstanceKey; inputValues: { code: string; name: string } }> }) =>
+        args.items.map((item) => ({ status: `${item.inputValues.code}/${item.inputValues.name}` })),
     );
     const provider = createProvider({ localFieldIds: ["status"], getValues });
     const populate = createExternalValuePopulator({
@@ -132,7 +142,7 @@ describe("createExternalValuePopulator", () => {
     const rows = [createRelatedRow({ code: "A1", names: ["B1"] })];
     const result = await firstValueFrom(populate!(rows));
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "A1", name: "B1" } }] });
+    expect(getValues).toHaveBeenCalledWith({ items: [{ primaryKey, inputValues: { code: "A1", name: "B1" } }] });
     expect(result).to.deep.equal([{ "ext_v1:status": "A1/B1" }]);
   });
 
@@ -148,7 +158,9 @@ describe("createExternalValuePopulator", () => {
 
     await firstValueFrom(populate!([createRow()]));
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: undefined, name: undefined } }] });
+    expect(getValues).toHaveBeenCalledWith({
+      items: [{ primaryKey, inputValues: { code: undefined, name: undefined } }],
+    });
   });
 
   it("converts provider output for DateTime fields to `Date`", async () => {
@@ -191,12 +203,13 @@ describe("createExternalValuePopulator", () => {
 
     await firstValueFrom(populate([createRow([[codeSelectorId, value]])]));
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: value } }] });
+    expect(getValues).toHaveBeenCalledWith({ items: [{ primaryKey, inputValues: { code: value } }] });
   });
 
   it("passes one value per related instance to a many-valued input", async () => {
-    const getValues = vi.fn(async (args: { items: Array<{ inputValues: { code: string; name: string[] } }> }) =>
-      args.items.map((item) => ({ status: item.inputValues.name.join(",") })),
+    const getValues = vi.fn(
+      async (args: { items: Array<{ primaryKey: InstanceKey; inputValues: { code: string; name: string[] } }> }) =>
+        args.items.map((item) => ({ status: item.inputValues.name.join(",") })),
     );
     const provider = createProvider({ localFieldIds: ["status"], getValues });
     const populate = createExternalValuePopulator({
@@ -207,13 +220,16 @@ describe("createExternalValuePopulator", () => {
     const rows = [createRelatedRow({ code: "A1", names: ["B1", "B2"] })];
     const result = await firstValueFrom(populate!(rows));
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "A1", name: ["B1", "B2"] } }] });
+    expect(getValues).toHaveBeenCalledWith({
+      items: [{ primaryKey, inputValues: { code: "A1", name: ["B1", "B2"] } }],
+    });
     expect(result).to.deep.equal([{ "ext_v1:status": "B1,B2" }]);
   });
 
   it("passes an empty array for a many-valued input whose selector produced no value", async () => {
-    const getValues = vi.fn(async (args: { items: Array<{ inputValues: { code: string; name: string[] } }> }) =>
-      args.items.map((item) => ({ status: item.inputValues.name.join(",") })),
+    const getValues = vi.fn(
+      async (args: { items: Array<{ primaryKey: InstanceKey; inputValues: { code: string; name: string[] } }> }) =>
+        args.items.map((item) => ({ status: item.inputValues.name.join(",") })),
     );
     const provider = createProvider({ localFieldIds: ["status"], getValues });
     const populate = createExternalValuePopulator({
@@ -223,7 +239,7 @@ describe("createExternalValuePopulator", () => {
 
     const result = await firstValueFrom(populate!([createRow([[codeSelectorId, "A1"]])]));
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "A1", name: [] } }] });
+    expect(getValues).toHaveBeenCalledWith({ items: [{ primaryKey, inputValues: { code: "A1", name: [] } }] });
     expect(result).to.deep.equal([{ "ext_v1:status": "" }]);
   });
 
@@ -254,7 +270,7 @@ describe("createExternalValuePopulator", () => {
 
     await firstValueFrom(
       populate([
-        {
+        withPrimaryKey({
           selectorValues: new Map<string, Value[]>([
             ["first", [["a", "b"]]],
             ["second", [["c"], undefined]],
@@ -266,11 +282,13 @@ describe("createExternalValuePopulator", () => {
               [{ key: { className: "Schema.B2", id: "0x2" } }, { key: { className: "Schema.B2", id: "0x3" } }],
             ],
           ]),
-        },
+        }),
       ]),
     );
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { tags: [["a", "b"], ["c"], undefined] } }] });
+    expect(getValues).toHaveBeenCalledWith({
+      items: [{ primaryKey, inputValues: { tags: [["a", "b"], ["c"], undefined] } }],
+    });
   });
 
   it("rejects a one-valued input reaching two concrete variants even when both property values are null", () => {
@@ -298,7 +316,7 @@ describe("createExternalValuePopulator", () => {
 
     expect(() =>
       populate([
-        {
+        withPrimaryKey({
           selectorValues: new Map([
             ["first", [undefined]],
             ["second", [undefined]],
@@ -307,7 +325,7 @@ describe("createExternalValuePopulator", () => {
             ["firstPath", [{ key: { className: "Schema.B1", id: "0x1" } }]],
             ["secondPath", [{ key: { className: "Schema.B2", id: "0x2" } }]],
           ]),
-        },
+        }),
       ]),
     ).toThrow(/"ext_v1" input "name".*more than one related instance/);
     expect(getValues).not.toHaveBeenCalled();
@@ -344,14 +362,14 @@ describe("createExternalValuePopulator", () => {
       })!;
       await firstValueFrom(
         populate([
-          {
+          withPrimaryKey({
             selectorValues: new Map([["shared", values]]),
             relatedInstances: new Map([["path", values.map(() => ({ key: { className: "Schema.B", id: "0x1" } }))]]),
-          },
+          }),
         ]),
       );
-      expect(getOne).toHaveBeenCalledWith({ items: [{ inputValues: { name: values[0] } }] });
-      expect(getMany).toHaveBeenCalledWith({ items: [{ inputValues: { name: values } }] });
+      expect(getOne).toHaveBeenCalledWith({ items: [{ primaryKey, inputValues: { name: values[0] } }] });
+      expect(getMany).toHaveBeenCalledWith({ items: [{ primaryKey, inputValues: { name: values } }] });
     },
   );
 
@@ -370,12 +388,12 @@ describe("createExternalValuePopulator", () => {
     })!;
     expect(() =>
       populate([
-        {
+        withPrimaryKey({
           selectorValues: new Map([["name", [undefined, undefined]]]),
           relatedInstances: new Map([
             ["path", [{ key: { className: "Schema.B", id: "0x1" } }, { key: { className: "Schema.B", id: "0x2" } }]],
           ]),
-        },
+        }),
       ]),
     ).toThrow(/"ext_v1" input "name".*more than one related instance/);
     expect(getValues).not.toHaveBeenCalled();

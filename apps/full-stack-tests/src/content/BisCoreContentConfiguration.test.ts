@@ -154,10 +154,9 @@ describe("Content", () => {
       await terminate();
     });
 
-    it("adds owned unique- and multi-aspect fields, an element link, and the model-source repository link", async () => {
-      const { imodelConnection, elementClassName, uniqueAspectClassName, multiAspectClassName } = await buildTestIModel(
-        "OwnedAspectsAndLinks",
-        async (imodel, testName) => {
+    it("loads direct element links as an array alongside owned aspects and the model-source link", async () => {
+      const { imodelConnection, elementKey, unlinkedKey, uniqueAspectClassName, multiAspectClassName } =
+        await buildTestIModel("OwnedAspectsAndLinks", async (imodel, testName) => {
           const schema = await importSchema(
             testName,
             imodel,
@@ -178,35 +177,37 @@ describe("Content", () => {
             const categoryKey = insertSpatialCategory({ txn, codeValue: "Category" });
             const partitionKey = insertPhysicalPartition({ txn, codeValue: "Model", parentId: IModel.rootSubjectId });
             const modelKey = insertPhysicalSubModel({ txn, modeledElementId: partitionKey.id });
-            const elementKey = insertPhysicalElement({
+            const createdElementKey = insertPhysicalElement({
               txn,
               userLabel: "Element",
               modelId: modelKey.id,
               categoryId: categoryKey.id,
             });
+            const createdUnlinkedKey = insertPhysicalElement({ txn, modelId: modelKey.id, categoryId: categoryKey.id });
 
             txn.insertAspect({
               classFullName: schema.items.MyUniqueAspect.fullName,
-              element: { id: elementKey.id },
+              element: { id: createdElementKey.id },
               designedBy: "Jane Doe",
             } as ElementAspectProps);
             txn.insertAspect({
               classFullName: schema.items.MyMultiAspect.fullName,
-              element: { id: elementKey.id },
+              element: { id: createdElementKey.id },
               note: "First note",
             } as ElementAspectProps);
 
-            // Direct element link (`BisCore.ElementHasLinks`).
-            const elementLinkKey = insertRepositoryLink({
-              txn,
-              repositoryUrl: "https://example.com/element-link",
-              repositoryLabel: "Element Link",
-            });
-            txn.insertRelationship({
-              classFullName: "BisCore.ElementHasLinks",
-              sourceId: elementKey.id,
-              targetId: elementLinkKey.id,
-            });
+            for (const { url, label } of [
+              { url: "https://example.com/element-link", label: "Element Link" },
+              { url: "https://example.com/spec", label: "Specification" },
+              { url: undefined, label: "Link without a URL" },
+            ]) {
+              const linkKey = insertRepositoryLink({ txn, repositoryUrl: url, repositoryLabel: label });
+              txn.insertRelationship({
+                classFullName: "BisCore.ElementHasLinks",
+                sourceId: createdElementKey.id,
+                targetId: linkKey.id,
+              });
+            }
 
             // Model-source repository link: the model's modeled element (the partition) has a link.
             const modelSourceLinkKey = insertRepositoryLink({
@@ -221,20 +222,43 @@ describe("Content", () => {
             });
 
             return {
-              elementClassName: elementKey.className,
+              elementKey: createdElementKey,
+              unlinkedKey: createdUnlinkedKey,
               uniqueAspectClassName: schema.items.MyUniqueAspect.fullName,
               multiAspectClassName: schema.items.MyMultiAspect.fullName,
             };
           });
-        },
-      );
+        });
 
       const imodelAccess = createContentIModelAccess(imodelConnection);
-      const descriptor = await buildDescriptor({
+      const defaultDescriptor = await buildDescriptor({
         imodelAccess,
-        targets: [{ primaryClass: elementClassName }],
+        targets: [{ primaryClass: elementKey.className }],
         config: await createIModelContentConfiguration({ imodelAccess }),
       });
+
+      const linkPath: NonEmptyRelationshipPath = [
+        {
+          sourceClassName: "BisCore.Element",
+          targetClassName: "BisCore.RepositoryLink",
+          relationshipName: "BisCore.ElementHasLinks",
+        },
+      ];
+      validateVisibleFieldsAtPath({
+        descriptor: defaultDescriptor,
+        path: linkPath,
+        expect: repositoryLinkFieldValidators({ category: ["Repository Link"] }),
+      });
+      expect(defaultDescriptor.fields["biscore-links_v1:links"]).toBeUndefined();
+
+      const config = await createIModelContentConfiguration({ imodelAccess, compactRelatedElements: true });
+      const sources = await resolveContentSources({
+        imodelAccess,
+        targets: [{ primaryClass: elementKey.className }],
+        config,
+      });
+      const provider = createContentProvider({ imodelAccess, sources, config });
+      const descriptor = await provider.getContentDescriptor();
 
       const uniqueAspectPath: NonEmptyRelationshipPath = [
         {
@@ -277,18 +301,15 @@ describe("Content", () => {
         ],
       });
 
-      const linkPath: NonEmptyRelationshipPath = [
-        {
-          sourceClassName: "BisCore.Element",
-          targetClassName: "BisCore.RepositoryLink",
-          relationshipName: "BisCore.ElementHasLinks",
-        },
-      ];
-      validateVisibleFieldsAtPath({
-        descriptor,
-        path: linkPath,
-        expect: repositoryLinkFieldValidators({ category: ["Repository Link"] }),
-      });
+      validateVisibleFieldsAtPath({ descriptor, path: linkPath, expect: [] });
+      const linksField = descriptor.fields["biscore-links_v1:links"];
+      expect(linksField).toMatchObject({ label: "Links", type: { kind: "array" } });
+      const items = await collect(provider.getItems());
+      expect(items.find((item) => item.primaryKey.id === elementKey.id)?.getValue(linksField)).toEqual([
+        { label: "Element Link", url: "https://example.com/element-link" },
+        { label: "Specification", url: "https://example.com/spec" },
+      ]);
+      expect(items.find((item) => item.primaryKey.id === unlinkedKey.id)?.getValue(linksField)).toEqual([]);
 
       const modelSourcePath: NonEmptyRelationshipPath = [
         {

@@ -56,6 +56,8 @@ import { createContentProviderImpl } from "./CreateContentProvider.js";
 import { resolveContentSourcesImpl } from "./source-resolving/ResolveContentSources.js";
 
 import type {
+  ConcatenatedValue,
+  DeepReadonly,
   ECSchemaProvider,
   ECSqlQueryExecutor,
   IInstanceLabelSelectClauseFactory,
@@ -63,14 +65,15 @@ import type {
   Point2dValue,
   Point3dValue,
   PrimitiveValue,
+  Value,
 } from "@itwin/presentation-shared";
-import type { ContentSource, ContentTarget } from "./ContentTarget.js";
+import type { ContentSource, ContentTarget, NonEmptyRelationshipPath } from "./ContentTarget.js";
 import type { DescriptorTransformer } from "./extensions/DescriptorTransformer.js";
 import type { ExternalFieldsProvider } from "./extensions/ExternalFieldsProvider.js";
 import type { IModelFieldsProvider } from "./extensions/IModelFieldsProvider.js";
 import type { ReadonlyContentDescriptor } from "./model/ContentDescriptor.js";
 import type { ContentItem } from "./model/ContentItem.js";
-import type { CalculatedField, PropertyField } from "./model/Field.js";
+import type { CalculatedField, PropertyField, ReadonlyPropertyField } from "./model/Field.js";
 
 /**
  * Sorting specification for content value requests.
@@ -186,7 +189,7 @@ export interface ContentConfiguration {
   /** iModel fields providers (contribute related properties and calculated fields). */
   imodelFieldsProviders?: IModelFieldsProvider[];
 
-  /** External fields providers (declare + populate fields from outside the iModel). */
+  /** External fields providers (declare fields and populate them after iModel properties are loaded). */
   externalFieldsProviders?: ExternalFieldsProvider[];
 
   /** Descriptor transformers (modify descriptor after field enumeration). */
@@ -264,6 +267,25 @@ interface ContentProviderProps {
 }
 
 /**
+ * One related instance loaded on demand via `ContentProvider.getRelatedInstances`.
+ *
+ * @public
+ */
+export interface RelatedInstanceItem {
+  /** Key of the related (path target) instance. */
+  readonly key: DeepReadonly<InstanceKey>;
+  /** Key of the last step's relationship instance, when the last step is a link-table relationship. */
+  readonly relationshipKey?: DeepReadonly<InstanceKey>;
+  /** Presentation instance label of the related instance, when `includeLabels` was requested. */
+  readonly label?: DeepReadonly<ConcatenatedValue | string>;
+  /**
+   * Retrieve this related instance's value for a field on the queried path.
+   * Returns `undefined` if the field isn't reached over this path or has no value.
+   */
+  getValue(field: ReadonlyPropertyField): DeepReadonly<Value>;
+}
+
+/**
  * A stateful content provider built from pre-resolved sources.
  *
  * Created via `createContentProvider`, which builds the descriptor from the
@@ -309,6 +331,35 @@ export interface ContentProvider {
    * @param options - Sorting and filtering options.
    */
   getItems(options?: ContentRequestOptions): AsyncIterable<ContentItem>;
+
+  /**
+   * Count related instances reached from `primaryKey` over `pathFromTarget`.
+   * Primarily used with deferred related-properties declarations (`loading: "deferred"`).
+   */
+  getRelatedInstancesSize(props: {
+    primaryKey: InstanceKey;
+    pathFromTarget: NonEmptyRelationshipPath;
+  }): Promise<number>;
+
+  /**
+   * Count related instances reached from `primaryKey` over each path in `pathsFromTarget`,
+   * batching counts into as few queries as possible. Returns an array aligned with `pathsFromTarget`.
+   */
+  getRelatedInstancesSizes(props: {
+    primaryKey: InstanceKey;
+    pathsFromTarget: ReadonlyArray<NonEmptyRelationshipPath>;
+  }): Promise<number[]>;
+
+  /**
+   * Load related instances reached from `primaryKey` over `pathFromTarget` on demand, with optional
+   * pagination and Presentation instance labels.
+   */
+  getRelatedInstances(props: {
+    primaryKey: InstanceKey;
+    pathFromTarget: NonEmptyRelationshipPath;
+    page?: { start: number; size: number };
+    includeLabels?: boolean;
+  }): AsyncIterable<RelatedInstanceItem>;
 }
 
 /**

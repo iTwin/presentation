@@ -30,6 +30,11 @@ import type { ContentConfiguration, ContentTarget, NonEmptyRelationshipPath } fr
 import type { EC, InstanceKey, Value } from "@itwin/presentation-shared";
 import type { ContentIModelAccess } from "./Utils.js";
 
+function expectStringValue(value: Value | Value[]): string {
+  if (typeof value !== "string") throw new Error("Expected external input to be a string");
+  return value;
+}
+
 /** Builds a provider wired for the given targets/config (running both pipeline stages). */
 async function createProvider(props: {
   imodelAccess: ContentIModelAccess;
@@ -151,8 +156,12 @@ describe("Content", () => {
         id: "ext_v1",
         fields: [{ id: "status", label: "Status", type: { kind: "primitive", type: "String" } }],
         inputs: { code: { propertyClassName: setup.schema.items.A.fullName, propertyName: "Code" } },
-        async getValues({ items: batch }: { items: Array<{ inputValues: { code: string } }> }) {
-          return batch.map((entry) => ({ status: `${entry.inputValues.code}!` }));
+        async getValues({
+          items: batch,
+        }: {
+          items: Array<{ primaryKey: InstanceKey; inputValues: { code: Value | Value[] } }>;
+        }) {
+          return batch.map((entry) => ({ status: `${expectStringValue(entry.inputValues.code)}!` }));
         },
       });
       const provider = await createProvider({
@@ -209,8 +218,14 @@ describe("Content", () => {
           propA: { propertyClassName: setup.schema.items.A.fullName, propertyName: "PropA" },
           propB: { propertyClassName: setup.schema.items.B.fullName, propertyName: "PropB", related: { path } },
         },
-        async getValues({ items: batch }: { items: Array<{ inputValues: { propA: string; propB: string } }> }) {
-          return batch.map((entry) => ({ combined: `${entry.inputValues.propA}+${entry.inputValues.propB}` }));
+        async getValues({
+          items: batch,
+        }: {
+          items: Array<{ primaryKey: InstanceKey; inputValues: { propA: Value | Value[]; propB: Value | Value[] } }>;
+        }) {
+          return batch.map((entry) => ({
+            combined: `${expectStringValue(entry.inputValues.propA)}+${expectStringValue(entry.inputValues.propB)}`,
+          }));
         },
       });
       const provider = await createProvider({
@@ -265,8 +280,9 @@ describe("Content", () => {
             relationshipName: setup.schema.items.AtoC.fullName,
           },
         ];
-        const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: { names: string[] } }> }) =>
-          batch.map((entry) => ({ joined: [...entry.inputValues.names].sort().join(",") })),
+        const getValues = vi.fn(
+          async ({ items: batch }: { items: Array<{ primaryKey: InstanceKey; inputValues: { names: Value[] } }> }) =>
+            batch.map((entry) => ({ joined: entry.inputValues.names.map(expectStringValue).sort().join(",") })),
         );
         const extProvider = defineExternalFieldsProvider({
           id: "ext_v1",
@@ -920,8 +936,11 @@ describe("Content", () => {
         },
       ];
       const getValues = vi.fn(
-        async ({ items: batch }: { items: Array<{ inputValues: { propB: string | undefined } }> }) =>
-          batch.map((entry) => ({ echoed: entry.inputValues.propB ?? "<none>" })),
+        async ({
+          items: batch,
+        }: {
+          items: Array<{ primaryKey: InstanceKey; inputValues: { propB: Value | Value[] } }>;
+        }) => batch.map((entry) => ({ echoed: entry.inputValues.propB ?? "<none>" })),
       );
       const extProvider = defineExternalFieldsProvider({
         id: "ext_v1",
@@ -1000,7 +1019,7 @@ describe("Content", () => {
         return { schema: s };
       });
       const imodelAccess = createContentIModelAccess(setup.ecdb);
-      const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: Record<string, never> }> }) =>
+      const getValues = vi.fn(async ({ items: batch }: { items: unknown[] }) =>
         batch.map(() => ({ kept: "kept-value", removed: "removed-value" })),
       );
       const extProvider = defineExternalFieldsProvider({
@@ -1047,7 +1066,7 @@ describe("Content", () => {
         return { schema: s };
       });
       const imodelAccess = createContentIModelAccess(setup.ecdb);
-      const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: Record<string, never> }> }) =>
+      const getValues = vi.fn(async ({ items: batch }: { items: unknown[] }) =>
         batch.map(() => ({ onlyField: "value" })),
       );
       const extProvider = defineExternalFieldsProvider({
@@ -1133,8 +1152,12 @@ describe("Content", () => {
         target?: Partial<ContentTarget>;
       }) {
         const { items: classes } = setup.schema;
-        const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: { values: string[] } }> }) =>
-          batch.map(() => ({ out: "" })),
+        const getValues = vi.fn(
+          async ({
+            items: batch,
+          }: {
+            items: Array<{ primaryKey: InstanceKey; inputValues: Record<string, Value | Value[]> }>;
+          }) => batch.map(() => ({ out: "" })),
         );
         const provider = await createProvider({
           imodelAccess: createContentIModelAccess(setup.ecdb),
@@ -1168,7 +1191,11 @@ describe("Content", () => {
         const items = await collect(provider.getItems());
         const batchItems = getValues.mock.calls.flatMap(([{ items: batch }]) => batch);
         return Object.fromEntries(
-          items.map((item, index) => [item.primaryKey.id, [...batchItems[index].inputValues.values].sort()]),
+          items.map((item, index) => {
+            const values = batchItems[index].inputValues.values;
+            if (!Array.isArray(values)) throw new Error("Expected the many-valued external input to be an array");
+            return [item.primaryKey.id, [...values].sort()];
+          }),
         );
       }
 

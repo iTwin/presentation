@@ -121,6 +121,15 @@ export interface RelatedPropertiesDeclaration {
   cardinalityHint?: CardinalityHint;
 
   /**
+   * Controls when values for this declaration's related properties are loaded:
+   * - `"eager"` (default): loaded during `ContentProvider.getItems`.
+   * - `"deferred"`: omitted from `ContentProvider.getItems` and loaded on demand via
+   *   `ContentProvider.getRelatedInstances` / `ContentProvider.getRelatedInstancesSize`.
+   *   Deferred declarations do not trigger recursive `applyRecursively` expansion.
+   */
+  loading?: "eager" | "deferred";
+
+  /**
    * Whether the related instances' properties are shown as properties of a separate related instance
    * (`"relatedInstance"`, default) or as part of the instance they're related to (`"sameInstance"`), such as
    * element aspects. Applies to every step that doesn't set its own `StepPropertySpec.relationshipMeaning`.

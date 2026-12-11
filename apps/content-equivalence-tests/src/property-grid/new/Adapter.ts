@@ -65,7 +65,7 @@ async function captureItem(props: {
     getInheritedProperties(descriptor),
   );
   const data = await runInQueryContext({ phase: "property-data", instanceKey: key }, async () =>
-    createPropertyData({ descriptor: withInheritedKindsOfQuantity(descriptor, inheritedProperties), items }),
+    createPropertyData({ descriptor: withInheritedKindsOfQuantity(descriptor, inheritedProperties), items }, ""),
   );
   return { primaryKey: key, data: await capturePropertyData(data) };
 }

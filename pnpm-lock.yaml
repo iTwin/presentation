@@ -599,6 +599,9 @@ importers:
       '@itwin/presentation-backend':
         specifier: catalog:itwinjs-core-dev
         version: 5.16.1(7aeb7def897cc3b66220c1785cfbd918)
+      '@itwin/presentation-common':
+        specifier: catalog:itwinjs-core-dev
+        version: 5.16.1(@itwin/core-bentley@5.16.1)(@itwin/core-common@5.16.1(@itwin/core-bentley@5.16.1)(@itwin/core-geometry@5.16.1))(@itwin/core-quantity@5.16.1(@itwin/core-bentley@5.16.1))(@itwin/ecschema-metadata@5.16.1(@itwin/core-bentley@5.16.1)(@itwin/core-quantity@5.16.1(@itwin/core-bentley@5.16.1)))
       '@itwin/presentation-opentelemetry':
         specifier: workspace:*
         version: link:../../../packages/opentelemetry

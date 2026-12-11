@@ -312,7 +312,7 @@ describe("Content", () => {
 
         // Providers receive the same `Date` objects as item values.
         expect(getExternalValues).toHaveBeenCalledExactlyOnceWith({
-          items: [{ inputValues: { date: expectedDateTimeProp } }],
+          items: [{ primaryKey: item.primaryKey, inputValues: { date: expectedDateTimeProp } }],
         });
       });
 
@@ -397,7 +397,12 @@ describe("Content", () => {
         const [item] = await collect(provider.getItems());
         const navValue = { key: { className: setup.schema.items.B.fullName, id: setup.b.id }, label: "B label" };
         expect(getValues).toHaveBeenCalledExactlyOnceWith({
-          items: [{ inputValues: { nav: navValue, points: setup.points, payloads: setup.payloads } }],
+          items: [
+            {
+              primaryKey: item.primaryKey,
+              inputValues: { nav: navValue, points: setup.points, payloads: setup.payloads },
+            },
+          ],
         });
         if (externalOnly) {
           expect(Object.values(descriptor.fields).every((field) => field.kind === "external")).toBe(true);
@@ -2375,6 +2380,92 @@ describe("Content", () => {
         expect(b2Entries.map((entry) => entry.key)).toEqual([setup.b2]);
         expect(b1Entries[0].getValue(propB1Field)).toBe("one");
         expect(b2Entries[0].getValue(propB2Field)).toBe("two");
+      });
+
+      it("skips deferred related properties in getItems and loads them on demand via getRelatedInstancesSize and getRelatedInstances", async () => {
+        using setup = await buildTestECDb(async (builder, testName) => {
+          const schema = await importSchema(
+            testName,
+            builder,
+            `
+              <ECEntityClass typeName="A">
+                <ECProperty propertyName="Name" typeName="string" />
+              </ECEntityClass>
+              <ECEntityClass typeName="B">
+                <ECProperty propertyName="Title" typeName="string" />
+              </ECEntityClass>
+              <ECRelationshipClass typeName="AToB" strength="referencing" modifier="None">
+                <Source multiplicity="(0..*)" roleLabel="from A" polymorphic="false">
+                  <Class class="A" />
+                </Source>
+                <Target multiplicity="(0..*)" roleLabel="to B" polymorphic="false">
+                  <Class class="B" />
+                </Target>
+              </ECRelationshipClass>
+            `,
+          );
+          const a = builder.insertInstance(schema.items.A.fullName, { name: "Owner" });
+          const b1 = builder.insertInstance(schema.items.B.fullName, { title: "First" });
+          const b2 = builder.insertInstance(schema.items.B.fullName, { title: "Second" });
+          const b3 = builder.insertInstance(schema.items.B.fullName, { title: "Third" });
+          builder.insertRelationship(schema.items.AToB.fullName, a.id, b1.id);
+          builder.insertRelationship(schema.items.AToB.fullName, a.id, b2.id);
+          builder.insertRelationship(schema.items.AToB.fullName, a.id, b3.id);
+          return { schema, a, b1, b2, b3 };
+        });
+
+        const imodelAccess = createContentIModelAccess(setup.ecdb);
+        const path: NonEmptyRelationshipPath = [
+          {
+            sourceClassName: setup.schema.items.A.fullName,
+            relationshipName: setup.schema.items.AToB.fullName,
+            targetClassName: setup.schema.items.B.fullName,
+          },
+        ];
+        const fieldsProvider = defineIModelFieldsProvider({
+          id: "deferred_v1",
+          async getContribution() {
+            return { relatedProperties: [{ path, loading: "deferred" }] };
+          },
+        });
+        const provider = await createProvider({
+          imodelAccess,
+          targets: [{ primaryClass: setup.schema.items.A.fullName }],
+          config: { imodelFieldsProviders: [fieldsProvider] },
+        });
+        const descriptor = await provider.getContentDescriptor();
+        const nameField = getPropertyFieldByName(descriptor, "Name");
+        const titleField = getPropertyFieldByName(descriptor, "Title");
+        expect(titleField.related?.deferred).toBe(true);
+
+        // `getItems` loads direct properties but skips deferred related properties.
+        const [item] = await collect(provider.getItems());
+        expect(item.getValue(nameField)).toBe("Owner");
+        expect(item.getValue(titleField)).toBeUndefined();
+        expect(item.getRelatedInstances(titleField)).toEqual([]);
+
+        // On-demand count and paged loading via `ContentProvider`.
+        expect(await provider.getRelatedInstancesSize({ primaryKey: setup.a, pathFromTarget: path })).toBe(3);
+
+        const page1 = await collect(
+          provider.getRelatedInstances({
+            primaryKey: setup.a,
+            pathFromTarget: path,
+            page: { start: 0, size: 2 },
+            includeLabels: true,
+          }),
+        );
+        expect(page1).toHaveLength(2);
+        expect(page1.map((entry) => entry.getValue(titleField))).toEqual(["First", "Second"]);
+        expect(page1.map((entry) => entry.key)).toEqual([setup.b1, setup.b2]);
+        expect(page1.every((entry) => entry.label !== undefined)).toBe(true);
+
+        const page2 = await collect(
+          provider.getRelatedInstances({ primaryKey: setup.a, pathFromTarget: path, page: { start: 2, size: 2 } }),
+        );
+        expect(page2).toHaveLength(1);
+        expect(page2[0].key).toEqual(setup.b3);
+        expect(page2[0].getValue(titleField)).toBe("Third");
       });
     });
   });

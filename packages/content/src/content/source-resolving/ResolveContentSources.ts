@@ -605,6 +605,9 @@ function createNestedQueueEntries(props: {
   categoryContext: CategoryContext;
 }): NestedQueueEntry[] {
   const { declaration, declaredPath, paths, stepIndexOffset, appliedPairs, parentCardinalityHint } = props;
+  if (declaration.loading === "deferred") {
+    return [];
+  }
   const specAnchorIndices = declaration.properties
     ?.filter((spec) => {
       const selection = spec.target?.select;

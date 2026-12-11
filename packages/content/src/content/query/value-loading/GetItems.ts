@@ -52,10 +52,7 @@ import type { Observable } from "rxjs";
 import type { Id64String } from "@itwin/core-bentley";
 import type { ContentValueFilter } from "../../Content.js";
 import type { ContentSource } from "../../ContentTarget.js";
-import type {
-  ContentDefinition,
-  PropertySelectorDefinition,
-} from "../../definition-building/BuildContentDefinition.js";
+import type { ContentDefinition } from "../../definition-building/BuildContentDefinition.js";
 import type { ExternalInput } from "../../definition-building/ExternalProviders.js";
 import type { ContentDescriptor } from "../../model/ContentDescriptor.js";
 import type { ContentItem } from "../../model/ContentItem.js";
@@ -107,7 +104,16 @@ function loadItems(props: {
       const populateNavigationValues = createNavigationValuePopulator({ imodelAccess, selectors, labelsFactory });
       return from(sources).pipe(
         mergeMap(async (source) =>
-          createSourcePlan({ imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs }),
+          createSourcePlan({
+            imodelAccess,
+            descriptor,
+            selectors,
+            source,
+            sorting,
+            filters,
+            externalInputs,
+            labelsFactory,
+          }),
         ),
         toArray(),
         mergeMap((plans) => {
@@ -156,11 +162,15 @@ async function createSourcePlan(props: {
   sorting: ContentQuerySort[];
   filters?: ContentValueFilter[];
   externalInputs: ExternalInput[];
+  labelsFactory: IInstanceLabelSelectClauseFactory;
 }): Promise<SourcePlan> {
-  const { imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs } = props;
-  const propertySelectorPaths = Object.values(selectors)
-    .filter((selector): selector is PropertySelectorDefinition => selector.kind === "property")
-    .flatMap((selector) => (selector.pathFromTarget ? [selector.pathFromTarget] : []));
+  const { imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs, labelsFactory } = props;
+  const propertySelectorPaths = Object.values(selectors).flatMap((selector) => {
+    if (selector.kind === "instanceLabel") {
+      return [selector.pathFromTarget];
+    }
+    return selector.kind === "property" && selector.pathFromTarget ? [selector.pathFromTarget] : [];
+  });
   const { anchor, additional = [] } = await buildBaseQuery({
     schemaProvider: imodelAccess,
     source,
@@ -180,6 +190,7 @@ async function createSourcePlan(props: {
       selectors,
       group: anchor,
       ownedPathKeys: ownedPathKeys.anchor,
+      labelsFactory,
     }),
     buildSelectProjection({
       schemaProvider: imodelAccess,
@@ -195,6 +206,7 @@ async function createSourcePlan(props: {
           selectors,
           group,
           ownedPathKeys: ownedPathKeys.additional[index],
+          labelsFactory,
         }),
       ),
     ),
@@ -435,7 +447,7 @@ function materializeItems(props: {
     if (!populateExternalValues) {
       return of(contentValues.map((values) => createContentItem({ descriptor, contentValues: values })));
     }
-    return populateExternalValues(rows.map((row) => row.values)).pipe(
+    return populateExternalValues(rows).pipe(
       map((externalValuesByRow) =>
         contentValues.map((values, index) => {
           Object.assign(values.values, externalValuesByRow[index]);

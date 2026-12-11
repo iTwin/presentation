@@ -24,6 +24,7 @@ import type {
   ECSqlQueryExecutor,
   ECSqlQueryRow,
   IInstanceLabelSelectClauseFactory,
+  InstanceKey,
 } from "@itwin/presentation-shared";
 import type { ContentSource, NonEmptyRelationshipPath } from "../../../../content/ContentTarget.js";
 import type {
@@ -1150,8 +1151,11 @@ describe("getItems", () => {
       },
     } as unknown as ContentDescriptor;
     const getValues = vi.fn(
-      async ({ items: batch }: { items: Array<{ inputValues: { code: string; name: string[] } }> }) =>
-        batch.map((item) => ({ combined: `${item.inputValues.code}+${item.inputValues.name.join(",")}` })),
+      async ({
+        items: batch,
+      }: {
+        items: Array<{ primaryKey: InstanceKey; inputValues: { code: string; name: string[] } }>;
+      }) => batch.map((item) => ({ combined: `${item.inputValues.code}+${item.inputValues.name.join(",")}` })),
     );
     const { imodelAccess } = createRelationalIModelAccess((query) => {
       if (query.ecsql.includes("pres_t0")) {
@@ -1213,7 +1217,14 @@ describe("getItems", () => {
       }),
     );
 
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "code-1", name: ["name-1"] } }] });
+    expect(getValues).toHaveBeenCalledWith({
+      items: [
+        {
+          primaryKey: { className: "TestSchema.Primary", id: "0x1" },
+          inputValues: { code: "code-1", name: ["name-1"] },
+        },
+      ],
+    });
     expect(items[0].getValue(relExternalDescriptor.fields["ext_v1:combined"])).to.equal("code-1+name-1");
   });
 
@@ -1337,8 +1348,9 @@ describe("getItems", () => {
   });
 
   it("populates external field values from the page's decoded input selectors", async () => {
-    const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: { code: string } }> }) =>
-      batch.map((item) => ({ status: `${item.inputValues.code}!` })),
+    const getValues = vi.fn(
+      async ({ items: batch }: { items: Array<{ primaryKey: InstanceKey; inputValues: { code: string } }> }) =>
+        batch.map((item) => ({ status: `${item.inputValues.code}!` })),
     );
     const { imodelAccess } = createIModelAccess(() => [
       valueRow("Schema.A", "0x1", "A1"),
@@ -1359,9 +1371,85 @@ describe("getItems", () => {
     ]);
   });
 
+  it("loads related instance labels into external provider inputs", async () => {
+    const labelSelectorId = "label:many";
+    const pathKey = serializeRelationshipPath({ path: manyPath });
+    const getValues = vi.fn(async () => [{ status: "ok" }]);
+    const { imodelAccess, queries } = createRelationalIModelAccess((query) => {
+      if (query.ecsql.includes("pres_t0")) {
+        return [
+          {
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
+            ["pres_t0_id"]: "0x2",
+            ["pres_t0_cls"]: "TestSchema.Many",
+            ["pres_label_0"]: "First label",
+          },
+          {
+            ["pres_primary_class_name"]: "TestSchema.Primary",
+            ["pres_primary_instance_id"]: "0x1",
+            ["pres_t0_id"]: "0x3",
+            ["pres_t0_cls"]: "TestSchema.Many",
+            ["pres_label_0"]: "Second label",
+          },
+        ];
+      }
+      return [
+        {
+          ["pres_primary_class_name"]: "TestSchema.Primary",
+          ["pres_primary_instance_id"]: "0x1",
+          ["this"]: JSON.stringify({ ["Code"]: "code-1" }),
+        },
+      ];
+    });
+    const definition = createTestDefinition(externalDescriptor, {
+      selectors: {
+        "Schema.A.Code": propertySelector({ id: "Schema.A.Code", propertyClassName: "Schema.A", propertyName: "Code" }),
+        [labelSelectorId]: { kind: "instanceLabel", id: labelSelectorId, pathFromTarget: manyPath },
+      },
+      externalInputs: [
+        { propertyClassName: "Schema.A", propertyName: "Code", cardinality: "one" },
+        { kind: "instanceLabel", pathFromTarget: manyPath, cardinality: "many" },
+      ],
+      externalProviders: [
+        {
+          provider: {
+            id: "ext_v1",
+            fields: [{ id: "status", label: "Status", type: { kind: "primitive", type: "String" } }],
+            getValues,
+          },
+          inputs: [
+            { key: "code", cardinality: "one", selectors: [{ selectorId: "Schema.A.Code" }] },
+            { key: "labels", cardinality: "many", selectors: [{ selectorId: labelSelectorId, pathKey }] },
+          ],
+          outputs: [{ localId: "status", fieldId: "ext_v1:status" }],
+        },
+      ],
+    });
+
+    await collect(
+      getItems({
+        imodelAccess,
+        getContentDefinition: async () => definition,
+        sources: [createRelationalSource("TestSchema.Primary", true)],
+      }),
+    );
+
+    expect(queries.map((query) => query.ecsql).join("\n")).to.contain(`[${ECSQL_PREFIX}t0].[Label] AS [pres_label_0]`);
+    expect(getValues).toHaveBeenCalledExactlyOnceWith({
+      items: [
+        {
+          primaryKey: { className: "TestSchema.Primary", id: "0x1" },
+          inputValues: { code: "code-1", labels: ["First label", "Second label"] },
+        },
+      ],
+    });
+  });
+
   it("projects and decodes private prepared selectors absent from the public descriptor", async () => {
-    const getValues = vi.fn(async ({ items: batch }: { items: Array<{ inputValues: { code: string } }> }) =>
-      batch.map((item) => ({ status: `${item.inputValues.code}!` })),
+    const getValues = vi.fn(
+      async ({ items: batch }: { items: Array<{ primaryKey: InstanceKey; inputValues: { code: string } }> }) =>
+        batch.map((item) => ({ status: `${item.inputValues.code}!` })),
     );
     const publicDescriptor: ContentDescriptor = {
       ...externalDescriptor,
@@ -1389,7 +1477,9 @@ describe("getItems", () => {
 
     expect(queries[0].ecsql).to.contain("[this].$ AS [this]");
     expect(readCode).toHaveBeenCalledWith("Schema.A", "A1");
-    expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "A1" } }] });
+    expect(getValues).toHaveBeenCalledWith({
+      items: [{ primaryKey: { className: "Schema.A", id: "0x1" }, inputValues: { code: "A1" } }],
+    });
     expect(items[0].getValue(publicDescriptor.fields["ext_v1:status"])).to.equal("A1!");
   });
 
@@ -1489,7 +1579,12 @@ describe("getItems", () => {
       );
 
       expect(getValues).toHaveBeenCalledExactlyOnceWith({
-        items: [{ inputValues: { nav: { key: { className: "Schema.Target", id: "0x10" }, label: "Target label" } } }],
+        items: [
+          {
+            primaryKey: { className: "Schema.A", id: "0x1" },
+            inputValues: { nav: { key: { className: "Schema.Target", id: "0x10" }, label: "Target label" } },
+          },
+        ],
       });
     });
 

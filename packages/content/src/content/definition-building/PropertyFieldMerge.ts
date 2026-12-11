@@ -81,15 +81,19 @@ export function mergePropertyFieldsByIdentity(candidates: PropertyFieldCandidate
     const valueClassNames = toSortedUniqueClassNames(group.flatMap((candidate) => candidate.field.valueClassNames));
     const primaryClassNames = toSortedUniqueClassNames(group.flatMap((candidate) => candidate.field.primaryClassNames));
     // Candidates share the field id, so either all of them or none are related.
+    const allDeferred =
+      winner.field.related !== undefined && group.every((candidate) => candidate.field.related?.deferred === true);
     const related = winner.field.related
       ? {
-          ...winner.field.related,
+          pathFromTarget: winner.field.related.pathFromTarget,
+          propertyClassKind: winner.field.related.propertyClassKind,
           pathCardinality: resolveCardinality(
             group.map((candidate) => {
               assert(candidate.field.related !== undefined);
               return candidate.field.related.pathCardinality;
             }),
           ),
+          ...(allDeferred ? { deferred: true as const } : undefined),
         }
       : undefined;
     result.push({

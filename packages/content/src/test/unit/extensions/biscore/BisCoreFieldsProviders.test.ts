@@ -25,6 +25,10 @@ const BASE_ELEMENT_PATHS = [
   ["BisCore.ElementGroupsMembers", "BisCore.ElementHasLinks"],
 ];
 
+const COMPACT_BASE_ELEMENT_PATHS = [
+  ["BisCore.ModelContainsElements", "BisCore.ModelModelsElement", "BisCore.ElementHasLinks"],
+];
+
 /** Type-definition and represented-element declarations, contributed after every other declaration. */
 const TYPE_DEFINITION_AND_REPRESENTED_ELEMENT_STEPS = [
   ["BisCore.GeometricElement3dHasTypeDefinition", "BisCore.GeometricElement3d"],
@@ -130,6 +134,18 @@ describe("bisCoreFieldsProvider", () => {
       ).to.deep.equal(TYPE_DEFINITION_AND_REPRESENTED_ELEMENT_STEPS);
     },
   );
+
+  it("omits expanded direct links, groups, type definitions, and represented elements when compactRelatedElements is enabled", async () => {
+    const compactProvider = createBisCoreFieldsProvider(DEFAULT_BIS_CORE_LOCALIZED_STRINGS, {
+      compactRelatedElements: true,
+    });
+    const contribution = await compactProvider.getContribution({
+      imodelAccess: createImodelAccess(),
+      target: createTarget("BisCore.Element"),
+    });
+    expect(contribution).toBeDefined();
+    expect(getRelationshipPaths(contribution!)).to.deep.equal(COMPACT_BASE_ELEMENT_PATHS);
+  });
 
   it("adds source identifier fields at BisCore 1.0.2", async () => {
     const contribution = await getContribution(

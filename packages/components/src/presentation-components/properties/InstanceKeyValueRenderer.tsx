@@ -7,9 +7,12 @@
  * @module Properties
  */
 
+import "./InstanceKeyValueRenderer.scss";
+
 import { PropertyValueFormat } from "@itwin/appui-abstract";
 import { TypeConverterManager, useAsyncValue } from "@itwin/components-react";
 import { Guid } from "@itwin/core-bentley";
+import { SvgCursorClick } from "@itwin/itwinui-icons-react";
 import { Anchor } from "@itwin/itwinui-react";
 import { useOptionalUnifiedSelectionContext } from "../common/UnifiedSelection.js";
 import { translate } from "../common/Utils.js";
@@ -36,6 +39,17 @@ export const InstanceKeyValueRendererName = `SelectableInstance-${Guid.createVal
  * @public
  */
 export class InstanceKeyValueRenderer implements IPropertyValueRenderer {
+  /** Allows applications to supply their own tooltip and leading icon for the navigation link. */
+  public constructor(
+    private readonly renderTooltip?: (
+      link: React.ReactElement,
+      label: string,
+      instanceKey: Primitives.InstanceKey,
+      context?: PropertyValueRendererContext,
+    ) => React.ReactElement,
+    private readonly renderIcon?: (instanceKey: Primitives.InstanceKey) => React.ReactNode,
+  ) {}
+
   public canRender(record: PropertyRecord) {
     return (
       record.value.valueFormat === PropertyValueFormat.Primitive &&
@@ -44,13 +58,27 @@ export class InstanceKeyValueRenderer implements IPropertyValueRenderer {
   }
 
   public render(record: PropertyRecord, context?: PropertyValueRendererContext) {
-    return <InstanceKeyValueRendererImpl record={record} context={context} />;
+    return (
+      <InstanceKeyValueRendererImpl
+        record={record}
+        context={context}
+        renderTooltip={this.renderTooltip}
+        renderIcon={this.renderIcon}
+      />
+    );
   }
 }
 
 interface InstanceKeyValueRendererImplProps {
   record: WithIModelKey<PropertyRecord>;
   context?: PropertyValueRendererContext;
+  renderTooltip?: (
+    link: React.ReactElement,
+    label: string,
+    instanceKey: Primitives.InstanceKey,
+    context?: PropertyValueRendererContext,
+  ) => React.ReactElement;
+  renderIcon?: (instanceKey: Primitives.InstanceKey) => React.ReactNode;
 }
 
 const InstanceKeyValueRendererImpl: React.FC<InstanceKeyValueRendererImplProps> = (props) => {
@@ -73,15 +101,32 @@ const InstanceKeyValueRendererImpl: React.FC<InstanceKeyValueRendererImplProps> 
         selectionContext.storage.replaceSelection({
           imodelKey,
           source: "InstanceKeyValueRenderer",
+          level: selectionContext.selectionLevel,
           selectables: [instanceKey],
         });
     }
     if (handleClick) {
-      return (
-        <Anchor title={translate("instance-key-value-renderer.select-instance")} onClick={handleClick}>
-          {valueElement}
+      const link = (
+        <Anchor
+          as="button"
+          type="button"
+          className="presentation-instance-key-value"
+          title={
+            props.renderTooltip
+              ? undefined
+              : `${translate("instance-key-value-renderer.select-instance")}: ${stringValue ?? ""}`
+          }
+          onClick={handleClick}
+        >
+          {props.renderIcon ? (
+            props.renderIcon(instanceKey)
+          ) : (
+            <SvgCursorClick className="presentation-instance-key-value-icon" aria-hidden />
+          )}
+          <span className="presentation-instance-key-value-label">{valueElement}</span>
         </Anchor>
       );
+      return props.renderTooltip ? props.renderTooltip(link, stringValue ?? "", instanceKey, props.context) : link;
     }
   }
 

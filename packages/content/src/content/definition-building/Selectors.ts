@@ -3,13 +3,18 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { computePropertySelectorId } from "./ValueSelector.js";
+import { computeInstanceLabelSelectorId, computePropertySelectorId } from "./ValueSelector.js";
 
 import type { EC, ECSqlBinding } from "@itwin/presentation-shared";
 import type { NonEmptyRelationshipPath } from "../ContentTarget.js";
 import type { Field } from "../model/Field.js";
 import type { ExternalInput } from "./ExternalProviders.js";
-import type { CalculatedValueSelector, PropertyValueSelector, ValueSelector } from "./ValueSelector.js";
+import type {
+  CalculatedValueSelector,
+  InstanceLabelValueSelector,
+  PropertyValueSelector,
+  ValueSelector,
+} from "./ValueSelector.js";
 
 export interface ValueRequirements {
   selectors: Record<ValueSelector["id"], ValueSelector>;
@@ -38,6 +43,9 @@ export function collectValueRequirements(props: {
   for (const field of fields) {
     switch (field.kind) {
       case "property": {
+        if (field.related?.deferred) {
+          break;
+        }
         const pathFromTarget = field.related?.pathFromTarget;
         const selector = createPropertySelector({
           ...field,
@@ -58,10 +66,23 @@ export function collectValueRequirements(props: {
     }
   }
   for (const input of externalInputs) {
-    const selector = createPropertySelector({ ...input, id: computePropertySelectorId(input) });
+    const selector =
+      "kind" in input
+        ? createInstanceLabelSelector(input)
+        : createPropertySelector({ ...input, id: computePropertySelectorId(input) });
     selectors[selector.id] ??= selector;
   }
   return { selectors, fieldSelectorIds };
+}
+
+function createInstanceLabelSelector(
+  input: Extract<ExternalInput, { kind: "instanceLabel" }>,
+): InstanceLabelValueSelector {
+  return {
+    kind: "instanceLabel",
+    pathFromTarget: input.pathFromTarget,
+    id: computeInstanceLabelSelectorId(input.pathFromTarget),
+  };
 }
 
 /** Creates a {@link PropertyValueSelector} with its id derived from the property's identity. */

@@ -9,6 +9,7 @@ import { getOrCreate } from "../InternalUtils.js";
 import { serializeRelationshipPath } from "../model/Utils.js";
 
 import type { DeepReadonly, Value } from "@itwin/presentation-shared";
+import type { NonEmptyRelationshipPath } from "../ContentTarget.js";
 import type { ReadonlyContentDescriptor } from "../model/ContentDescriptor.js";
 import type { ContentItem } from "../model/ContentItem.js";
 import type { ReadonlyField, ReadonlyPropertyField } from "../model/Field.js";
@@ -28,7 +29,10 @@ export interface PropertyGridEntries {
  * An entry of `PropertyGridEntries`.
  * @public
  */
-export type PropertyGridEntry = PropertyGridFieldEntry | PropertyGridRelatedInstancesEntry;
+export type PropertyGridEntry =
+  | PropertyGridFieldEntry
+  | PropertyGridRelatedInstancesEntry
+  | PropertyGridDeferredRelatedInstancesEntry;
 
 /**
  * Attributes shared by all `PropertyGridEntry` kinds.
@@ -75,6 +79,25 @@ interface PropertyGridRelatedInstancesEntry extends PropertyGridEntryBase {
    * `values[i]` belongs to `items[i]`. Use `getValue` of a related instance to get its value of one of `fields`.
    */
   values: Array<ReturnType<ContentItem["getRelatedInstances"]>>;
+}
+
+/**
+ * An entry grouping deferred related fields (`related.deferred: true`) of a relationship path.
+ * Values are not loaded during `getItems` and should be fetched on demand via
+ * `ContentProvider.getRelatedInstances`.
+ *
+ * @public
+ */
+interface PropertyGridDeferredRelatedInstancesEntry extends PropertyGridEntryBase {
+  /** Discriminator of the entry kind. */
+  kind: "deferred-related-instances";
+  /**
+   * Deferred fields of the related instances, in display order. All fields share the same
+   * `related.pathFromTarget` and `category`.
+   */
+  fields: Array<ReadonlyPropertyField & Required<Pick<ReadonlyPropertyField, "related">>>;
+  /** Relationship path from the content target to the deferred related instances. */
+  pathFromTarget: DeepReadonly<NonEmptyRelationshipPath>;
 }
 
 /**
@@ -126,6 +149,9 @@ export type FieldValues = Omit<PropertyGridFieldEntry, "varies">;
 /** Related instances of every content item, before it's known whether they vary. */
 export type RelatedInstancesValues = Omit<PropertyGridRelatedInstancesEntry, "varies">;
 
+/** Deferred related instances entry, before `varies` is attached. */
+export type DeferredRelatedInstancesValues = Omit<PropertyGridDeferredRelatedInstancesEntry, "varies">;
+
 /**
  * Checks whether the field applies to the item, based on whether the item's primary class is in the field's
  * `primaryClassNames`. External fields apply to all items.
@@ -176,11 +202,32 @@ type RelatedInstancesPerItem = RelatedInstancesValues["values"];
 export function collapseRelatedInstances(
   fields: FieldValues[],
   items: ContentItem[],
-): Array<FieldValues | RelatedInstancesValues> {
+): Array<FieldValues | RelatedInstancesValues | DeferredRelatedInstancesValues> {
   const instancesByPath = new Map<string, RelatedInstancesPerItem>();
   const groups = new Map<string, RelatedInstancesValues>();
-  const result: Array<FieldValues | RelatedInstancesValues> = [];
+  const deferredGroups = new Map<string, DeferredRelatedInstancesValues>();
+  const result: Array<FieldValues | RelatedInstancesValues | DeferredRelatedInstancesValues> = [];
   for (const fieldValues of fields) {
+    if (isDeferredRelatedFieldValues(fieldValues)) {
+      const { pathFromTarget: deferredPath } = fieldValues.field.related;
+      const deferredCategory = fieldValues.field.category;
+      const deferredPathKey = serializeRelationshipPath({ path: deferredPath, includeInstanceFilters: true });
+      const deferredGroup = getOrCreate({
+        map: deferredGroups,
+        key: JSON.stringify([deferredPathKey, deferredCategory.type === "category" ? deferredCategory.id : undefined]),
+        createFunc: (): DeferredRelatedInstancesValues => {
+          const newGroup: DeferredRelatedInstancesValues = {
+            kind: "deferred-related-instances",
+            fields: [],
+            pathFromTarget: deferredPath,
+          };
+          result.push(newGroup);
+          return newGroup;
+        },
+      });
+      deferredGroup.fields.push(fieldValues.field);
+      continue;
+    }
     if (!isManyFieldValues(fieldValues)) {
       result.push(fieldValues);
       continue;
@@ -212,6 +259,10 @@ export function collapseRelatedInstances(
   return result;
 }
 
+function isDeferredRelatedFieldValues(fieldValues: FieldValues): fieldValues is RelatedFieldValues {
+  return fieldValues.field.kind === "property" && fieldValues.field.related?.deferred === true;
+}
+
 function isManyFieldValues(fieldValues: FieldValues): fieldValues is RelatedFieldValues {
   return fieldValues.field.kind === "property" && fieldValues.field.related?.pathCardinality === "many";
 }
@@ -229,10 +280,13 @@ function getElement(value: DeepReadonly<Value>, index: number): DeepReadonly<Val
  * so that the same related instances in different order don't vary.
  */
 export function identifyVaryingEntries(
-  entries: Array<FieldValues | RelatedInstancesValues>,
+  entries: Array<FieldValues | RelatedInstancesValues | DeferredRelatedInstancesValues>,
   items: ContentItem[],
 ): PropertyGridEntry[] {
   return entries.map((entry) => {
+    if (entry.kind === "deferred-related-instances") {
+      return { ...entry, varies: false };
+    }
     const fields = entry.kind === "field" ? [entry.field] : entry.fields;
     const values: unknown[] = items.flatMap((item, index) => {
       if (!fields.some((field) => isFieldApplicable(field, item))) {

@@ -37,13 +37,11 @@ describe("createIModelContentConfiguration", () => {
     const imodelAccess = createIModelAccess();
     const config = await createIModelContentConfiguration({ imodelAccess });
 
-    // BisCore contributes two fields providers (`biscore-aspects_v1`, `biscore-fields_v1`) and two
-    // descriptor transformers; the embedded-rulesets configuration contributes none here, since no
-    // embedded rulesets exist in this stub iModel.
     expect(config.imodelFieldsProviders?.map((provider) => provider.id)).to.deep.equal([
       "biscore-aspects_v1",
       "biscore-fields_v1",
     ]);
+    expect(config.externalFieldsProviders).toBeUndefined();
     expect(config.descriptorTransformers?.length).to.equal(4);
   });
 
@@ -70,11 +68,12 @@ describe("createIModelContentConfiguration", () => {
     expect(config.imodelFieldsProviders![2].id).to.match(/^FieldsProviderFromContentModifierRule_/);
   });
 
-  it("forwards localizedStrings overrides to the BisCore configuration", async () => {
+  it("forwards localizedStrings overrides and compactRelatedElements to the BisCore configuration", async () => {
     const imodelAccess = createIModelAccess({ bisCoreVersion: { read: 1, write: 0, minor: 2 } });
     const config = await createIModelContentConfiguration({
       imodelAccess,
-      localizedStrings: { modelSource: "Custom Model Source" },
+      compactRelatedElements: true,
+      localizedStrings: { links: "Custom Links", modelSource: "Custom Model Source" },
     });
 
     const [, fieldsProvider] = config.imodelFieldsProviders!;
@@ -83,5 +82,7 @@ describe("createIModelContentConfiguration", () => {
       target: { primaryClass: "BisCore.Element" },
     });
     expect(contribution!.categories![MODEL_SOURCE_CATEGORY_ID].label).to.equal("Custom Model Source");
+    expect(config.externalFieldsProviders?.[0].fields[0].label).to.equal("Custom Links");
+    expect(config.descriptorTransformers).to.have.length(5);
   });
 });

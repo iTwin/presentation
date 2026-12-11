@@ -5,12 +5,16 @@
 
 import { describe, expect, it } from "vitest";
 import { collectValueRequirements } from "../../../content/definition-building/Selectors.js";
-import { computePropertySelectorId } from "../../../content/definition-building/ValueSelector.js";
+import {
+  computeInstanceLabelSelectorId,
+  computePropertySelectorId,
+} from "../../../content/definition-building/ValueSelector.js";
 import { createTransformableDescriptor } from "../../../content/extensions/DescriptorTransformer.js";
 import { PropertyField } from "../../../content/model/Field.js";
 import { toSortedUniqueClassNames } from "../../../content/model/Utils.js";
 
 import type { EC, ECSqlBinding } from "@itwin/presentation-shared";
+import type { NonEmptyRelationshipPath } from "../../../content/ContentTarget.js";
 import type { ContentDescriptor } from "../../../content/model/ContentDescriptor.js";
 import type {
   CalculatedField,
@@ -87,6 +91,29 @@ describe("ValueSelector", () => {
       expect(selectors[prop.id].kind).to.equal("property");
       expect(selectors[calc.id].kind).to.equal("calculated");
       expect(fieldSelectorIds).to.deep.equal({ [prop.id]: prop.id, [calc.id]: calc.id });
+    });
+
+    it("creates a selector for a related instance-label input", () => {
+      const path: NonEmptyRelationshipPath = [
+        {
+          sourceClassName: "TestSchema.Primary",
+          relationshipName: "TestSchema.Rel",
+          targetClassName: "TestSchema.Target",
+        },
+      ];
+      const { selectors, fieldSelectorIds } = collectValueRequirements({
+        fields: [],
+        externalInputs: [{ kind: "instanceLabel", pathFromTarget: path, cardinality: "many" }],
+      });
+
+      expect(selectors).to.deep.equal({
+        [computeInstanceLabelSelectorId(path)]: {
+          kind: "instanceLabel",
+          pathFromTarget: path,
+          id: computeInstanceLabelSelectorId(path),
+        },
+      });
+      expect(fieldSelectorIds).to.deep.equal({});
     });
 
     it("carries a calculated field's expression, targetAlias, and bindings onto its selector", () => {
@@ -210,6 +237,35 @@ describe("ValueSelector", () => {
       });
 
       expect(Object.keys(selectors)).to.have.lengthOf(2);
+    });
+
+    it("skips deferred related property fields", () => {
+      const deferredField = propertyField({
+        propertyClassName: "Stuff.Other",
+        propertyName: "Name",
+        valueClassNames: ["Stuff.Other"],
+      });
+      deferredField.related = {
+        pathFromTarget: [
+          { sourceClassName: "Stuff.Thing", relationshipName: "Stuff.RelA", targetClassName: "Stuff.Other" },
+        ],
+        pathCardinality: "many",
+        propertyClassKind: "target",
+        deferred: true,
+      };
+      const eagerField = propertyField({
+        propertyClassName: "Stuff.Thing",
+        propertyName: "Height",
+        valueClassNames: ["Stuff.Thing"],
+      });
+
+      const { selectors, fieldSelectorIds } = collectValueRequirements({
+        fields: [deferredField, eagerField],
+        externalInputs: [],
+      });
+
+      expect(Object.keys(selectors)).to.deep.equal([eagerField.id]);
+      expect(fieldSelectorIds).to.deep.equal({ [eagerField.id]: eagerField.id });
     });
 
     it("drops a removed output field's selector on recompute, but keeps it when it is also an external input (pinning replacement)", () => {

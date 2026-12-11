@@ -310,4 +310,51 @@ describe("identifyVaryingEntries", () => {
 
     expect(result).to.deep.equal([{ ...related, varies: false }]);
   });
+
+  it("groups deferred related fields into a deferred-related-instances entry with varies: false", () => {
+    const deferredField1 = createPropertyField("deferred1", {
+      propertyClassName: "BisCore.ElementMultiAspect",
+      related: { pathFromTarget: aspectsPath, pathCardinality: "many", propertyClassKind: "target", deferred: true },
+      category: { type: "category", id: "aspect" },
+    });
+    const deferredField2 = createPropertyField("deferred2", {
+      propertyClassName: "BisCore.ElementMultiAspect",
+      related: { pathFromTarget: aspectsPath, pathCardinality: "many", propertyClassKind: "target", deferred: true },
+      category: { type: "category", id: "aspect" },
+    });
+    const deferredTargetCategory = createPropertyField("deferredTarget", {
+      propertyClassName: "BisCore.ElementMultiAspect",
+      related: { pathFromTarget: aspectsPath, pathCardinality: "many", propertyClassKind: "target", deferred: true },
+      category: { type: "target" },
+    });
+    const items = createItems(["BisCore.Element"]);
+    const collapsed = collapseRelatedInstances(
+      [
+        { kind: "field", field: deferredField1, values: [undefined] },
+        { kind: "field", field: deferredTargetCategory, values: [undefined] },
+        { kind: "field", field: deferredField2, values: [undefined] },
+      ],
+      items,
+    );
+    expect(collapsed).to.deep.equal([
+      { kind: "deferred-related-instances", fields: [deferredField1, deferredField2], pathFromTarget: aspectsPath },
+      { kind: "deferred-related-instances", fields: [deferredTargetCategory], pathFromTarget: aspectsPath },
+    ]);
+
+    const identified = identifyVaryingEntries(collapsed, items);
+    expect(identified).to.deep.equal([
+      {
+        kind: "deferred-related-instances",
+        fields: [deferredField1, deferredField2],
+        pathFromTarget: aspectsPath,
+        varies: false,
+      },
+      {
+        kind: "deferred-related-instances",
+        fields: [deferredTargetCategory],
+        pathFromTarget: aspectsPath,
+        varies: false,
+      },
+    ]);
+  });
 });

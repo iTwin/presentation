@@ -117,20 +117,22 @@ async function createAspectRelatedProperties(
 }
 
 /**
- * Builds `BisCore:Element` links (`ElementHasLinks`) and the model-source repository link (`ModelContainsElements` →
- * `ModelModelsElement` → `ElementHasLinks`, renamed into the "Model Source" category) related
- * properties declarations and their categories.
+ * Builds `BisCore:Element` links (`ElementHasLinks`, unless `compactRelatedElements` is enabled) and
+ * the model-source repository link (`ModelContainsElements` → `ModelModelsElement` → `ElementHasLinks`,
+ * renamed into the "Model Source" category) related properties declarations and their categories.
  */
 function createLinksContribution(
   target: ContentTarget,
   strings: BisCoreLocalizedStrings,
+  compactRelatedElements: boolean,
 ): {
   relatedProperties: RelatedPropertiesDeclaration[];
   categories: Record<CategoryDefinition["id"], CategoryDefinition>;
 } {
-  const relatedProperties: RelatedPropertiesDeclaration[] = [
+  const relatedProperties: RelatedPropertiesDeclaration[] = [];
+  if (!compactRelatedElements) {
     // Links directly associated with the element.
-    {
+    relatedProperties.push({
       path: [
         {
           sourceClassName: target.primaryClass,
@@ -139,7 +141,9 @@ function createLinksContribution(
         },
       ],
       cardinalityHint: "many",
-    },
+    });
+  }
+  relatedProperties.push(
     // The repository link of the model the element resides in — surfaced as "Model Source".
     {
       path: [
@@ -177,7 +181,7 @@ function createLinksContribution(
         },
       ],
     },
-  ];
+  );
   return {
     relatedProperties,
     categories: {
@@ -405,10 +409,9 @@ const TYPE_DEFINITION_AND_REPRESENTED_ELEMENT_RELATED_PROPERTIES: RelatedPropert
  * that applies on nested content, and `applyRecursively` is a provider-level (not
  * declaration-level) opt-in. Owned aspects therefore surface on the content target itself and on
  * every nested anchor — the related instances whose full property set some declaration surfaces,
- * e.g. an element's link, its type definition, an element it represents or its external source's
- * document link. Declarations picking only a few named properties of their target (the model-source
- * and secondary-source links) don't anchor nested content, so those elements surface no aspect
- * fields.
+ * e.g. its external source's document link. Declarations picking only a few named properties of
+ * their target (the model-source and secondary-source links) don't anchor nested content, so those
+ * elements surface no aspect fields.
  *
  * @internal
  */
@@ -427,15 +430,20 @@ export function createBisCoreAspectsFieldsProvider(): IModelFieldsProvider {
 
 /**
  * Creates the iModel fields provider contributing BisCore-specific fields for any target deriving
- * from `BisCore.Element`: groups, element and group-member links plus the model-source repository link,
- * external-source information (source identifier and, on newer `BisCore` versions, document links
- * and secondary sources), and 2d/3d type-definition and represented-element fields.
+ * from `BisCore.Element`: the model-source repository link, external-source information (source
+ * identifier and, on newer `BisCore` versions, document links and secondary sources), and unless
+ * `compactRelatedElements` is enabled, direct element links, groups and group-member links, and
+ * 2d/3d type-definition and represented-element fields.
  *
  * None of these contributions apply on nested content — they're only contributed for the direct
  * content target. Owned aspect fields, which do apply on nested content, are contributed by
  * `bisCoreAspectsFieldsProvider` instead.
  */
-export function createBisCoreFieldsProvider(strings: BisCoreLocalizedStrings): IModelFieldsProvider {
+export function createBisCoreFieldsProvider(
+  strings: BisCoreLocalizedStrings,
+  options?: { compactRelatedElements?: boolean },
+): IModelFieldsProvider {
+  const compactRelatedElements = options?.compactRelatedElements ?? false;
   return defineIModelFieldsProvider({
     id: "biscore-fields_v1",
     async getContribution({ imodelAccess, target }) {
@@ -443,15 +451,14 @@ export function createBisCoreFieldsProvider(strings: BisCoreLocalizedStrings): I
         return undefined;
       }
 
-      const groupsContribution = createGroupsContribution(target);
-      const linksContribution = createLinksContribution(target, strings);
+      const linksContribution = createLinksContribution(target, strings, compactRelatedElements);
       const externalSourceContribution = await createExternalSourceContribution(imodelAccess, target, strings);
 
       const relatedProperties: RelatedPropertiesDeclaration[] = [
         ...linksContribution.relatedProperties,
-        ...groupsContribution.relatedProperties,
+        ...(compactRelatedElements ? [] : createGroupsContribution(target).relatedProperties),
         ...externalSourceContribution.relatedProperties,
-        ...TYPE_DEFINITION_AND_REPRESENTED_ELEMENT_RELATED_PROPERTIES,
+        ...(compactRelatedElements ? [] : TYPE_DEFINITION_AND_REPRESENTED_ELEMENT_RELATED_PROPERTIES),
       ];
 
       return {

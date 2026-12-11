@@ -1,0 +1,27 @@
+// Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+// See LICENSE.md in the project root for license terms and full copyright notice.
+
+// The icon comes first, so it stays visible when the label is cut off with an ellipsis.
+.presentation-instance-key-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  max-width: 100%;
+  vertical-align: bottom;
+  color: inherit;
+  text-decoration: underline;
+
+  .presentation-instance-key-value-icon {
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    fill: currentColor;
+  }
+
+  .presentation-instance-key-value-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

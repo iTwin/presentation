@@ -6,7 +6,7 @@
 import { describe, expectTypeOf, it } from "vitest";
 import { defineExternalFieldsProvider } from "../../../content/extensions/ExternalFieldsProvider.js";
 
-import type { Value } from "@itwin/presentation-shared";
+import type { ConcatenatedValue, Value } from "@itwin/presentation-shared";
 
 describe("ExternalFieldsProvider input typing", () => {
   it('narrows `inputValues` to `Value[]` only for a `related.cardinalityHint: "many"` input', () => {
@@ -44,6 +44,34 @@ describe("ExternalFieldsProvider input typing", () => {
         expectTypeOf(items[0].inputValues.unhinted).toEqualTypeOf<Value>();
         expectTypeOf(items[0].inputValues.oneHinted).toEqualTypeOf<Value>();
         expectTypeOf(items[0].inputValues.many).toEqualTypeOf<Value[]>();
+        return items.map(() => ({ combined: "" }));
+      },
+    });
+  });
+
+  it("types instance-label inputs according to their cardinality hint", () => {
+    type LabelValue = ConcatenatedValue | string | undefined;
+    defineExternalFieldsProvider({
+      id: "labels_v1",
+      fields: [{ id: "combined", label: "Combined", type: { kind: "primitive", type: "String" } }],
+      inputs: {
+        unhinted: {
+          instanceLabel: true,
+          related: {
+            path: [{ sourceClassName: "Schema.A", relationshipName: "Schema.Rel", targetClassName: "Schema.B" }],
+          },
+        },
+        many: {
+          instanceLabel: true,
+          related: {
+            path: [{ sourceClassName: "Schema.A", relationshipName: "Schema.Rel", targetClassName: "Schema.B" }],
+            cardinalityHint: "many",
+          },
+        },
+      },
+      async getValues({ items }) {
+        expectTypeOf(items[0].inputValues.unhinted).toEqualTypeOf<LabelValue | LabelValue[]>();
+        expectTypeOf(items[0].inputValues.many).toEqualTypeOf<LabelValue[]>();
         return items.map(() => ({ combined: "" }));
       },
     });

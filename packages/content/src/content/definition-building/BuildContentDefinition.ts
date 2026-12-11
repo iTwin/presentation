@@ -29,7 +29,12 @@ import type { ContentDescriptor } from "../model/ContentDescriptor.js";
 import type { Field, PropertyField } from "../model/Field.js";
 import type { PropertyValueReader } from "../query/value-loading/RowDecoder.js";
 import type { ExternalInput, ExternalProviderPlan } from "./ExternalProviders.js";
-import type { CalculatedValueSelector, PropertyValueSelector, ValueSelector } from "./ValueSelector.js";
+import type {
+  CalculatedValueSelector,
+  InstanceLabelValueSelector,
+  PropertyValueSelector,
+  ValueSelector,
+} from "./ValueSelector.js";
 
 /**
  * The descriptor and private requirements for loading its values, built after transforms run.
@@ -53,7 +58,7 @@ export interface ContentDefinition {
  * A {@link ValueSelector} together with whatever decoding its column needs. Calculated selectors read
  * straight from a scalar column, so they need nothing beyond the selector itself.
  */
-export type SelectorDefinition = PropertySelectorDefinition | CalculatedValueSelector;
+export type SelectorDefinition = PropertySelectorDefinition | InstanceLabelValueSelector | CalculatedValueSelector;
 
 /**
  * A {@link PropertyValueSelector} carrying the resolved value type of the column it selects and the

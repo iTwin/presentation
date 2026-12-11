@@ -3,6 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
+import { parseInstanceLabel } from "@itwin/presentation-shared";
 import { describe, expect, it } from "vitest";
 import { createTransformableDescriptor } from "../../../../content/extensions/DescriptorTransformer.js";
 import { PropertyField } from "../../../../content/model/Field.js";
@@ -171,6 +172,50 @@ describe("RowDecoder", () => {
   });
 
   describe("decodeRow — selector values", () => {
+    it("decodes a related instance label and keeps it aligned with the related instance", () => {
+      const path = [
+        { sourceClassName: "Schema.A", relationshipName: "Schema.Rel", targetClassName: "Schema.B" },
+      ] as const;
+      const pathKey = serializeRelationshipPath({ path: [...path] });
+      const selector: ValueSelector = { kind: "instanceLabel", id: "label:related", pathFromTarget: [...path] };
+      const labelColumns: SelectProjection["columnNames"] = {
+        primaryKey: columnNames.primaryKey,
+        propertyBlobs: {},
+        calculatedValues: {},
+        instanceLabels: { [selector.id]: { column: "pres_label_0", pathKey } },
+        relatedBlobs: { pres_t0: { className: "pres_t0_cls", pathKey, role: "target" } },
+      };
+      const label = '["Specified"," label"]';
+      const rowDecoder = createTestRowDecoder({
+        descriptor,
+        selectors: { [selector.id]: selector },
+        columnNames: labelColumns,
+        decoderTypes: {},
+      });
+      const row = {
+        ["pres_primary_class_name"]: "Schema.A",
+        ["pres_primary_instance_id"]: "0xa",
+        ["pres_label_0"]: label,
+        ["pres_t0"]: JSON.stringify({ ["ECInstanceId"]: "0xb" }),
+        ["pres_t0_cls"]: "Schema.B",
+      };
+      const result = decodePreparedGroupRows({
+        rows: [row],
+        rowDecoder,
+        cardinality: "one",
+        columnNames: labelColumns,
+      });
+
+      expect(result.get("Schema.A:0xa")?.selectorValues.get(selector.id)).toEqual([parseInstanceLabel(label)]);
+      const missingLabel = decodePreparedGroupRows({
+        rows: [{ ...row, ["pres_label_0"]: null }],
+        rowDecoder,
+        cardinality: "one",
+        columnNames: labelColumns,
+      });
+      expect(missingLabel.get("Schema.A:0xa")?.selectorValues.get(selector.id)).toEqual([""]);
+    });
+
     it("rejects projected selectors missing from the definition", () => {
       expect(() => createRowDecoder({ columnNames, selectors: {} })).toThrow('Missing selector "Schema.A.Code".');
     });
@@ -479,6 +524,26 @@ describe("RowDecoder", () => {
         columnNames: relatedColumnNames,
       });
       expect(entries.size).to.equal(0);
+    });
+
+    it("decodes relatedKeys projected without a $ blob and skips null outer-join misses", () => {
+      const keyOnlyColumnNames: SelectProjection["columnNames"] = {
+        primaryKey: columnNames.primaryKey,
+        propertyBlobs: {},
+        calculatedValues: {},
+        relatedBlobs: {},
+        relatedKeys: {
+          t0: { id: "t0_id", className: "t0_cls", pathKey: "A-[Rel]->B" },
+          t1: { id: "t1_id", className: "t1_cls", pathKey: "A-[Rel2]->C" },
+        },
+      };
+      const { relatedInstances: entries } = decodeRow({
+        descriptor,
+        row: { t0_id: "0x2", t0_cls: "Schema.B", t1_id: null, t1_cls: null },
+        columnNames: keyOnlyColumnNames,
+      });
+      expect(entries.get("A-[Rel]->B")).to.deep.equal({ key: { className: "Schema.B", id: "0x2" } });
+      expect(entries.has("A-[Rel2]->C")).toBe(false);
     });
   });
 

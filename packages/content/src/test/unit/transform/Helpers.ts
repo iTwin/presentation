@@ -17,7 +17,11 @@ import type {
   PropertyField,
   RelatedPropertyFieldAttributes,
 } from "../../../content/model/Field.js";
-import type { FieldValues, RelatedInstancesValues } from "../../../content/transform/PropertyGrid.js";
+import type {
+  DeferredRelatedInstancesValues,
+  FieldValues,
+  RelatedInstancesValues,
+} from "../../../content/transform/PropertyGrid.js";
 
 export function createPropertyField(id: string, overrides?: Partial<PropertyField>): PropertyField {
   return {
@@ -133,7 +137,7 @@ export function createRelatedInstance(
 }
 
 /** Converts related instances of the entry into plain objects with values keyed by field ID, for comparison. */
-export function getRelatedInstanceValues(entry: FieldValues | RelatedInstancesValues) {
+export function getRelatedInstanceValues(entry: FieldValues | RelatedInstancesValues | DeferredRelatedInstancesValues) {
   if (entry.kind !== "related-instances") {
     throw new Error("Expected a related instances entry");
   }

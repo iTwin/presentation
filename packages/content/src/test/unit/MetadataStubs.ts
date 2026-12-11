@@ -114,7 +114,7 @@ export function createRelationshipClass(props: {
 }): EC.RelationshipClass {
   const { schemaName, className } = parseFullClassName(props.fullName);
   const constraint = (upperLimit: number | "unbounded") =>
-    ({ multiplicity: { lowerLimit: 0, upperLimit } }) as unknown as EC.RelationshipConstraint;
+    ({ multiplicity: { lowerLimit: 0, upperLimit }, constraintClasses: [] }) as unknown as EC.RelationshipConstraint;
   return {
     schema: { name: schemaName } as unknown as EC.Schema,
     fullName: props.fullName,

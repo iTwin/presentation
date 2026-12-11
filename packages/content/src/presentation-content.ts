@@ -30,7 +30,7 @@ export {
 export { createHiddenSchemaMembersDescriptorTransformer } from "./content/extensions/HiddenSchemaMembersTransformer.js";
 
 // Pipeline
-export type { ContentConfiguration } from "./content/Content.js";
+export type { ContentConfiguration, RelatedInstanceItem } from "./content/Content.js";
 export { resolveContentSources, createContentProvider } from "./content/Content.js";
 export { getDistinctFieldValues } from "./content/DistinctValues.js";
 

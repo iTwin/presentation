@@ -111,6 +111,10 @@ export function App() {
   useEffect(() => {
     const cancel = new Subject<void>();
     const removeListener = MyAppFrontend.selectionStorage.selectionChangeEvent.addListener(async (args) => {
+      if (args.level !== 0) {
+        return;
+      }
+
       cancel.next();
       if (!IModelApp.viewManager.selectedView || !state.imodel) {
         // no viewport to zoom in

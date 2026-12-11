@@ -626,6 +626,23 @@ describe("collectRelatedPropertyFields", () => {
     expect(fields.map((f) => f.propertyName)).to.deep.equal(["BProp", "CProp"]);
   });
 
+  it("marks fields from deferred declarations with `related.deferred: true`", async () => {
+    const imodelAccess = createSchemaAccess([
+      createEntityClass({
+        fullName: "TestSchema.B",
+        properties: [createPrimitiveProperty({ name: "BProp", declaringClass: "TestSchema.B" })],
+      }),
+    ]);
+    const provider = createProvider("p1_v1", [{ path: [aToB], loading: "deferred" }]);
+    const source = createSource([
+      { providerId: provider.id, declarationIndex: 0, paths: [resolvedPath([aToB], ["TestSchema.A"])] },
+    ]);
+
+    const fields = await enumerate({ imodelAccess, source, ...wireProviders([provider]) });
+    expect(fields).toHaveLength(1);
+    expect(fields[0].related?.deferred).toBe(true);
+  });
+
   it("throws when a step spec references an out-of-bounds step index", async () => {
     const imodelAccess = createSchemaAccess([]);
     const declaration: RelatedPropertiesDeclaration = {

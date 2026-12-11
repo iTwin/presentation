@@ -4,12 +4,22 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Localizable strings for the categories contributed by the BisCore content
+ * Localizable labels for the fields and categories contributed by the BisCore content
  * configuration (`createBisCoreContentConfiguration` / `createIModelContentConfiguration`).
  *
  * @public
  */
 export interface BisCoreLocalizedStrings {
+  /** Label of the array field containing the groups an element belongs to. */
+  groups: string;
+  /** Label of the array field containing the members of a group element. */
+  groupMembers: string;
+  /** Label of the array field containing the element's links. */
+  links: string;
+  /** Label of the array field referencing the element's links that have no URL. */
+  otherLinks: string;
+  /** Label of the array field referencing the elements a graphical element represents. */
+  representedElements: string;
   /** Label of the category nesting BisCore's element source-related fields. */
   sourceInformation: string;
   /** Label of the category nesting the element's model-source repository link's fields. */
@@ -25,6 +35,11 @@ export interface BisCoreLocalizedStrings {
  * overrides are provided.
  */
 export const DEFAULT_BIS_CORE_LOCALIZED_STRINGS: BisCoreLocalizedStrings = {
+  groups: "Groups",
+  groupMembers: "Group Members",
+  links: "Links",
+  otherLinks: "Other Links",
+  representedElements: "Represented Elements",
   sourceInformation: "Source Information",
   modelSource: "Model Source",
   secondarySources: "Secondary Sources",

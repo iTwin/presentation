@@ -8,6 +8,7 @@ import {
   hideTypeDefinitionElementInternalPropertiesTransformer,
   renamePhysicalTypePhysicalMaterialTransformer,
   showExternalSourceAspectPropsTransformer,
+  showTypeDefinitionNavigationPropertiesTransformer,
 } from "../../../../content/extensions/biscore/BisCoreDescriptorTransformers.js";
 import { createTransformableDescriptor } from "../../../../content/extensions/DescriptorTransformer.js";
 import { PropertyField } from "../../../../content/model/Field.js";
@@ -70,6 +71,32 @@ function createImodelAccess(bisCoreVersion?: EC.SchemaVersion): ECSchemaProvider
     getHiddenClassesTree: async () => [],
   };
 }
+
+describe("showTypeDefinitionNavigationPropertiesTransformer", () => {
+  it("unhides only the BisCore type-definition properties and leaves external fields alone", async () => {
+    const fields: Field[] = [
+      propertyField({ propertyClassName: "BisCore.GeometricElement2d", propertyName: "TypeDefinition" }),
+      propertyField({ propertyClassName: "BisCore.GeometricElement3d", propertyName: "TypeDefinition" }),
+      propertyField({ propertyClassName: "Test.Element", propertyName: "TypeDefinition" }),
+      propertyField({ propertyClassName: "BisCore.GeometricElement3d", propertyName: "Category" }),
+      {
+        kind: "external",
+        id: "biscore-links_v1:links",
+        label: "Links",
+        providerId: "biscore-links_v1",
+        category: { type: "target" },
+        type: { kind: "array", elementType: { kind: "primitive", type: "String" } },
+      },
+    ];
+    fields.forEach((field) => (field.hidden = true));
+    const descriptor = createDescriptor(fields);
+    await showTypeDefinitionNavigationPropertiesTransformer.transform({
+      descriptor: createTransformableDescriptor(descriptor),
+      imodelAccess: createImodelAccess(),
+    });
+    expect(fields.map((field) => descriptor.fields[field.id].hidden)).toEqual([false, false, true, true, true]);
+  });
+});
 
 describe("hideTypeDefinitionElementInternalPropertiesTransformer", () => {
   it("hides IsPrivate at DefinitionElement and Recipe at TypeDefinitionElement before BisCore 1.0.15", async () => {

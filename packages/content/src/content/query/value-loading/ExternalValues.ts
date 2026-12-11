@@ -9,7 +9,7 @@ import { convertDateTimeValues } from "./DateValues.js";
 import { getRelatedSelectorValues } from "./RowDecoder.js";
 
 import type { Observable } from "rxjs";
-import type { Value } from "@itwin/presentation-shared";
+import type { InstanceKey, Value } from "@itwin/presentation-shared";
 import type { ExternalProviderPlan } from "../../definition-building/ExternalProviders.js";
 import type { ExternalFieldsProvider } from "../../extensions/ExternalFieldsProvider.js";
 import type { ContentDescriptor } from "../../model/ContentDescriptor.js";
@@ -19,7 +19,9 @@ import type { GroupValues } from "./RowDecoder.js";
  * Populates one page's worth of rows with external field values, keyed by field ID and aligned by
  * row index with the given rows.
  */
-export type ExternalValuePopulator = (rows: ReadonlyArray<GroupValues>) => Observable<Array<Record<string, Value>>>;
+export type ExternalValuePopulator = (
+  rows: ReadonlyArray<{ primaryKey: InstanceKey; values: GroupValues }>,
+) => Observable<Array<Record<string, Value>>>;
 
 /**
  * Builds a page-scoped populator that calls every configured external fields provider with a page's
@@ -66,12 +68,13 @@ function assertEveryExternalFieldIsProvided(props: {
 function populateFromProvider(props: {
   descriptor: ContentDescriptor;
   plan: ExternalProviderPlan;
-  rows: ReadonlyArray<GroupValues>;
+  rows: Parameters<ExternalValuePopulator>[0];
 }): Observable<Array<Record<string, Value>>> {
   const { descriptor, plan, rows } = props;
-  const items = rows.map((row) => ({
+  const items = rows.map(({ primaryKey, values }) => ({
+    primaryKey,
     inputValues: Object.fromEntries(
-      plan.inputs.map((input) => [input.key, readInputValue({ input, row, providerId: plan.provider.id })]),
+      plan.inputs.map((input) => [input.key, readInputValue({ input, row: values, providerId: plan.provider.id })]),
     ),
   }));
   return from(plan.provider.getValues({ items })).pipe(
@@ -108,10 +111,21 @@ function readInputValue(props: {
 
   // Combine all resolved paths, keeping one value per related instance, including missing property values.
   const values: Value[] = [];
-  for (const { selectorId, pathKey } of input.selectors) {
+  for (const { selectorId, pathKey, relationshipClassName } of input.selectors) {
     assert(pathKey !== undefined, `Missing resolved path for external input "${input.key}".`);
-    for (const value of getRelatedSelectorValues({ values: row, selectorId, pathKey })) {
-      values.push(value);
+    for (const [index, value] of getRelatedSelectorValues({ values: row, selectorId, pathKey }).entries()) {
+      if (input.includeInstanceKey) {
+        assert(typeof value === "string" || Array.isArray(value), "Expected a parsed instance label.");
+        const reference = { key: row.relatedInstances.get(pathKey)![index].key, label: value };
+        if (input.includeRelationshipClassName) {
+          assert(relationshipClassName !== undefined, "Expected a concrete relationship class name.");
+          values.push({ ...reference, relationshipClassName });
+        } else {
+          values.push(reference);
+        }
+      } else {
+        values.push(value);
+      }
     }
   }
   if (input.cardinality === "many") {

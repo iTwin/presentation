@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { ConcatenatedValue } from '@itwin/presentation-shared';
 import type { DeepReadonly } from '@itwin/presentation-shared';
 import type { EC } from '@itwin/presentation-shared';
 import type { ECSchemaProvider } from '@itwin/presentation-shared';
@@ -12,6 +13,7 @@ import type { ECSqlQueryExecutor } from '@itwin/presentation-shared';
 import type { Id64String } from '@itwin/core-bentley';
 import type { IInstanceLabelSelectClauseFactory } from '@itwin/presentation-shared';
 import type { InstanceKey } from '@itwin/presentation-shared';
+import type { NavigationValue } from '@itwin/presentation-shared';
 import type { NonEmptyArray } from '@itwin/presentation-shared';
 import type { Point2dValue } from '@itwin/presentation-shared';
 import type { Point3dValue } from '@itwin/presentation-shared';
@@ -39,7 +41,12 @@ interface BaseFieldsProvider {
 // @public
 export interface BisCoreLocalizedStrings {
     documentLink: string;
+    groupMembers: string;
+    groups: string;
+    links: string;
     modelSource: string;
+    otherLinks: string;
+    representedElements: string;
     secondarySources: string;
     sourceInformation: string;
 }
@@ -141,6 +148,23 @@ interface ContentProvider {
     getContentDescriptor(): Promise<ReadonlyContentDescriptor>;
     getInstanceKeys(options?: Pick<ContentRequestOptions, "filters">): AsyncIterable<InstanceKey>;
     getItems(options?: ContentRequestOptions): AsyncIterable<ContentItem>;
+    getRelatedInstances(props: {
+        primaryKey: InstanceKey;
+        pathFromTarget: NonEmptyRelationshipPath;
+        page?: {
+            start: number;
+            size: number;
+        };
+        includeLabels?: boolean;
+    }): AsyncIterable<RelatedInstanceItem>;
+    getRelatedInstancesSize(props: {
+        primaryKey: InstanceKey;
+        pathFromTarget: NonEmptyRelationshipPath;
+    }): Promise<number>;
+    getRelatedInstancesSizes(props: {
+        primaryKey: InstanceKey;
+        pathsFromTarget: ReadonlyArray<NonEmptyRelationshipPath>;
+    }): Promise<number[]>;
     getSize(options?: Pick<ContentRequestOptions, "filters">): Promise<number>;
 }
 
@@ -221,6 +245,7 @@ export function createIModelContentConfiguration(props: CreateIModelContentConfi
 
 // @public
 interface CreateIModelContentConfigurationProps {
+    compactRelatedElements?: boolean;
     imodelAccess: ECSqlQueryExecutor & ECSchemaProvider;
     localizedStrings?: Partial<BisCoreLocalizedStrings>;
 }
@@ -279,6 +304,7 @@ interface ExternalFieldsProvider<TInputs extends Record<string, InputPropertyDec
     };
     getValues(props: {
         items: Array<{
+            primaryKey: DeepReadonly<InstanceKey>;
             inputValues: ExternalInputValues<TInputs>;
         }>;
     }): Promise<Array<ExternalFieldValueRecord<TOutputFieldIds>>>;
@@ -293,6 +319,28 @@ type ExternalFieldValueRecord<TFieldIds extends readonly string[]> = {
 // @public
 type ExternalInputValues<TInputs extends Record<string, InputPropertyDeclaration>> = {
     [K in keyof TInputs]: TInputs[K] extends {
+        instance: true;
+    } ? TInputs[K] extends {
+        related: {
+            cardinalityHint: "many";
+        };
+    } ? TInputs[K] extends {
+        includeRelationshipClassName: true;
+    } ? Array<NavigationValue & {
+        relationshipClassName: EC.FullClassNameDotNotation;
+    }> : NavigationValue[] : TInputs[K] extends {
+        includeRelationshipClassName: true;
+    } ? (NavigationValue & {
+        relationshipClassName: EC.FullClassNameDotNotation;
+    }) | undefined | Array<NavigationValue & {
+        relationshipClassName: EC.FullClassNameDotNotation;
+    }> : NavigationValue | undefined | NavigationValue[] : TInputs[K] extends {
+        instanceLabel: true;
+    } ? TInputs[K] extends {
+        related: {
+            cardinalityHint: "many";
+        };
+    } ? Array<ConcatenatedValue | string | undefined> : ConcatenatedValue | string | undefined | Array<ConcatenatedValue | string | undefined> : TInputs[K] extends {
         related: {
             cardinalityHint: "many";
         };
@@ -333,14 +381,20 @@ interface IModelFieldsProvider extends BaseFieldsProvider {
 }
 
 // @public
-interface InputPropertyDeclaration {
-    propertyClassName: EC.FullClassNameDotNotation;
-    propertyName: string;
-    related?: {
+type InputPropertyDeclaration = PropertyInputDeclaration | {
+    instance: true;
+    includeRelationshipClassName?: true;
+    related: {
         path: NonEmptyRelationshipPath;
         cardinalityHint?: CardinalityHint;
     };
-}
+} | {
+    instanceLabel: true;
+    related: {
+        path: NonEmptyRelationshipPath;
+        cardinalityHint?: CardinalityHint;
+    };
+};
 
 // @public
 interface InstanceFilterExpression {
@@ -385,12 +439,19 @@ export namespace PropertyField {
 }
 
 // @public
+interface PropertyGridDeferredRelatedInstancesEntry extends PropertyGridEntryBase {
+    fields: Array<ReadonlyPropertyField & Required<Pick<ReadonlyPropertyField, "related">>>;
+    kind: "deferred-related-instances";
+    pathFromTarget: DeepReadonly<NonEmptyRelationshipPath>;
+}
+
+// @public
 interface PropertyGridEntries {
     entries: PropertyGridEntry[];
 }
 
 // @public
-export type PropertyGridEntry = PropertyGridFieldEntry | PropertyGridRelatedInstancesEntry;
+export type PropertyGridEntry = PropertyGridFieldEntry | PropertyGridRelatedInstancesEntry | PropertyGridDeferredRelatedInstancesEntry;
 
 // @public
 interface PropertyGridEntryBase {
@@ -415,6 +476,16 @@ interface PropertyGridRelatedInstancesEntry extends PropertyGridEntryBase {
 interface PropertyGridTransformConfig {
     fields?: "common" | "all";
     type: "propertyGrid";
+}
+
+// @public
+interface PropertyInputDeclaration {
+    propertyClassName: EC.FullClassNameDotNotation;
+    propertyName: string;
+    related?: {
+        path: NonEmptyRelationshipPath;
+        cardinalityHint?: CardinalityHint;
+    };
 }
 
 // @public
@@ -455,8 +526,17 @@ export type ReadonlyPropertyField = DeepReadonly<PropertyField>;
 export function reduceItems<TIn, TOut>(items: AsyncIterable<TIn>, reducer: (accumulator: TOut, item: TIn) => TOut | Promise<TOut>, initial: TOut): Promise<TOut>;
 
 // @public
+export interface RelatedInstanceItem {
+    getValue(field: ReadonlyPropertyField): DeepReadonly<Value>;
+    readonly key: DeepReadonly<InstanceKey>;
+    readonly label?: DeepReadonly<ConcatenatedValue | string>;
+    readonly relationshipKey?: DeepReadonly<InstanceKey>;
+}
+
+// @public
 interface RelatedPropertiesDeclaration {
     cardinalityHint?: CardinalityHint;
+    loading?: "eager" | "deferred";
     path: NonEmptyRelationshipPath;
     properties?: StepPropertySpec[];
     relationshipMeaning?: RelationshipMeaning;
@@ -468,6 +548,7 @@ interface RelatedPropertiesDeclaration {
 
 // @public
 interface RelatedPropertyFieldAttributes {
+    deferred?: true;
     pathCardinality: CardinalityHint;
     pathFromTarget: NonEmptyRelationshipPath;
     propertyClassKind: "target" | "relationship";

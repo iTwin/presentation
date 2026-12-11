@@ -10,7 +10,7 @@ import * as BuildContentDefinition from "../../content/definition-building/Build
 import { createEntityClass, createPrimitiveProperty, createSchemaAccess } from "./MetadataStubs.js";
 
 import type { EC, ECSqlQueryExecutor } from "@itwin/presentation-shared";
-import type { ContentSource } from "../../content/ContentTarget.js";
+import type { ContentSource, NonEmptyRelationshipPath } from "../../content/ContentTarget.js";
 import type { PropertyField } from "../../content/model/Field.js";
 
 const imodelAccess = { ...createSchemaAccess([createEntityClass({ fullName: "Schema.A" })]) } as ReturnType<
@@ -352,6 +352,33 @@ describe("createContentProvider", () => {
       await Promise.all([collect(provider.getItems()), collect(provider.getItems())]);
 
       expect(buildDefinitionSpy).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("getRelatedInstancesSize and getRelatedInstances", () => {
+    it("delegates deferred related instance counting and loading", async () => {
+      const schemaAccess = createSchemaAccess([createEntityClass({ fullName: "Schema.A" })]);
+      const createQueryReader = vi.fn(() => (async function* () {})());
+      const provider = createContentProvider({
+        imodelAccess: { ...schemaAccess, createQueryReader },
+        sources: [createSource("Schema.A")],
+      });
+      const pathFromTarget: NonEmptyRelationshipPath = [
+        { sourceClassName: "Schema.Other", relationshipName: "Schema.Rel", targetClassName: "Schema.B" },
+      ];
+
+      await expect(
+        provider.getRelatedInstancesSize({ primaryKey: { className: "Schema.A", id: "0x1" }, pathFromTarget }),
+      ).resolves.to.equal(0);
+      await expect(
+        provider.getRelatedInstancesSizes({
+          primaryKey: { className: "Schema.A", id: "0x1" },
+          pathsFromTarget: [pathFromTarget],
+        }),
+      ).resolves.to.deep.equal([0]);
+      await expect(
+        collect(provider.getRelatedInstances({ primaryKey: { className: "Schema.A", id: "0x1" }, pathFromTarget })),
+      ).resolves.to.deep.equal([]);
     });
   });
 });

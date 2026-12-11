@@ -17,7 +17,7 @@ import type { CalculatedField, PropertyField } from "../model/Field.js";
  * can share a single selector, and an external fields provider input can require a selector with no
  * output field at all.
  */
-export type ValueSelector = PropertyValueSelector | CalculatedValueSelector;
+export type ValueSelector = PropertyValueSelector | InstanceLabelValueSelector | CalculatedValueSelector;
 
 /**
  * A {@link ValueSelector} that selects a real EC property column.
@@ -39,6 +39,13 @@ export interface PropertyValueSelector extends Pick<PropertyField, "propertyClas
    * related property, it also includes the relationship path and any step instance filters/bindings so
    * distinct filtered paths do not collapse into one selector.
    */
+  id: string;
+}
+
+/** A selector that reads a Presentation instance label for every instance reached by a relationship path. */
+export interface InstanceLabelValueSelector {
+  kind: "instanceLabel";
+  pathFromTarget: NonEmptyRelationshipPath;
   id: string;
 }
 
@@ -74,4 +81,9 @@ export function computePropertySelectorId(props: {
     identity += `(${serializeRelationshipPath({ path: props.pathFromTarget, includeInstanceFilters: true })})`;
   }
   return identity;
+}
+
+/** Computes the stable id of an instance-label selector, including relationship step filters. */
+export function computeInstanceLabelSelectorId(pathFromTarget: NonEmptyRelationshipPath): ValueSelector["id"] {
+  return `instanceLabel(${serializeRelationshipPath({ path: pathFromTarget, includeInstanceFilters: true })})`;
 }

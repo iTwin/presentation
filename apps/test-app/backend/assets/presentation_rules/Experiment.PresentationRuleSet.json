@@ -1,0 +1,163 @@
+{
+  "$schema": "../../node_modules/@itwin/presentation-common/Ruleset.schema.json",
+  "id": "Experiment",
+  "requiredSchemas": [
+    {
+      "name": "BisCore"
+    }
+  ],
+  "rules": [
+    {
+      "ruleType": "Content",
+      "specifications": [
+        {
+          "specType": "SelectedNodeInstances"
+        }
+      ]
+    },
+    {
+      "ruleType": "RootNodes",
+      "autoExpand": false,
+      "specifications": [
+        {
+          "specType": "CustomNode",
+          "type": "physical-types",
+          "label": "Physical types",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "this.HasRelatedInstance(\"BisCore:PhysicalElementIsOfType\", \"Forward\", \"BisCore:PhysicalType\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "specType": "CustomNode",
+          "type": "links",
+          "label": "Links",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "this.HasRelatedInstance(\"BisCore:ElementHasLinks\", \"Forward\", \"BisCore:LinkElement\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "specType": "CustomNode",
+          "type": "groups",
+          "label": "Groups",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "this.HasRelatedInstance(\"BisCore:ElementGroupsMembers\", \"Backward\", \"BisCore:GroupInformationElement\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "specType": "CustomNode",
+          "type": "refers-fwd",
+          "label": "Refers (forward)",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Forward\", \"BisCore:Element\") AND NOT this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Backward\", \"BisCore:Element\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "specType": "CustomNode",
+          "type": "refers-bwd",
+          "label": "Refers (backward)",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "NOT this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Forward\", \"BisCore:Element\") AND this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Backward\", \"BisCore:Element\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "specType": "CustomNode",
+          "type": "refers",
+          "label": "Refers (both sides)",
+          "nestedRules": [
+            {
+              "ruleType": "ChildNodes",
+              "specifications": [
+                {
+                  "specType": "InstanceNodesOfSpecificClasses",
+                  "classes": {
+                    "schemaName": "BisCore",
+                    "classNames": ["Element"],
+                    "arePolymorphic": true
+                  },
+                  "instanceFilter": "this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Forward\", \"BisCore:Element\") AND this.HasRelatedInstance(\"BisCore:ElementRefersToElements\", \"Backward\", \"BisCore:Element\")",
+                  "groupByClass": true,
+                  "groupByLabel": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

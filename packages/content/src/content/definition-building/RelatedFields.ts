@@ -106,6 +106,7 @@ export async function collectRelatedPropertyFields(props: {
             stepIndexOffset,
             relationshipMeaning: declaration.relationshipMeaning ?? "relatedInstance",
             categoryContext: group.nested ? group.nested.categoryContext : [],
+            deferred: declaration.loading === "deferred",
           }),
         ),
       );
@@ -153,6 +154,7 @@ async function createFieldsForPath(props: {
   /** The declaration's relationship meaning, used for steps that don't set their own. */
   relationshipMeaning: RelationshipMeaning;
   categoryContext: CategoryContext;
+  deferred: boolean;
 }): Promise<CategorizedField[]> {
   const {
     imodelAccess,
@@ -163,6 +165,7 @@ async function createFieldsForPath(props: {
     primaryClassNames,
     relationshipMeaning,
     stepIndexOffset,
+    deferred,
   } = props;
 
   // Default (no per-step specs): all properties of the final step's target class. `path` is always the
@@ -177,7 +180,7 @@ async function createFieldsForPath(props: {
     return collectClassPropertyFields({
       propertiesClass,
       valueClassNames: [lastStep.targetClassName],
-      relationshipInfo: { pathFromTarget: path, pathCardinality, primaryClassNames },
+      relationshipInfo: { pathFromTarget: path, pathCardinality, primaryClassNames, deferred },
       spec: { select: "all" },
       anchor: "targetClass",
       relationshipMeaning,
@@ -199,6 +202,7 @@ async function createFieldsForPath(props: {
         stepIndexOffset,
         relationshipMeaning,
         categoryContext: props.categoryContext,
+        deferred,
       }),
     ),
   );
@@ -221,6 +225,7 @@ async function createFieldsForStep(props: {
   /** The declaration's relationship meaning, used for steps that don't set their own. */
   relationshipMeaning: RelationshipMeaning;
   categoryContext: CategoryContext;
+  deferred: boolean;
 }): Promise<CategorizedField[]> {
   const {
     imodelAccess,
@@ -232,6 +237,7 @@ async function createFieldsForStep(props: {
     primaryClassNames,
     relationshipMeaning,
     stepIndexOffset,
+    deferred,
   } = props;
   const effectiveStepIndex = stepIndexOffset + stepSpec.stepIndex;
   if (effectiveStepIndex < 0 || effectiveStepIndex >= path.length) {
@@ -282,7 +288,7 @@ async function createFieldsForStep(props: {
         collectClassPropertyFields({
           propertiesClass: await getClass(imodelAccess, step.targetClassName),
           valueClassNames: [step.targetClassName],
-          relationshipInfo: { pathFromTarget, pathCardinality, primaryClassNames },
+          relationshipInfo: { pathFromTarget, pathCardinality, primaryClassNames, deferred },
           spec: stepSpec.target,
           anchor: "targetClass",
           relationshipMeaning: stepRelationshipMeaning,
@@ -298,7 +304,7 @@ async function createFieldsForStep(props: {
         collectClassPropertyFields({
           propertiesClass: await getClass(imodelAccess, step.relationshipName),
           valueClassNames: [step.relationshipName],
-          relationshipInfo: { pathFromTarget, pathCardinality, primaryClassNames },
+          relationshipInfo: { pathFromTarget, pathCardinality, primaryClassNames, deferred },
           spec: stepSpec.relationship,
           anchor: "relationshipClass",
           relationshipMeaning: stepRelationshipMeaning,

@@ -6,27 +6,34 @@
 import { getOrCreate } from "../InternalUtils.js";
 import { serializeRelationshipPath } from "../model/Utils.js";
 import { validateExternalInputs } from "../ValidateExternalInputs.js";
-import { computePropertySelectorId } from "./ValueSelector.js";
+import { computeInstanceLabelSelectorId, computePropertySelectorId } from "./ValueSelector.js";
 
+import type { EC } from "@itwin/presentation-shared";
 import type { CardinalityHint, ContentSource, NonEmptyRelationshipPath } from "../ContentTarget.js";
 import type { ExternalFieldsProvider, InputPropertyDeclaration } from "../extensions/ExternalFieldsProvider.js";
 import type { ContentDescriptor } from "../model/ContentDescriptor.js";
 import type { PathCardinalityClassifier } from "../PathCardinality.js";
 
-/** Property coordinates and resolved cardinality required by an external input's query. */
-export interface ExternalInput extends Pick<InputPropertyDeclaration, "propertyClassName" | "propertyName"> {
-  /** Relationship path from the content target to the property's class. Not set for a direct property. */
-  pathFromTarget?: NonEmptyRelationshipPath;
-  /** Resolved for this concrete path. Always `"one"` for direct properties. */
-  cardinality: CardinalityHint;
-}
+/** Selector requirements and resolved cardinality for one external input path. */
+export type ExternalInput =
+  | {
+      propertyClassName: EC.FullClassNameDotNotation;
+      propertyName: string;
+      pathFromTarget?: NonEmptyRelationshipPath;
+      cardinality: CardinalityHint;
+    }
+  | { kind: "instanceLabel"; pathFromTarget: NonEmptyRelationshipPath; cardinality: CardinalityHint };
 
 /** Prepared bindings for a provider's surviving output fields and declared inputs. */
 export interface ExternalProviderPlan {
   provider: ExternalFieldsProvider;
   inputs: Array<{
     key: string;
-    selectors: Array<{ selectorId: string; pathKey?: string }>;
+    /** Combine label selector values with their aligned related-instance keys. */
+    includeInstanceKey?: true;
+    /** Include the concrete relationship class on each instance reference. */
+    includeRelationshipClassName?: true;
+    selectors: Array<{ selectorId: string; pathKey?: string; relationshipClassName?: EC.FullClassNameDotNotation }>;
     /** The input's value shape across all its concrete paths, independent of shared query loading. */
     cardinality: CardinalityHint;
   }>;
@@ -107,22 +114,29 @@ async function prepareInput(props: {
   includePlan: boolean;
 }): Promise<{ inputs: ExternalInput[]; plan?: ExternalProviderPlan["inputs"][number] }> {
   const { key, declaration, resolvedPaths, classifier, includePlan } = props;
+  const isInstanceLabel = "instanceLabel" in declaration || "instance" in declaration;
   // Retain unresolved declarations for schema validation and missing-value handling.
   const paths = resolvedPaths?.size ? [...resolvedPaths.values()] : [declaration.related?.path];
   const inputs = await Promise.all(
     paths.map(async (pathFromTarget): Promise<ExternalInput> => {
+      const cardinality = pathFromTarget
+        ? await classifier.classify({
+            path: pathFromTarget,
+            declaredPath: pathFromTarget,
+            hint: declaration.related?.cardinalityHint,
+          })
+        : "one";
+      if (isInstanceLabel) {
+        if (!pathFromTarget) {
+          throw new Error(`External fields provider input "${key}" requires a related path.`);
+        }
+        return { kind: "instanceLabel", pathFromTarget, cardinality };
+      }
       return {
         propertyClassName: declaration.propertyClassName,
         propertyName: declaration.propertyName,
         ...(pathFromTarget ? { pathFromTarget } : {}),
-        // Loading requirement for this concrete path, not the combined provider input.
-        cardinality: pathFromTarget
-          ? await classifier.classify({
-              path: pathFromTarget,
-              declaredPath: pathFromTarget,
-              hint: declaration.related?.cardinalityHint,
-            })
-          : "one",
+        cardinality,
       };
     }),
   );
@@ -131,6 +145,8 @@ async function prepareInput(props: {
   }
   const plan: ExternalProviderPlan["inputs"][number] = {
     key,
+    ...("instance" in declaration ? { includeInstanceKey: true as const } : {}),
+    ...("includeRelationshipClassName" in declaration ? { includeRelationshipClassName: true as const } : {}),
     // Provider input contract across all resolved paths, based on the original declaration.
     cardinality: declaration.related
       ? await classifier.classify({
@@ -140,8 +156,12 @@ async function prepareInput(props: {
         })
       : "one",
     selectors: inputs.map((input) => ({
-      selectorId: computePropertySelectorId(input),
+      selectorId:
+        "kind" in input ? computeInstanceLabelSelectorId(input.pathFromTarget) : computePropertySelectorId(input),
       ...(input.pathFromTarget ? { pathKey: serializeRelationshipPath({ path: input.pathFromTarget }) } : {}),
+      ...(input.pathFromTarget && "includeRelationshipClassName" in declaration
+        ? { relationshipClassName: input.pathFromTarget[input.pathFromTarget.length - 1].relationshipName }
+        : {}),
     })),
   };
   return { inputs, plan };

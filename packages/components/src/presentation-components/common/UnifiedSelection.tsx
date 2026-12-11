@@ -7,6 +7,12 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 import type { useUnifiedSelectionContext } from "@itwin/unified-selection-react";
 
+let cachedContextGetter: typeof useUnifiedSelectionContext | undefined;
+const contextGetterPromise = getUnifiedSelectionContextFn().then((fn) => {
+  cachedContextGetter = fn;
+  return fn;
+});
+
 /**
  * A hook that can be used to acquire the unified selection context, coming from the
  * optional `@itwin/unified-selection-react` peer dependency.
@@ -14,9 +20,22 @@ import type { useUnifiedSelectionContext } from "@itwin/unified-selection-react"
  * @internal
  */
 export function useOptionalUnifiedSelectionContext(): ReturnType<typeof useUnifiedSelectionContext> {
-  const [contextGetter, setContextGetter] = useState<typeof useUnifiedSelectionContext | undefined>(undefined);
+  const [contextGetter, setContextGetter] = useState<typeof useUnifiedSelectionContext | undefined>(
+    () => cachedContextGetter,
+  );
   useEffect(() => {
-    void getUnifiedSelectionContextFn().then((fn) => setContextGetter(() => fn));
+    if (cachedContextGetter) {
+      return;
+    }
+    let cancelled = false;
+    void contextGetterPromise.then((fn) => {
+      if (!cancelled) {
+        setContextGetter(() => fn);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   // `contextGetter` internally calls `useContext`, so if we don't have it (yet), call `useContext` with a no-op
   // context to avoid React complaints about conditional hooks usage.

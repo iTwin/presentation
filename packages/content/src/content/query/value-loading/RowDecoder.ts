@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { assert } from "@itwin/core-bentley";
+import { parseInstanceLabel } from "@itwin/presentation-shared";
 import { serializeRelationshipPath } from "../../model/Utils.js";
 import { convertDateTimeValues, toDateValue } from "./DateValues.js";
 
@@ -123,6 +124,14 @@ function decodeRow(props: {
       selectorValues.set(selectorId, value);
     }
   }
+  for (const [selectorId, { column }] of Object.entries(columnNames.instanceLabels ?? {})) {
+    const raw: unknown = row[column];
+    assert(
+      raw === undefined || raw === null || typeof raw === "string",
+      `Expected label string in column "${column}".`,
+    );
+    selectorValues.set(selectorId, parseInstanceLabel(typeof raw === "string" ? raw : undefined));
+  }
   // Calculated selectors read directly from their scalar column, no blob involved.
   for (const [selectorId, column] of Object.entries(columnNames.calculatedValues)) {
     const value = row[column];
@@ -156,6 +165,16 @@ function decodeRow(props: {
     if (entry) {
       entry.relationshipKey = relationshipKey;
     }
+  }
+  for (const { id: idColumn, className: classNameColumn, pathKey } of Object.values(columnNames.relatedKeys ?? {})) {
+    const id: unknown = row[idColumn];
+    if (id === undefined || id === null) {
+      continue;
+    }
+    assert(typeof id === "string", `Expected string "ECInstanceId" in column "${idColumn}".`);
+    const className: unknown = row[classNameColumn];
+    assert(typeof className === "string", `Expected string class name in column "${classNameColumn}".`);
+    relatedInstances.set(pathKey, { key: { className: className as EC.FullClassNameDotNotation, id } });
   }
 
   return { selectorValues, relatedInstances };
@@ -249,16 +268,26 @@ export function decodeGroupRows(props: {
   const keyOf = (row: ECSqlQueryRow) => toInstanceKeyString(decodePrimaryKey({ row, columnNames }));
   const allowedKeys = keys && new Set(keys.map(toInstanceKeyString));
   const ownRows = allowedKeys ? rows.filter((row) => allowedKeys.has(keyOf(row))) : rows;
-  const selectorIds = [...Object.keys(columnNames.propertyBlobs), ...Object.keys(columnNames.calculatedValues)];
+  const selectorIds = [
+    ...Object.keys(columnNames.propertyBlobs),
+    ...Object.keys(columnNames.calculatedValues),
+    ...Object.keys(columnNames.instanceLabels ?? {}),
+  ];
+
+  const relatedPathKeys = [
+    ...new Set([
+      ...Object.values(columnNames.relatedBlobs).map((blob) => blob.pathKey),
+      ...Object.values(columnNames.relatedKeys ?? {}).map((key) => key.pathKey),
+    ]),
+  ];
 
   if (cardinality === "one") {
     // One row per primary — a second row means a `"one"` cardinality hint was wrong for this path.
     for (const row of ownRows) {
       const key = keyOf(row);
       if (byKey.has(key)) {
-        const conflictingPathKeys = [...new Set(Object.values(columnNames.relatedBlobs).map((blob) => blob.pathKey))];
         throw new Error(
-          `Instance "${key}" has more than one row in a "one"-cardinality group (path keys: ${conflictingPathKeys.join(", ")}). ` +
+          `Instance "${key}" has more than one row in a "one"-cardinality group (path keys: ${relatedPathKeys.join(", ")}). ` +
             `A "one" cardinality hint was given for a path that reaches more than one instance.`,
         );
       }
@@ -267,8 +296,11 @@ export function decodeGroupRows(props: {
         selectorValues: new Map(
           selectorIds.map((selectorId) => {
             const column = columnNames.propertyBlobs[selectorId];
-            const hasInstance =
-              !(column in columnNames.relatedBlobs) || relatedInstances.has(columnNames.relatedBlobs[column].pathKey);
+            const instanceLabel = columnNames.instanceLabels?.[selectorId];
+            const pathKey =
+              instanceLabel?.pathKey ??
+              (column && column in columnNames.relatedBlobs ? columnNames.relatedBlobs[column].pathKey : undefined);
+            const hasInstance = pathKey === undefined || relatedInstances.has(pathKey);
             return [selectorId, hasInstance ? [selectorValues.get(selectorId)] : []];
           }),
         ),
@@ -278,7 +310,7 @@ export function decodeGroupRows(props: {
     return byKey;
   }
 
-  const pathKeys = [...new Set(Object.values(columnNames.relatedBlobs).map((blob) => blob.pathKey))];
+  const pathKeys = relatedPathKeys;
   // Every key in `keys` starts from empty arrays, so a primary that reached no related instance ends
   // with `[]` rather than an absent map entry.
   const emptyValues = (): GroupValues => ({

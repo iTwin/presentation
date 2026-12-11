@@ -52,6 +52,20 @@
   },
   "property-grid": {
     "no-elements-selected": "Select element(s) to view properties",
-    "too-many-elements-selected": "Too many elements selected"
+    "too-many-elements-selected": "Too many elements selected",
+    "selected-elements-count": "{{count}} elements selected",
+    "back": "Back",
+    "navigation-history": "Navigation history",
+    "initial-selection": "Initial selection",
+    "select-in-app": "Select in app",
+    "selected-in-app": "Selected in app",
+    "click-to-view-properties": "Click to view properties",
+    "view-properties": "View properties: {{label}}",
+    "collection-search": "Search",
+    "collection-no-results": "No items found",
+    "collection-load-more": "Load more",
+    "collection-progress": "{{loaded}} of {{count}}",
+    "collection-close": "Close",
+    "collection-view-all": "View all"
   }
 }

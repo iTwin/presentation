@@ -278,6 +278,45 @@ describe("mergePropertyFieldsByIdentity", () => {
     }
   });
 
+  it("keeps `deferred: true` only when all merged candidates are deferred", () => {
+    const path: RelatedPropertyFieldAttributes["pathFromTarget"] = [
+      {
+        sourceClassName: "BisCore.Element",
+        targetClassName: "BisCore.ExternalSourceAspect",
+        relationshipName: "BisCore.ElementOwnsMultiAspects",
+      },
+    ];
+    const id = PropertyField.computeId({
+      propertyClassName: "BisCore.ExternalSourceAspect",
+      propertyName: "Identifier",
+      pathFromTarget: path,
+    });
+    const deferredA = createField({
+      propertyClassName: "BisCore.ExternalSourceAspect",
+      propertyName: "Identifier",
+      pathFromTarget: path,
+      valueClassNames: ["BisCore.ExternalSourceAspect"],
+    });
+    deferredA.related!.deferred = true;
+    const deferredB = createField({
+      propertyClassName: "BisCore.ExternalSourceAspect",
+      propertyName: "Identifier",
+      pathFromTarget: path,
+      valueClassNames: ["BisCore.ExternalSourceAspect"],
+    });
+    deferredB.related!.deferred = true;
+    const eager = createField({
+      propertyClassName: "BisCore.ExternalSourceAspect",
+      propertyName: "Identifier",
+      pathFromTarget: path,
+      valueClassNames: ["BisCore.ExternalSourceAspect"],
+    });
+
+    expect(merge([deferredA, deferredB])[id].related?.deferred).toBe(true);
+    expect(merge([deferredA, eager])[id].related?.deferred).toBeUndefined();
+    expect(merge([eager, deferredA])[id].related?.deferred).toBeUndefined();
+  });
+
   it("throws when grouped candidates have divergent metadata", () => {
     const a = createField({
       propertyClassName: "Stuff.Thing",

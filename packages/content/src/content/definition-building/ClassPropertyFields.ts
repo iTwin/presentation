@@ -88,6 +88,8 @@ type CreatePropertyFieldsProps = {
          * enumeration passes the concrete source classes of the path's first step.
          */
         primaryClassNames: EC.FullClassNameDotNotation[];
+        /** When `true`, marks produced fields as deferred so `getItems` skips loading them. */
+        deferred?: boolean;
       };
     }
 );
@@ -123,6 +125,7 @@ export function createPropertyFields(props: CreatePropertyFieldsProps): Categori
         pathFromTarget: props.relationshipInfo.pathFromTarget,
         pathCardinality: props.relationshipInfo.pathCardinality,
         propertyClassKind: props.anchor === "relationshipClass" ? "relationship" : "target",
+        ...(props.relationshipInfo.deferred ? { deferred: true as const } : undefined),
       }
     : undefined;
   const primaryClassNames = props.relationshipInfo?.primaryClassNames ?? valueClassNames;

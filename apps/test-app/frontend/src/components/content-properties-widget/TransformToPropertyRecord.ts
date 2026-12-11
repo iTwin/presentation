@@ -6,6 +6,7 @@
 import { PropertyRecord, PropertyValueFormat, StandardTypeNames } from "@itwin/appui-abstract";
 import { transformContent } from "@itwin/presentation-content";
 import { createDefaultValueFormatter, formatConcatenatedValue, parseFullClassName } from "@itwin/presentation-shared";
+import { ELEMENT_LINK_RENDERER, matchPropertyLinks, TEXT_LINKS_RENDERER } from "./ElementLinkValueRenderer";
 
 import type { PropertyDescription, PropertyValue } from "@itwin/appui-abstract";
 import type { PropertyCategory, PropertyData } from "@itwin/components-react";
@@ -19,24 +20,38 @@ import type {
 import type { DeepReadonly, NavigationValue, PrimitiveValue, Value, ValueDescriptor } from "@itwin/presentation-shared";
 
 /** The category of the content target's own properties. */
-const TARGET_CATEGORY = { name: "/default-category/", label: "Miscellaneous" };
+const TARGET_CATEGORY = { name: "/default-category/", label: "Selected Item(s)" };
+const INITIAL_TARGET_CATEGORY = { name: "/default-category/", label: "Miscellaneous" };
+/** The category of elements related to the content target, e.g. through references and links. */
+export const RELATED_CATEGORY = { name: "/related-elements/", label: "Relationships" };
+export const NAVIGATION_LINK_RENDERER = "content-properties-navigation";
 
 const navigationLabelFormatter = createDefaultValueFormatter();
 
 const labelCollator = new Intl.Collator(undefined, { sensitivity: "base" });
 
 /** Maps content of the selected instances to `PropertyData` for the `PropertyGrid` component. */
-export async function createPropertyData(content: {
-  descriptor: ReadonlyContentDescriptor;
-  items: ContentItem[];
-}): Promise<PropertyData> {
+export async function createPropertyData(
+  content: { descriptor: ReadonlyContentDescriptor; items: ContentItem[] },
+  imodelKey: string,
+  options?: { initialView?: boolean },
+): Promise<PropertyData> {
+  const initialView = options?.initialView ?? false;
   const { categories } = content.descriptor;
   const { entries } = transformContent({ ...content, config: { type: "propertyGrid" } });
-  const tree = createCategoryTree(categories);
+  const tree = createCategoryTree(categories, initialView ? INITIAL_TARGET_CATEGORY : TARGET_CATEGORY);
   const records: PropertyData["records"] = {};
   for (const entry of entries) {
+    if (
+      !initialView &&
+      entry.kind === "field" &&
+      isElementCollection(entry.field.type) &&
+      entry.values.every((value) => value === undefined || (Array.isArray(value) && value.length === 0))
+    ) {
+      continue;
+    }
     const category = tree.get(getCategory(entry));
-    (records[category.name] ??= []).push(...(await createEntryRecords(entry, categories)));
+    (records[category.name] ??= []).push(...(await createEntryRecords(entry, categories, imodelKey, initialView)));
   }
   for (const categoryRecords of Object.values(records)) {
     categoryRecords.sort((lhs, rhs) => labelCollator.compare(lhs.property.displayLabel, rhs.property.displayLabel));
@@ -55,12 +70,22 @@ function sortCategories(categories: PropertyCategory[]): PropertyCategory[] {
     .sort((lhs, rhs) => labelCollator.compare(lhs.label, rhs.label));
 }
 
+function isElementLink(type: DeepReadonly<ValueDescriptor>): boolean {
+  return type.kind === "struct" && type.className === "BisCore.UrlLink";
+}
+
+function isElementCollection(type: DeepReadonly<ValueDescriptor>): boolean {
+  return type.kind === "array" && (isElementLink(type.elementType) || type.elementType.kind === "navigation");
+}
+
 interface RecordProps {
   name: string;
   label: string;
   type: DeepReadonly<ValueDescriptor>;
   value: DeepReadonly<Value>;
   isReadonly: boolean;
+  imodelKey: string;
+  initialView: boolean;
   /** Overrides `isReadonly` for members of struct values, by member name. */
   isMemberReadonly?: (memberName: string) => boolean;
   /** Overrides type name of the struct value, or of struct array items, by default taken from the struct class. */
@@ -77,21 +102,30 @@ function getCategory(entry: PropertyGridEntry): DeepReadonly<Field["category"]> 
 async function createEntryRecords(
   entry: PropertyGridEntry,
   categories: CategoryDefinitions,
+  imodelKey: string,
+  initialView: boolean,
 ): Promise<PropertyRecord[]> {
   return Promise.all(
-    getEntryRecordProps(entry, categories).map(async (props) => {
+    getEntryRecordProps(entry, categories, initialView).map(async (props) => {
       if (entry.varies) {
-        const record = new PropertyRecord({ valueFormat: PropertyValueFormat.Primitive }, createDescription(props));
+        const record = new PropertyRecord(
+          { valueFormat: PropertyValueFormat.Primitive },
+          createDescription({ ...props, initialView }),
+        );
         record.isMerged = true;
         record.isReadonly = props.isReadonly;
         return record;
       }
-      return createRecord(props);
+      return createRecord({ ...props, imodelKey, initialView });
     }),
   );
 }
 
-function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefinitions): RecordProps[] {
+function getEntryRecordProps(
+  entry: PropertyGridEntry,
+  categories: CategoryDefinitions,
+  initialView: boolean,
+): Omit<RecordProps, "imodelKey" | "initialView">[] {
   // Unless the entry varies, all items it applies to have equal values, and the rest have no values. So the first
   // available value represents all of them.
   if (entry.kind === "field") {
@@ -102,9 +136,12 @@ function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefin
         label: entry.field.label,
         type: entry.field.type,
         value,
-        isReadonly: !!entry.field.readOnly,
+        isReadonly: !!entry.field.readOnly || (!initialView && isElementCollection(entry.field.type)),
       },
     ];
+  }
+  if (entry.kind === "deferred-related-instances") {
+    return [];
   }
   const { fields } = entry;
   const {
@@ -150,7 +187,24 @@ function getEntryRecordProps(entry: PropertyGridEntry, categories: CategoryDefin
 }
 
 async function createRecord(props: RecordProps): Promise<PropertyRecord> {
-  const record = new PropertyRecord(await createValue(props), createDescription(props));
+  const description = createDescription(props);
+  if (!props.initialView) {
+    if (props.type.kind === "navigation") {
+      description.renderer = { name: NAVIGATION_LINK_RENDERER };
+    } else if (
+      props.type.kind === "primitive" &&
+      props.type.type === "String" &&
+      !props.type.enumeration &&
+      typeof props.value === "string" &&
+      matchPropertyLinks(props.value).length > 0
+    ) {
+      description.renderer = { name: TEXT_LINKS_RENDERER };
+    }
+  }
+  const record = new PropertyRecord(await createValue(props), description);
+  if (!props.initialView) {
+    Object.assign(record, { imodelKey: props.imodelKey });
+  }
   record.isReadonly = props.isReadonly;
   return record;
 }
@@ -161,6 +215,8 @@ async function createValue({
   isReadonly,
   isMemberReadonly,
   structTypeName,
+  imodelKey,
+  initialView,
 }: RecordProps): Promise<PropertyValue> {
   // Like the legacy property grid, show missing struct and array values as empty primitive values, rather than structs
   // with empty members or empty arrays.
@@ -170,12 +226,21 @@ async function createValue({
   switch (type.kind) {
     case "struct": {
       const struct = value as DeepReadonly<Record<string, Value>>;
+      if (!initialView && isElementLink(type)) {
+        const { label, url } = struct;
+        if (typeof label !== "string" || typeof url !== "string") {
+          throw new Error("Expected an element link with a label and URL.");
+        }
+        return { valueFormat: PropertyValueFormat.Primitive, value: url, displayValue: label };
+      }
       const members = await Promise.all(
         type.members.map(async (member) => {
           const record = await createRecord({
             ...member,
             value: struct[member.name],
             isReadonly: isMemberReadonly?.(member.name) ?? isReadonly,
+            imodelKey,
+            initialView,
           });
           return [member.name, record] as const;
         }),
@@ -194,6 +259,8 @@ async function createValue({
             isReadonly,
             isMemberReadonly,
             structTypeName,
+            imodelKey,
+            initialView,
           }),
         ),
       );
@@ -218,8 +285,17 @@ async function createValue({
   }
 }
 
-function createDescription({ name, label, type, structTypeName }: Omit<RecordProps, "value">): PropertyDescription {
+function createDescription({
+  name,
+  label,
+  type,
+  structTypeName,
+  initialView,
+}: Omit<RecordProps, "value" | "imodelKey">): PropertyDescription {
   const description: PropertyDescription = { name, displayLabel: label, typename: getTypeName(type, structTypeName) };
+  if (!initialView && isElementLink(type)) {
+    description.renderer = { name: ELEMENT_LINK_RENDERER };
+  }
   if (type.kind === "primitive") {
     description.kindOfQuantityName = type.kindOfQuantity;
     if (type.enumeration) {
@@ -281,7 +357,10 @@ function getTypeName(type: DeepReadonly<ValueDescriptor>, structTypeName?: strin
  * tree. The content target's category and top-level categories are roots. References to unknown categories fall back
  * to the content target's category.
  */
-function createCategoryTree(definitions: Partial<CategoryDefinitions>) {
+function createCategoryTree(
+  definitions: Partial<CategoryDefinitions>,
+  targetCategory: { name: string; label: string },
+) {
   const roots: PropertyCategory[] = [];
   const created = new Map<string, PropertyCategory>();
   function getOrCreate(props: {
@@ -301,7 +380,7 @@ function createCategoryTree(definitions: Partial<CategoryDefinitions>) {
     const definition = reference.type === "category" ? definitions[reference.id] : undefined;
     return definition
       ? getOrCreate({ name: definition.id, label: definition.label, parent: definition.parent })
-      : getOrCreate({ ...TARGET_CATEGORY, parent: undefined });
+      : getOrCreate({ ...targetCategory, parent: undefined });
   }
   return { roots, get };
 }

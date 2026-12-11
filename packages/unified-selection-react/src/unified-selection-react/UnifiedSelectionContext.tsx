@@ -12,6 +12,8 @@ import type { SelectionStorage } from "@itwin/unified-selection";
 interface UnifiedSelectionContext {
   /** Unified selection storage */
   storage: SelectionStorage;
+  /** Selection level used when updating storage. Defaults to `0`. */
+  selectionLevel?: number;
 }
 
 const unifiedSelectionContext = createContext<UnifiedSelectionContext | undefined>(undefined);

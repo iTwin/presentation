@@ -4,14 +4,21 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { getClass } from "@itwin/presentation-shared";
-import { ECSQL_PREFIX, mergeBindings } from "../InternalUtils.js";
+import { ECSQL_PREFIX, getLabelSelectClauseClassName, mergeBindings } from "../InternalUtils.js";
 import { serializeRelationshipPath } from "../model/Utils.js";
 import { renderCalculatedExpression } from "./CalculatedFieldSources.js";
 
-import type { EC, ECSchemaProvider, ECSqlBinding, RelationshipPath } from "@itwin/presentation-shared";
+import type {
+  EC,
+  ECSchemaProvider,
+  ECSqlBinding,
+  IInstanceLabelSelectClauseFactory,
+  RelationshipPath,
+} from "@itwin/presentation-shared";
 import type {
   CalculatedValueSelector,
   PropertyValueSelector,
+  InstanceLabelValueSelector,
   ValueSelector,
 } from "../definition-building/ValueSelector.js";
 import type { CalculatedField, PropertyField } from "../model/Field.js";
@@ -50,6 +57,8 @@ export interface SelectProjection {
     propertyBlobs: Record<string, string>;
     /** Calculated selector id -> alias of its scalar column. */
     calculatedValues: Record<string, string>;
+    /** Instance-label selector id -> alias of its computed label column. */
+    instanceLabels?: Record<string, { column: string; pathKey: string }>;
     /**
      * Projected related `$`-blob column -> its identity columns, one entry per related blob column
      * actually projected (never `this`'s own blob). `pathKey` is the owned join-path key
@@ -63,6 +72,11 @@ export interface SelectProjection {
      * "target" }, rel_alias: { className: "rel_alias_cls", pathKey: "A-[Rel]->B", role: "relationship" } }`.
      */
     relatedBlobs: Record<string, { className: string; pathKey: string; role: "target" | "relationship" }>;
+    /**
+     * Related target identity columns projected without a `$` blob (for paths that only have
+     * `instanceLabel` selectors and no `property` selectors). Keyed by target alias.
+     */
+    relatedKeys?: Record<string, { id: string; className: string; pathKey: string }>;
   };
   /** Private sort-key columns read by the keyset cursor and re-emitted in the ECSQL `ORDER BY`. */
   sort: { fieldId: string; column: string; direction: "asc" | "desc" }[];
@@ -84,8 +98,10 @@ export async function buildSelectProjection(props: {
    * selectors share the key `""`, owned by whichever group's set contains it — normally the anchor only.
    */
   ownedPathKeys: Set<string>;
+  /** Selects computed Presentation labels for related instances. */
+  labelsFactory?: IInstanceLabelSelectClauseFactory;
 }): Promise<SelectProjection> {
-  const { schemaProvider, selectors, group, sorting = [], ownedPathKeys } = props;
+  const { schemaProvider, selectors, group, sorting = [], ownedPathKeys, labelsFactory } = props;
   const primaryKey = {
     className: `${ECSQL_PREFIX}primary_class_name`,
     classId: `${ECSQL_PREFIX}primary_class_id`,
@@ -99,6 +115,7 @@ export async function buildSelectProjection(props: {
   ];
 
   const propertyBlobs: Record<string, string> = {};
+  const instanceLabels: NonNullable<SelectProjection["columnNames"]["instanceLabels"]> = {};
   const propertySelectors = Object.values(selectors).filter(
     (selector): selector is PropertyValueSelector => selector.kind === "property",
   );
@@ -155,6 +172,39 @@ export async function buildSelectProjection(props: {
     propertyBlobs[selector.id] = alias;
   }
 
+  const instanceLabelSelectors = Object.values(selectors).filter(
+    (selector): selector is InstanceLabelValueSelector => selector.kind === "instanceLabel",
+  );
+  const relatedKeys: NonNullable<SelectProjection["columnNames"]["relatedKeys"]> = {};
+  for (const [index, selector] of instanceLabelSelectors.entries()) {
+    const key = serializeRelationshipPath({ path: selector.pathFromTarget, includeInstanceFilters: true });
+    if (!ownedPathKeys.has(key)) {
+      continue;
+    }
+    const aliases = group.parts.relatedClassAliases.get(key);
+    if (!aliases) {
+      continue;
+    }
+    if (!labelsFactory) {
+      throw new Error("An instance-label selector requires an instance label select clause factory.");
+    }
+    const targetClassName = selector.pathFromTarget[selector.pathFromTarget.length - 1].targetClassName;
+    const className = await getLabelSelectClauseClassName(schemaProvider, targetClassName);
+    const labelClause = await labelsFactory.createSelectClause({ classAlias: aliases.target, className });
+    const column = `${ECSQL_PREFIX}label_${index}`;
+    select.push(`${labelClause} AS [${column}]`);
+    instanceLabels[selector.id] = { column, pathKey: key };
+    if (!(aliases.target in relatedBlobs) && !(aliases.target in relatedKeys)) {
+      const idColumn = `${aliases.target}_id`;
+      const classNameColumn = `${aliases.target}_cls`;
+      select.push(
+        `[${aliases.target}].[ECInstanceId] AS [${idColumn}]`,
+        `ec_classname([${aliases.target}].[ECClassId], 's.c') AS [${classNameColumn}]`,
+      );
+      relatedKeys[aliases.target] = { id: idColumn, className: classNameColumn, pathKey: key };
+    }
+  }
+
   const bindings: Record<string, ECSqlBinding> = {};
   const calculatedValues: Record<string, string> = {};
   // A calculated field the group has no alias for doesn't apply to its source: its value is omitted and
@@ -200,7 +250,14 @@ export async function buildSelectProjection(props: {
   return {
     clauses: { select: `SELECT ${select.join(",\n")}`, ...(orderBy ? { orderBy } : undefined) },
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
-    columnNames: { primaryKey, propertyBlobs, calculatedValues, relatedBlobs },
+    columnNames: {
+      primaryKey,
+      propertyBlobs,
+      calculatedValues,
+      instanceLabels,
+      relatedBlobs,
+      ...(Object.keys(relatedKeys).length > 0 ? { relatedKeys } : undefined),
+    },
     sort,
   };
 }

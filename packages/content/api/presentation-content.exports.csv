@@ -31,5 +31,6 @@ public;type;ReadonlyExternalField
 public;type;ReadonlyField
 public;type;ReadonlyPropertyField
 public;function;reduceItems
+public;interface;RelatedInstanceItem
 public;function;resolveContentSources
 public;function;transformContent

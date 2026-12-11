@@ -8,6 +8,11 @@ import { buildContentDefinition } from "./definition-building/BuildContentDefini
 import { getInstanceKeys } from "./query/GetInstanceKeys.js";
 import { getSize } from "./query/GetSize.js";
 import { getItems } from "./query/value-loading/GetItems.js";
+import {
+  getRelatedInstances,
+  getRelatedInstancesSize,
+  getRelatedInstancesSizes,
+} from "./query/value-loading/GetRelatedInstances.js";
 
 import type { IInstanceLabelSelectClauseFactory, Props } from "@itwin/presentation-shared";
 import type { ContentProvider, createContentProvider } from "./Content.js";
@@ -53,6 +58,31 @@ export function createContentProviderImpl(props: Props<typeof createContentProvi
         labelsFactory: getLabelsFactory(),
         filters: options?.filters,
         sorting: options?.sorting,
+      });
+    },
+    async getRelatedInstancesSize(options) {
+      return getRelatedInstancesSize({
+        imodelAccess,
+        primaryKey: options.primaryKey,
+        pathFromTarget: options.pathFromTarget,
+      });
+    },
+    async getRelatedInstancesSizes(options) {
+      return getRelatedInstancesSizes({
+        imodelAccess,
+        primaryKey: options.primaryKey,
+        pathsFromTarget: options.pathsFromTarget,
+      });
+    },
+    getRelatedInstances(options) {
+      return getRelatedInstances({
+        imodelAccess,
+        getContentDefinition,
+        labelsFactory: getLabelsFactory(),
+        primaryKey: options.primaryKey,
+        pathFromTarget: options.pathFromTarget,
+        page: options.page,
+        includeLabels: options.includeLabels,
       });
     },
   };

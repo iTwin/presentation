@@ -3,14 +3,22 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import type { EC, Value, ValueDescriptor } from "@itwin/presentation-shared";
+import type {
+  ConcatenatedValue,
+  DeepReadonly,
+  EC,
+  InstanceKey,
+  NavigationValue,
+  Value,
+  ValueDescriptor,
+} from "@itwin/presentation-shared";
 import type { CardinalityHint, NonEmptyRelationshipPath } from "../ContentTarget.js";
 import type { CategoryDefinition } from "../model/Category.js";
 import type { BaseFieldsProvider } from "./BaseFieldsProvider.js";
 
 /**
  * A self-contained extension that both declares new fields and populates them
- * with data from outside the iModel.
+ * with values computed after iModel properties are loaded.
  *
  * **Pipeline stages: 2 (descriptor building) and 4 (value population)**
  *
@@ -19,7 +27,7 @@ import type { BaseFieldsProvider } from "./BaseFieldsProvider.js";
  * items to fill in the external field values.
  *
  * The generic parameter `TInputs` constrains the input values received by `getValues` — see
- * `InputPropertyDeclaration.related` for how an input's declared cardinality narrows
+ * `InputPropertyDeclaration` for how an input's kind and declared cardinality narrow
  * its value type. The generic parameter `TOutputFieldIds` constrains the getValues function to return
  * values for exactly the declared field IDs — no more, no fewer.
  *
@@ -41,11 +49,11 @@ export interface ExternalFieldsProvider<
   categories?: Record<CategoryDefinition["id"], CategoryDefinition>;
 
   /**
-   * Input property declarations. Declares iModel properties that this provider needs
-   * as inputs for its `getValues` function. The keys become the property names
+   * Input declarations. Declare iModel properties, related instance labels, or labeled instance references
+   * that this provider needs as inputs for its `getValues` function. The keys become the property names
    * available in `items[].inputValues` within `getValues`.
    *
-   * The system ensures each requested property is queried.
+   * The system selects each requested property, label, or labeled reference.
    */
   inputs?: TInputs;
 
@@ -53,28 +61,44 @@ export interface ExternalFieldsProvider<
    * Value population callback. Called during Stage 4 with a batch of items
    * after SQL-backed fields are populated.
    *
-   * Each item contains pre-extracted `inputValues` keyed by the names declared in `inputs` — see
-   * `InputPropertyDeclaration.related` for how an input's declared cardinality narrows
-   * its value type. Must return an array parallel to `items`, where each element contains values for
+   * Each item contains pre-extracted `inputValues` keyed by the names declared in `inputs`. Must return an array parallel to `items`, where each element contains values for
    * exactly the declared field IDs.
    */
   getValues(props: {
-    items: Array<{ inputValues: ExternalInputValues<TInputs> }>;
+    items: Array<{ primaryKey: DeepReadonly<InstanceKey>; inputValues: ExternalInputValues<TInputs> }>;
   }): Promise<Array<ExternalFieldValueRecord<TOutputFieldIds>>>;
 }
 
 /**
- * Maps an input declarations record to the `inputValues` shape `getValues` receives: `Value[]` for an
- * input declared `related.cardinalityHint: "many"`, `Value` otherwise.
+ * Maps input declarations to values received by `getValues`. Instance inputs return `NavigationValue`s,
+ * optionally with their concrete relationship class name; label inputs return parsed labels, and property inputs
+ * return `Value`s. A `"many"` hint makes an array.
  *
  * @public
  */
 type ExternalInputValues<TInputs extends Record<string, InputPropertyDeclaration>> = {
-  [K in keyof TInputs]: TInputs[K] extends { related: { cardinalityHint: "many" } } ? Value[] : Value;
+  [K in keyof TInputs]: TInputs[K] extends { instance: true }
+    ? TInputs[K] extends { related: { cardinalityHint: "many" } }
+      ? TInputs[K] extends { includeRelationshipClassName: true }
+        ? Array<NavigationValue & { relationshipClassName: EC.FullClassNameDotNotation }>
+        : NavigationValue[]
+      : TInputs[K] extends { includeRelationshipClassName: true }
+        ?
+            | (NavigationValue & { relationshipClassName: EC.FullClassNameDotNotation })
+            | undefined
+            | Array<NavigationValue & { relationshipClassName: EC.FullClassNameDotNotation }>
+        : NavigationValue | undefined | NavigationValue[]
+    : TInputs[K] extends { instanceLabel: true }
+      ? TInputs[K] extends { related: { cardinalityHint: "many" } }
+        ? Array<ConcatenatedValue | string | undefined>
+        : ConcatenatedValue | string | undefined | Array<ConcatenatedValue | string | undefined>
+      : TInputs[K] extends { related: { cardinalityHint: "many" } }
+        ? Value[]
+        : Value;
 };
 
 /**
- * A request for an iModel property that the external fields provider needs as input.
+ * A request for an iModel property value that the external fields provider needs as input.
  *
  * The system ensures a value selector (column) exists for the requested property so it can be fed
  * into `getValues`. The column is selected regardless of whether any output field references it, and
@@ -82,7 +106,7 @@ type ExternalInputValues<TInputs extends Record<string, InputPropertyDeclaration
  *
  * @public
  */
-export interface InputPropertyDeclaration {
+interface PropertyInputDeclaration {
   /** Full class name that owns the property. */
   propertyClassName: EC.FullClassNameDotNotation;
   /** The EC property name. */
@@ -112,6 +136,37 @@ export interface InputPropertyDeclaration {
     cardinalityHint?: CardinalityHint;
   };
 }
+
+/**
+ * Declaration of a property value, Presentation instance label, or labeled instance reference supplied
+ * to an external fields provider.
+ *
+ * @public
+ */
+export type InputPropertyDeclaration =
+  | PropertyInputDeclaration
+  | {
+      /** Select related instances as `NavigationValue`s with concrete instance keys and Presentation labels. */
+      instance: true;
+      /** Include the concrete relationship class name in each returned reference. */
+      includeRelationshipClassName?: true;
+      related: {
+        /** Relationship path from the content target to the referenced instances. */
+        path: NonEmptyRelationshipPath;
+        /** Expected number of related instances reached by `path`, with the same semantics as property inputs. */
+        cardinalityHint?: CardinalityHint;
+      };
+    }
+  | {
+      /** Select the Presentation instance label of each related instance. */
+      instanceLabel: true;
+      related: {
+        /** Relationship path from the content target to the instances whose labels are selected. */
+        path: NonEmptyRelationshipPath;
+        /** Expected number of related instances reached by `path`. */
+        cardinalityHint?: CardinalityHint;
+      };
+    };
 
 /**
  * Declaration of a single field that an external fields provider will populate.

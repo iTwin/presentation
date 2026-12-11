@@ -1852,6 +1852,39 @@ describe("resolveContentSources", () => {
       relationshipName: "TestSchema.RelCD",
     };
 
+    it("does not seed nested expansion for deferred declarations", async () => {
+      const baseProvider: IModelFieldsProvider = {
+        id: "base_v1",
+        getContribution: async ({ target }) =>
+          target.primaryClass === "TestSchema.ClassA"
+            ? { relatedProperties: [{ path: [aToB], loading: "deferred" }] }
+            : undefined,
+      };
+      const nestedSpy = vi.fn(async ({ target }: { target: ContentTarget }) =>
+        target.primaryClass === "TestSchema.ClassB"
+          ? { relatedProperties: [{ path: [bToC] as NonEmptyRelationshipPath }] }
+          : undefined,
+      );
+      const nestedProvider: IModelFieldsProvider = {
+        id: "nested_v1",
+        applyRecursively: true,
+        getContribution: nestedSpy,
+      };
+      const imodelAccess = createRoutedIModelAccess({
+        routeRows: routeByStepCount({ 1: [[row("TestSchema.ClassA", "TestSchema.RelAB", "TestSchema.ClassB")]] }),
+      });
+
+      const [source] = await resolveContentSources({
+        imodelAccess,
+        targets: [targetA],
+        config: { imodelFieldsProviders: [baseProvider, nestedProvider] },
+      });
+
+      expect(source.resolvedDeclarations).toHaveLength(1);
+      expect(nestedSpy).toHaveBeenCalledTimes(1);
+      expect(nestedSpy).toHaveBeenCalledWith(expect.objectContaining({ target: targetA }));
+    });
+
     // Builds a single mock query row: column 0 is the (concrete, `GROUP_CONCAT`-aggregated) near-end
     // class, followed by one [relationshipClassName, targetClassName] pair per path step.
     function row(nearEndClass: string, ...stepClassNames: EC.FullClassNameDotNotation[]): ECSqlQueryRow {

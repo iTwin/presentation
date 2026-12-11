@@ -15,6 +15,43 @@ import type { DescriptorTransformer } from "../DescriptorTransformer.js";
 const BIS_CORE_TRANSFORMER_PRIORITY = HIDDEN_SCHEMA_MEMBERS_TRANSFORMER_PRIORITY + 100;
 
 /**
+ * Shows type-definition navigation properties in place of their expanded related properties.
+ */
+export const showTypeDefinitionNavigationPropertiesTransformer: DescriptorTransformer = {
+  priority: BIS_CORE_TRANSFORMER_PRIORITY,
+  async transform({ descriptor }) {
+    for (const field of Object.values(descriptor.fields)) {
+      if (
+        field.kind === "property" &&
+        field.propertyName === "TypeDefinition" &&
+        (field.propertyClassName === "BisCore.GeometricElement3d" ||
+          field.propertyClassName === "BisCore.GeometricElement2d")
+      ) {
+        field.hidden = false;
+      }
+    }
+  },
+};
+
+/**
+ * Shows `BisCore.Element.Parent` so child elements link back to their owning parent element.
+ */
+export const showElementParentNavigationPropertyTransformer: DescriptorTransformer = {
+  priority: BIS_CORE_TRANSFORMER_PRIORITY,
+  async transform({ descriptor }) {
+    for (const field of Object.values(descriptor.fields)) {
+      if (
+        field.kind === "property" &&
+        field.propertyName === "Parent" &&
+        field.propertyClassName === "BisCore.Element"
+      ) {
+        field.hidden = false;
+      }
+    }
+  },
+};
+
+/**
  * Hides `BisCore:DefinitionElement.IsPrivate` and `BisCore:TypeDefinitionElement.Recipe` before BisCore
  * 1.0.15, where the schema started marking both properties as hidden.
  *

@@ -68,7 +68,17 @@ The package provides three extension mechanisms, each targeting a different stag
 
 - **`defineExternalFieldsProvider`** — declare fields whose values come from external sources. The provider specifies which iModel properties it needs as inputs and supplies values for its own fields in a batch callback. Direct inputs pass through the property's value unchanged. Related inputs specify `related.path`, which must be nonempty, and an optional `related.cardinalityHint`. A `"many"` hint supplies an array with one value per related instance.
 
+Related inputs can also declare `instanceLabel: true` to receive Presentation labels, or `instance: true` to receive `NavigationValue` references containing concrete instance keys and unformatted Presentation labels. Instance inputs can set `includeRelationshipClassName: true` to include the concrete relationship class for each reference. These inputs are loaded by the content query and follow the same cardinality rules as related property inputs.
+
 All extension points are registered through the `ContentConfiguration` object passed to `resolveContentSources` and `createContentProvider`.
+
+`createIModelContentConfiguration` includes the BisCore configuration. By default it expands related elements (direct links, groups, 2d/3d type definitions, and represented elements) into nested fields. Passing `compactRelatedElements: true` switches to compact arrays and navigation properties instead:
+
+- `Links` holds a label/URL pair for each direct `BisCore.UrlLink`. Links without a URL are skipped.
+- `Other Links` holds `NavigationValue` references to direct links that aren't URL links, such as `BisCore.EmbeddedFileLink`.
+- `Element References` combines the forward and reverse `BisCore.ElementRefersToElements` paths. Each array item contains the concrete relationship class name and a `NavigationValue` reference to the related element. This includes groups, group members and represented elements; consumers can group references by relationship class.
+
+Elements with no references get an empty array, and non-element targets get `undefined`. 2d and 3d type definitions are shown as `TypeDefinition` navigation properties. Override the link field labels through `localizedStrings.links` and `otherLinks`.
 
 ## Transforming content
 

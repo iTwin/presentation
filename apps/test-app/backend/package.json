@@ -21,6 +21,7 @@
     "@itwin/ecschema-rpcinterface-impl": "catalog:itwinjs-core-dev",
     "@itwin/express-server": "catalog:itwinjs-core-dev",
     "@itwin/presentation-backend": "catalog:itwinjs-core-dev",
+    "@itwin/presentation-common": "catalog:itwinjs-core-dev",
     "@itwin/presentation-opentelemetry": "workspace:*",
     "@opentelemetry/api": "catalog:opentelemetry",
     "@opentelemetry/resources": "catalog:opentelemetry",

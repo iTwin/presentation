@@ -4,7 +4,7 @@
 *--------------------------------------------------------------------------------------------*/
 
 .ContentPropertiesWidget {
-  padding: 5px;
+  padding: var(--stratakit-space-100);
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -13,13 +13,363 @@
 }
 
 .ContentPropertiesWidget > .ContentContainer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+.ContentPropertiesWidget-refresh-progress {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  pointer-events: none;
+  animation: ContentPropertiesWidget-show-progress 0s 250ms backwards;
+}
+
+/* Override MUI's left/right layout animation so the bar runs on the compositor thread during main-thread work. */
+.ContentPropertiesWidget-refresh-progress .MuiLinearProgress-bar {
+  left: 0;
+  right: auto;
+  width: 100%;
+  transform-origin: left;
+  will-change: transform;
+}
+
+.ContentPropertiesWidget-refresh-progress .MuiLinearProgress-bar1 {
+  animation: ContentPropertiesWidget-progress-1 2.1s cubic-bezier(0.65, 0.815, 0.735, 0.395) 250ms infinite backwards;
+}
+
+.ContentPropertiesWidget-refresh-progress .MuiLinearProgress-bar2 {
+  animation: ContentPropertiesWidget-progress-2 2.1s cubic-bezier(0.165, 0.84, 0.44, 1) 1.4s infinite backwards;
+}
+
+@keyframes ContentPropertiesWidget-show-progress {
+  from {
+    visibility: hidden;
+  }
+}
+
+@keyframes ContentPropertiesWidget-progress-1 {
+  0% {
+    transform: translateX(-35%) scaleX(0.35);
+  }
+  60%,
+  100% {
+    transform: translateX(100%) scaleX(0.9);
+  }
+}
+
+@keyframes ContentPropertiesWidget-progress-2 {
+  0% {
+    transform: translateX(-200%) scaleX(2);
+  }
+  60%,
+  100% {
+    transform: translateX(107%) scaleX(0.01);
+  }
+}
+
+.ContentPropertiesWidget-related-value {
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-related-list > li {
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-related-view-all {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+}
+
+.ContentPropertiesWidget-related-results {
+  gap: var(--stratakit-space-100);
+  padding-block: var(--stratakit-space-200);
+}
+
+.ContentPropertiesWidget-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.ContentPropertiesWidget .components-property-grid-wrapper {
+  overflow-anchor: none;
+}
+
+/* Keep last-in-category rows at the 28px baseline so category boundaries don't trigger react-window resets while scrolling. */
+.ContentPropertiesWidget .virtualized-grid-node .nested-border-bottom {
+  padding-bottom: 3px;
+}
+
+/* Let expandable group/struct headers span the empty value column instead of truncating at the column divider. */
+.ContentPropertiesWidget:not(.ContentPropertiesWidget--initial)
+  .components-property-record--horizontal:has(
+    > .components-property-record-label > .components-nonprimitive-property-label-renderer
+  ):not(:has(> .components-property-record-value))
+  > .components-property-record-label {
+  grid-column: 1 / -1;
+}
+
+.ContentPropertiesWidget:not(.ContentPropertiesWidget--initial)
+  .components-property-record--horizontal:has(
+    > .components-property-record-label > .components-nonprimitive-property-label-renderer
+  ):not(:has(> .components-property-record-value))
+  > .core-element-separator {
+  display: none;
+}
+
+/* Shrink the index/progress left column in the Relationships tab and remove its unneeded column resizer. */
+.ContentPropertiesWidget-grid--related
+  .components-property-record--horizontal:has(> .components-property-record-value) {
+  grid-template-columns: 72px minmax(0, 1fr) !important;
+  column-gap: var(--stratakit-space-200);
+}
+
+.ContentPropertiesWidget-grid--related .core-element-separator {
+  display: none;
+}
+
+/* components-react sets `padding-left: Npx; width: calc(100% - Npx)` assuming content-box, which subtracts the indent twice under border-box. */
+.ContentPropertiesWidget .components-primitive-property-label-renderer {
+  width: 100% !important;
+}
+
+/* Match URL links to navigation links; only the marker changes to show that they open a new tab. */
+.ContentPropertiesWidget > .ContentContainer a[href][target="_blank"] {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+  text-decoration: underline;
+}
+
+.ContentPropertiesWidget > .ContentContainer a[href][target="_blank"]::before {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.25em;
+  background-color: currentColor;
+  content: "";
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M9 2h5v5M14 2 7 9M12.5 8.5v5h-10v-10h5' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  vertical-align: -0.15em;
 }
 
 .ContentPropertiesWidget-message {
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--stratakit-space-200);
   height: 100%;
+}
+
+.ContentPropertiesWidget-selected-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--stratakit-color-bg-accent-base);
+}
+
+.ContentPropertiesWidget-back-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ContentPropertiesWidget-history-toggle {
+  position: relative;
+  min-width: 18px;
+  margin-inline-start: -2px;
+  padding-inline: 2px;
+}
+
+.ContentPropertiesWidget-history-toggle > .ContentPropertiesWidget-selected-dot {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  box-shadow: 0 0 0 1.5px var(--stratakit-color-bg-page-base);
+}
+
+.ContentPropertiesWidget-toolbar-divider {
+  flex-shrink: 0;
+  width: 1px;
+  height: 14px;
+  margin-inline: var(--stratakit-space-50);
+  background-color: var(--stratakit-color-border-page-base);
+}
+
+.MuiMenuItem-root.ContentPropertiesWidget-history-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-150) var(--stratakit-space-300);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.ContentPropertiesWidget-history-item-content {
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-history-item-icon {
+  flex-shrink: 0;
+}
+
+.ContentPropertiesWidget-history-item-text {
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-current {
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  padding-block: var(--stratakit-space-100);
+}
+
+.ContentPropertiesWidget-selected-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-selected-label > .ContentPropertiesWidget-selected-dot {
+  margin-top: 2px;
+}
+
+.ContentPropertiesWidget-toolbar {
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  padding-bottom: var(--stratakit-space-100);
+}
+
+.ContentPropertiesWidget-view-tabs {
+  margin-bottom: var(--stratakit-space-150);
+}
+
+.ContentPropertiesWidget-current-label {
+  font-weight: var(--stratakit-font-weight-strong, 600);
+}
+
+.ContentPropertiesWidget-current-icon {
+  flex-shrink: 0;
+}
+
+.ContentPropertiesWidget-navigation-icon {
+  flex-shrink: 0;
+}
+
+.ContentPropertiesWidget-navigation-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  box-sizing: border-box;
+  height: 46px;
+  max-width: 100%;
+  min-width: 0;
+  padding-block: var(--stratakit-space-150);
+  line-height: 16px;
+}
+
+.ContentPropertiesWidget-navigation-value-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-navigation-value .presentation-instance-key-value {
+  max-width: 100%;
+}
+
+.ContentPropertiesWidget-navigation-class {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--stratakit-color-text-neutral-secondary);
+  font-size: var(--stratakit-font-size-caption-md);
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.MuiTooltip-tooltip:has(.ContentPropertiesWidget-navigation-tooltip) {
+  max-inline-size: min(25rem, calc(100vw - 16px));
+  max-width: min(25rem, calc(100vw - 16px));
+}
+
+.ContentPropertiesWidget-navigation-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ContentPropertiesWidget-navigation-tooltip-relationship {
+  opacity: 0.7;
+}
+
+.ContentPropertiesWidget-navigation-tooltip-header {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+}
+
+.ContentPropertiesWidget-navigation-tooltip-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-navigation-tooltip-label {
+  font-weight: var(--stratakit-font-weight-strong, 600);
+}
+
+.ContentPropertiesWidget-navigation-tooltip-class {
+  opacity: 0.8;
+}
+
+.ContentPropertiesWidget-navigation-tooltip-hint {
+  margin-top: var(--stratakit-space-50);
+  padding-top: var(--stratakit-space-50);
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  opacity: 0.7;
+}
+
+.ContentPropertiesWidget-current-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ContentPropertiesWidget-title {
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--stratakit-space-100);
+}
+
+.ContentPropertiesWidget-initial-title {
+  flex: 1;
+}
+
+.ContentPropertiesWidget-settings {
+  padding: var(--stratakit-space-200);
+  gap: var(--stratakit-space-200);
 }

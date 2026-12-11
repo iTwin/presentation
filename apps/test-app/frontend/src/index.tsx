@@ -9,6 +9,7 @@ import "@itwin/presentation-shared";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { UiFramework } from "@itwin/appui-react";
+import { PropertyValueRendererManager } from "@itwin/components-react";
 import { Logger, LogLevel, ProcessDetector } from "@itwin/core-bentley";
 import { BentleyCloudRpcManager } from "@itwin/core-common";
 import { IModelApp, IModelConnection } from "@itwin/core-frontend";
@@ -20,10 +21,25 @@ import {
   Presentation,
 } from "@itwin/presentation-frontend";
 // __PUBLISH_EXTRACT_END__
+import { InstanceKeyValueRenderer } from "@itwin/presentation-components";
 import { LOCALIZATION_NAMESPACES } from "@itwin/presentation-hierarchies-react";
 import { rpcInterfaces } from "@test-app/common";
 import { MyAppFrontend } from "./frontendApi/MyAppFrontend";
 import { App } from "./components/app/App";
+import { NavigationLinkValue } from "./components/content-properties-widget/BisCoreIcons";
+import {
+  ELEMENT_LINK_RENDERER,
+  elementLinkValueRenderer,
+  TEXT_LINKS_RENDERER,
+  textLinksValueRenderer,
+} from "./components/content-properties-widget/ElementLinkValueRenderer";
+import { NAVIGATION_LINK_RENDERER } from "./components/content-properties-widget/TransformToPropertyRecord";
+import {
+  LOAD_REFERENCES_RENDERER,
+  loadReferencesRenderer,
+  RELATED_LINKS_RENDERER,
+  relatedLinksValueRenderer,
+} from "./components/content-properties-widget/RelatedCollections";
 
 import type { IModelAppOptions } from "@itwin/core-frontend";
 
@@ -88,6 +104,18 @@ async function initializePresentation() {
   });
   // __PUBLISH_EXTRACT_END__
   /* oxlint-enable @typescript-eslint/no-deprecated */
+
+  PropertyValueRendererManager.defaultManager.registerRenderer(
+    NAVIGATION_LINK_RENDERER,
+    new InstanceKeyValueRenderer(
+      (link, label, instanceKey) => <NavigationLinkValue link={link} label={label} instanceKey={instanceKey} />,
+      () => null,
+    ),
+  );
+  PropertyValueRendererManager.defaultManager.registerRenderer(ELEMENT_LINK_RENDERER, elementLinkValueRenderer);
+  PropertyValueRendererManager.defaultManager.registerRenderer(TEXT_LINKS_RENDERER, textLinksValueRenderer);
+  PropertyValueRendererManager.defaultManager.registerRenderer(RELATED_LINKS_RENDERER, relatedLinksValueRenderer);
+  PropertyValueRendererManager.defaultManager.registerRenderer(LOAD_REFERENCES_RENDERER, loadReferencesRenderer);
 
   // clear selection storage when iModel is closed
   IModelConnection.onClose.addListener((imodel) => {

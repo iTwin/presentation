@@ -6,7 +6,10 @@
 import { describe, expect, it } from "vitest";
 import { collectExternalFields } from "../../../content/definition-building/ExternalFields.js";
 import { prepareExternalProviders } from "../../../content/definition-building/ExternalProviders.js";
-import { computePropertySelectorId } from "../../../content/definition-building/ValueSelector.js";
+import {
+  computeInstanceLabelSelectorId,
+  computePropertySelectorId,
+} from "../../../content/definition-building/ValueSelector.js";
 import { toNonEmptyRelationshipPath } from "../../../content/InternalUtils.js";
 import { serializeRelationshipPath } from "../../../content/model/Utils.js";
 import { createPathCardinalityClassifier } from "../../../content/PathCardinality.js";
@@ -90,7 +93,10 @@ async function prepare(props: {
 
 function selector(
   path: NonEmptyRelationshipPath,
-  propertyClassName: InputPropertyDeclaration["propertyClassName"] = "Schema.B",
+  propertyClassName: Extract<
+    InputPropertyDeclaration,
+    { propertyClassName: `${string}.${string}` }
+  >["propertyClassName"] = "Schema.B",
 ) {
   return {
     selectorId: computePropertySelectorId({
@@ -118,6 +124,13 @@ describe("prepareExternalProviders", () => {
       inputs: [],
       plans: [{ provider, inputs: [], outputs: [{ localId: "status", fieldId: "ext_v1:status" }] }],
     });
+  });
+
+  it("rejects an instance-label input without a related path", async () => {
+    const invalidInput = { instanceLabel: true } as InputPropertyDeclaration;
+    await expect(prepare({ providers: [createProvider({ label: invalidInput })], sources: [] })).rejects.toThrow(
+      'External fields provider input "label" requires a related path.',
+    );
   });
 
   it("keeps provider, input, and path order when classification finishes out of order", async () => {
@@ -187,7 +200,6 @@ describe("prepareExternalProviders", () => {
       providers: [provider],
       sources: [createSource([createGroup([firstPath])]), createSource([createGroup([firstPath, secondPath])])],
     });
-
     expect(result.inputs).to.deep.equal(
       [firstPath, secondPath].map((pathFromTarget) => ({
         propertyClassName: "Schema.B",
@@ -201,6 +213,37 @@ describe("prepareExternalProviders", () => {
         provider,
         inputs: [{ key: "name", cardinality: "one", selectors: [selector(firstPath), selector(secondPath)] }],
         outputs: [{ localId: "status", fieldId: "ext_v1:status" }],
+      },
+    ]);
+  });
+
+  it("prepares instance-label selectors for each resolved related path", async () => {
+    const provider = createProvider({
+      labels: { instanceLabel: true, related: { path: declaredPath, cardinalityHint: "many" } },
+    });
+    const result = await prepare({
+      providers: [provider],
+      sources: [createSource([createGroup([firstPath, secondPath], "labels")])],
+    });
+
+    expect(result.inputs).toEqual([
+      { kind: "instanceLabel", pathFromTarget: firstPath, cardinality: "many" },
+      { kind: "instanceLabel", pathFromTarget: secondPath, cardinality: "many" },
+    ]);
+    expect(result.plans[0].inputs).toEqual([
+      {
+        key: "labels",
+        cardinality: "many",
+        selectors: [
+          {
+            selectorId: computeInstanceLabelSelectorId(firstPath),
+            pathKey: serializeRelationshipPath({ path: firstPath }),
+          },
+          {
+            selectorId: computeInstanceLabelSelectorId(secondPath),
+            pathKey: serializeRelationshipPath({ path: secondPath }),
+          },
+        ],
       },
     ]);
   });

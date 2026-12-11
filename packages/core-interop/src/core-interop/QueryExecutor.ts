@@ -62,26 +62,6 @@ export function createECSqlQueryExecutor(imodel: CoreECSqlReaderFactory): ECSqlQ
       }
       const restartToken = config?.restartToken ?? Guid.createValue();
       opts.setRestartToken(restartToken);
-      const onCancel = () => {
-        try {
-          const cancelReader = imodel.createQueryReader(
-            "SELECT 1",
-            undefined,
-            new QueryOptionsBuilder().setRestartToken(restartToken).getOptions(),
-          );
-          void (async () => {
-            try {
-              for await (const _ of cancelReader) {
-                /* drain */
-              }
-            } catch {
-              /* expected */
-            }
-          })();
-        } catch {
-          /* ignore */
-        }
-      };
       return new ECSqlQueryReaderImpl(
         imodel.createQueryReader(
           trimWhitespace(addCTEs(ecsql, ctes)),
@@ -89,19 +69,15 @@ export function createECSqlQueryExecutor(imodel: CoreECSqlReaderFactory): ECSqlQ
           opts.getOptions(),
         ),
         config?.rowFormat === "Indexes" ? "array" : "object",
-        onCancel,
       );
     },
   };
 }
 
 class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQueryReader"]> {
-  private _cancelTimer: ReturnType<typeof setTimeout> | undefined;
-
   public constructor(
     private _coreReader: AsyncIterableIterator<QueryRowProxy>,
     private _format: "array" | "object",
-    private _onCancel: () => void,
   ) {}
 
   public [Symbol.asyncIterator](): AsyncIterableIterator<ECSqlQueryRow> {
@@ -111,10 +87,6 @@ class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQuery
   public async next(): Promise<IteratorResult<ECSqlQueryRow>> {
     const res = await this._coreReader.next();
     if (res.done) {
-      if (this._cancelTimer) {
-        clearTimeout(this._cancelTimer);
-        this._cancelTimer = undefined;
-      }
       return { done: true, value: undefined };
     }
     return { done: false, value: this._format === "array" ? res.value.toArray() : res.value.toRow() };
@@ -123,8 +95,6 @@ class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQuery
   public async return(): Promise<IteratorResult<ECSqlQueryRow>> {
     if (this._coreReader.return) {
       await this._coreReader.return();
-    } else {
-      this._cancelTimer = setTimeout(() => this._onCancel(), QUERY_CANCEL_DELAY_MS);
     }
     return { done: true, value: undefined };
   }

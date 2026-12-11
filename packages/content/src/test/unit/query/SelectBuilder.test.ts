@@ -35,6 +35,7 @@ const schemaProvider = {
     getClass: (className: string) => ({
       fullName: `${schemaName}.${className}`,
       isRelationshipClass: () => className === "Rel",
+      isMixin: () => false,
       getProperty: (name: string) => createPrimitiveProperty({ name }),
     }),
   }),
@@ -191,6 +192,7 @@ describe("buildSelectProjection", () => {
         "calculations_v1:score": `${ECSQL_PREFIX}calc_0`,
         "calculations_v1:label": `${ECSQL_PREFIX}calc_1`,
       },
+      instanceLabels: {},
       relatedBlobs: {
         [targetAlias]: { className: `${targetAlias}_cls`, pathKey: relatedPathKey, role: "target" },
         [relationshipAlias]: { className: `${relationshipAlias}_cls`, pathKey: relatedPathKey, role: "relationship" },
@@ -213,8 +215,83 @@ describe("buildSelectProjection", () => {
       group: createBaseQueryGroup(false),
       ownedPathKeys: ownsRelated,
     });
-
     expect(projection.clauses.select).not.to.contain(".$");
+  });
+
+  it("projects a related Presentation instance label and its identity without a $ blob", async () => {
+    const labelSelector: ValueSelector = { kind: "instanceLabel", id: "label:target", pathFromTarget: relatedPath };
+    const projection = await buildSelectProjection({
+      schemaProvider,
+      selectors: createSelectors([labelSelector]),
+      group: createBaseQueryGroup(),
+      ownedPathKeys: ownsRelated,
+      labelsFactory: { createSelectClause: async ({ classAlias }) => `[${classAlias}].[ComputedLabel]` },
+    });
+
+    expect(projection.clauses.select).to.contain(`[${targetAlias}].[ComputedLabel] AS [pres_label_0]`);
+    expect(projection.clauses.select).to.contain(`[${targetAlias}].[ECInstanceId] AS [${targetAlias}_id]`);
+    expect(projection.clauses.select).to.contain(
+      `ec_classname([${targetAlias}].[ECClassId], 's.c') AS [${targetAlias}_cls]`,
+    );
+    expect(projection.clauses.select).not.to.contain(".$");
+    expect(projection.columnNames.instanceLabels).to.deep.equal({
+      "label:target": { column: "pres_label_0", pathKey: relatedPathKey },
+    });
+    expect(projection.columnNames.relatedBlobs).to.deep.equal({});
+    expect(projection.columnNames.relatedKeys).to.deep.equal({
+      [targetAlias]: { id: `${targetAlias}_id`, className: `${targetAlias}_cls`, pathKey: relatedPathKey },
+    });
+  });
+
+  it("reuses the projected related blob instead of adding relatedKeys when a property selector shares the path", async () => {
+    const propSelector: ValueSelector = {
+      kind: "property",
+      id: "prop:target",
+      propertyClassName: "TestSchema.Target",
+      propertyName: "CodeValue",
+      pathFromTarget: relatedPath,
+    };
+    const labelSelector: ValueSelector = { kind: "instanceLabel", id: "label:target", pathFromTarget: relatedPath };
+    const projection = await buildSelectProjection({
+      schemaProvider,
+      selectors: createSelectors([propSelector, labelSelector]),
+      group: createBaseQueryGroup(),
+      ownedPathKeys: ownsRelated,
+      labelsFactory: { createSelectClause: async ({ classAlias }) => `[${classAlias}].[ComputedLabel]` },
+    });
+
+    expect(projection.columnNames.relatedBlobs).to.deep.equal({
+      [targetAlias]: { className: `${targetAlias}_cls`, pathKey: relatedPathKey, role: "target" },
+    });
+    expect(projection.columnNames.relatedKeys).toBeUndefined();
+  });
+
+  it("requires a label clause factory only when the label path is owned", async () => {
+    const labelSelector: ValueSelector = { kind: "instanceLabel", id: "label:target", pathFromTarget: relatedPath };
+    await expect(
+      buildSelectProjection({
+        schemaProvider,
+        selectors: createSelectors([labelSelector]),
+        group: createBaseQueryGroup(),
+        ownedPathKeys: ownsRelated,
+      }),
+    ).rejects.toThrow("An instance-label selector requires an instance label select clause factory.");
+
+    const projection = await buildSelectProjection({
+      schemaProvider,
+      selectors: createSelectors([labelSelector]),
+      group: createBaseQueryGroup(),
+      ownedPathKeys: new Set(),
+    });
+    expect(projection.columnNames.instanceLabels).to.deep.equal({});
+
+    const missingAliasProjection = await buildSelectProjection({
+      schemaProvider,
+      selectors: createSelectors([labelSelector]),
+      group: createBaseQueryGroup(false),
+      ownedPathKeys: ownsRelated,
+    });
+    expect(missingAliasProjection.columnNames.instanceLabels).to.deep.equal({});
   });
 
   it("does not project a related property selector whose path is resolvable but not owned by this group", async () => {
