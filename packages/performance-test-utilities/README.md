@@ -2,12 +2,13 @@
 
 Test runner, reporting, datasets and CI tooling for the performance tests in each package's `src/test/performance` folder.
 
-| Entry point                                        | Contents                                                                 |
-| -------------------------------------------------- | ------------------------------------------------------------------------ |
-| `presentation-performance-test-utilities/config`   | Vitest project options for performance tests                             |
-| `presentation-performance-test-utilities/datasets` | Generated test iModels                                                   |
-| `presentation-performance-test-utilities/reporter` | Vitest reporter that prints and saves the measurements                   |
-| `presentation-performance-test-utilities/utils`    | `run` test runner, `initialize`/`terminate` for test setup files, logger |
+| Entry point                                        | Contents                                               |
+| -------------------------------------------------- | ------------------------------------------------------ |
+| `presentation-performance-test-utilities/backend`  | `initialize`/`terminate` for Node test setup files     |
+| `presentation-performance-test-utilities/config`   | Vitest project options for performance tests           |
+| `presentation-performance-test-utilities/datasets` | Generated test iModels                                 |
+| `presentation-performance-test-utilities/reporter` | Vitest reporter that prints and saves the measurements |
+| `presentation-performance-test-utilities/utils`    | `run` test runner, logger                              |
 
 The [tools](./tools) folder has scripts that are run directly: dataset preparation and the CI benchmark comparison.
 
@@ -26,7 +27,7 @@ Build this package from the repository root (`pnpm lage build --to presentation-
 To add performance tests to a package:
 
 1. Add a `presentation-performance-test-utilities` dev dependency and put the tests in `src/test/performance`, next to the unit tests in `src/test/unit`.
-2. Add a `<package>-performance` project to `vitest.config.ts` with `performanceTestProjectOptions` from `presentation-performance-test-utilities/config`. Node tests need a setup file that calls `initialize` and `terminate` from `presentation-performance-test-utilities/utils`, and `Datasets.initialize` from `presentation-performance-test-utilities/datasets` if they use the datasets.
+2. Add a `<package>-performance` project to `vitest.config.ts` with `performanceTestProjectOptions` from `presentation-performance-test-utilities/config`. Node tests need a setup file that calls `initialize` and `terminate` from `presentation-performance-test-utilities/backend`, and `Datasets.initialize` from `presentation-performance-test-utilities/datasets` if they use the datasets.
 3. Add a `test:performance` script that runs `vitest run --project <package>-performance --reporter=presentation-performance-test-utilities/reporter`.
 4. Add a suite to [getChangedBenchmarks.mjs](../../scripts/getChangedBenchmarks.mjs).
 

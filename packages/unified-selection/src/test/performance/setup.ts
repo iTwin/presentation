@@ -5,7 +5,7 @@
 
 import { afterAll, beforeAll } from "vitest";
 import { Datasets } from "presentation-performance-test-utilities/datasets";
-import { initialize, terminate } from "presentation-performance-test-utilities/utils";
+import { initialize, terminate } from "presentation-performance-test-utilities/backend";
 
 beforeAll(async () => {
   await initialize();

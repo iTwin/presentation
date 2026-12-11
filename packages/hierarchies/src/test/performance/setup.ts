@@ -5,7 +5,8 @@
 
 import { afterAll, beforeAll } from "vitest";
 import { Datasets } from "presentation-performance-test-utilities/datasets";
-import { initialize, LOGGER, terminate } from "presentation-performance-test-utilities/utils";
+import { initialize, terminate } from "presentation-performance-test-utilities/backend";
+import { LOGGER } from "presentation-performance-test-utilities/utils";
 import { setLogger } from "../../hierarchies/Logging.js";
 
 beforeAll(async () => {

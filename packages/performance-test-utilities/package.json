@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./backend": {
+      "import": "./lib/src/backend.js"
+    },
     "./config": {
       "import": "./lib/src/config.js"
     },
