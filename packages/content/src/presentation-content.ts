@@ -37,6 +37,21 @@ export { getDistinctFieldValues } from "./content/DistinctValues.js";
 // Default iModel configuration
 export { createIModelContentConfiguration } from "./content/extensions/IModelContentConfiguration.js";
 export type { BisCoreLocalizedStrings } from "./content/extensions/biscore/BisCoreLocalizedStrings.js";
+export {
+  getNavigationRoleLabels,
+  loadBisCoreRelatedElements,
+} from "./content/extensions/biscore/BisCoreRelatedElements.js";
+export type {
+  DirectNavigationLink,
+  RelatedElementGroup,
+  RelatedElementItem,
+  RelatedElementsData,
+  RelatedElementSearchHit,
+  RelatedElementsSearchResult,
+  RelatedLinkItem,
+  RelatedLinksCollection,
+  RelatedLinksPage,
+} from "./content/extensions/biscore/BisCoreRelatedElements.js";
 
 // Consumer utilities
 export { mapItems, reduceItems } from "./content/Utilities.js";

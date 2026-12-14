@@ -277,6 +277,7 @@ export namespace EC {
   export interface RelationshipConstraint {
     multiplicity: RelationshipConstraintMultiplicity;
     polymorphic: boolean;
+    roleLabel?: string;
     constraintClasses: Class[];
     abstractConstraint?: EntityClass | Mixin | RelationshipClass;
   }

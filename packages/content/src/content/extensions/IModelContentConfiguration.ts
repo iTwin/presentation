@@ -27,9 +27,9 @@ export interface CreateIModelContentConfigurationProps {
 
   /**
    * When `true`, related elements (direct links, groups, 2d/3d type definitions, and represented elements)
-   * are not expanded into nested fields. Instead, direct URL links are exposed as a label/URL array, other
-   * links and `BisCore.ElementRefersToElements` relationships are exposed as arrays of labeled instance
-   * references, and 2d/3d type definitions are shown as navigation properties.
+   * are not expanded into nested fields during content loading. Instead, 2d/3d type definitions and element
+   * parents are surfaced as navigation properties, and related elements/links can be loaded on demand via
+   * `loadBisCoreRelatedElements`.
    *
    * Defaults to `false`.
    */
@@ -41,11 +41,10 @@ export interface CreateIModelContentConfigurationProps {
  * content enhancements plus any configuration embedded in the iModel itself — e.g. related and
  * calculated properties, and adjustments to field labels, categories, and visibility.
  *
- * When `compactRelatedElements` is `true`, the BisCore configuration exposes direct URL links as a
- * `biscore-links_v1:links` array of `{ label, url }` entries, other direct links as
- * `biscore-links_v1:otherLinks`, and `BisCore.ElementRefersToElements` relationships as
- * `biscore-element-references_v1:references`, while showing 2d/3d type definitions as navigation
- * properties instead of expanding related elements into nested fields.
+ * When `compactRelatedElements` is `true`, related elements aren't expanded into nested fields and no
+ * eager relationship fields are loaded during `getItems`. Instead, 2d/3d type definitions and element
+ * parents are surfaced as navigation properties, and related elements/links can be loaded on demand via
+ * `loadBisCoreRelatedElements`.
  *
  * The returned configuration can be passed to `resolveContentSources` and `createContentProvider`,
  * and can be further combined with other configurations (e.g. by concatenating

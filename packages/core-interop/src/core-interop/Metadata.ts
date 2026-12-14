@@ -397,6 +397,7 @@ function createECRelConstraintFromSchemaView(
       upperLimit: svConstraint.multiplicityUpper === 0 ? "unbounded" : svConstraint.multiplicityUpper,
     },
     polymorphic: svConstraint.polymorphic,
+    roleLabel: svConstraint.roleLabel || undefined,
     get constraintClasses() {
       return svConstraint.constraintClasses.map((c) =>
         getECClassFromSchemaView(c, { ...context, schema: useOrCreateSchema(c.schema, context) }),

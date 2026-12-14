@@ -19,7 +19,11 @@ import {
 } from "@itwin/components-react";
 import { BeEvent } from "@itwin/core-bentley";
 import { IModelApp } from "@itwin/core-frontend";
-import { createIModelContentConfiguration } from "@itwin/presentation-content";
+import {
+  createIModelContentConfiguration,
+  getNavigationRoleLabels,
+  loadBisCoreRelatedElements,
+} from "@itwin/presentation-content";
 import { useUnifiedSelectionContent } from "@itwin/presentation-content-react";
 import {
   createECSchemaProvider,
@@ -47,8 +51,7 @@ import { Icon } from "@stratakit/mui";
 import { BisCoreIconProvider } from "./BisCoreIcons";
 import { createNavigationEditorSpec, createUrlTextEditorSpec } from "./NavigationPropertyEditor";
 import { filterPropertyData } from "./PropertySearch";
-import { loadRelatedData, RelationshipsPanel } from "./RelatedCollections";
-import { getNavigationRoleLabels } from "./RelationshipLabels";
+import { RelationshipsPanel } from "./RelatedCollections";
 import {
   loadInstanceInfo,
   loadSelectionClassSummary,
@@ -70,13 +73,13 @@ import type {
   PropertyUpdatedArgs,
 } from "@itwin/components-react";
 import type { IModelConnection } from "@itwin/core-frontend";
+import type { DirectNavigationLink, RelatedElementsData } from "@itwin/presentation-content";
 import type { Content } from "@itwin/presentation-content-react";
 import type {
   ECSchemaProvider,
   ECSqlQueryExecutor,
   IInstanceLabelSelectClauseFactory,
 } from "@itwin/presentation-shared";
-import type { DirectNavigationLink, RelatedData } from "./RelatedCollections";
 import type { InstanceInfo, PropertiesTab, SelectionClassSummary } from "./SelectionHeader";
 import type { EditingMode, WidgetSettings } from "./WidgetSettings";
 
@@ -108,15 +111,10 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
     return undefined;
   }, [imodel, imodelChanged]);
 
-  const getChangedContentConfiguration = useCallback(async () => {
-    const config = await createIModelContentConfiguration({ imodelAccess, compactRelatedElements: true });
-    return {
-      ...config,
-      externalFieldsProviders: config.externalFieldsProviders?.filter(
-        ({ id }) => id !== "biscore-links_v1" && id !== "biscore-element-references_v1",
-      ),
-    };
-  }, [imodelAccess]);
+  const getChangedContentConfiguration = useCallback(
+    async () => createIModelContentConfiguration({ imodelAccess, compactRelatedElements: true }),
+    [imodelAccess],
+  );
   const [settings, setSettings] = useState(DEFAULT_WIDGET_SETTINGS);
   const [activeTab, setActiveTab] = useState<PropertiesTab>("properties");
   const [searchText, setSearchText] = useState("");
@@ -631,7 +629,7 @@ function usePropertyData(
         ? loadInstanceInfo(imodelAccess, content.items[0].primaryKey, labelFactory)
         : undefined,
       content.items.length > 1 ? loadSelectionClassSummary(imodelAccess, content.items) : undefined,
-      getNavigationRoleLabels(imodel, content.descriptor),
+      getNavigationRoleLabels(imodelAccess, content.descriptor),
     ]).then(
       ([data, info, multiSummary, roleLabels]) =>
         !cancelled &&
@@ -669,7 +667,7 @@ function useRelatedData(
     content?: Content;
     propertiesData?: PropertyData;
     revision?: number;
-    data?: RelatedData;
+    data?: RelatedElementsData;
     count?: number;
     error?: unknown;
   }>({});
@@ -708,9 +706,8 @@ function useRelatedData(
       activeLoadRef.current.content === content &&
       activeLoadRef.current.propertiesData === propertiesData &&
       activeLoadRef.current.retryToken === retryToken;
-    void loadRelatedData({
+    void loadBisCoreRelatedElements({
       target: content.items[0].primaryKey,
-      imodel,
       imodelAccess,
       linksLabel: IModelApp.localization.getLocalizedString("Sample:property-grid.links", { defaultValue: "Links" }),
       labelFactory,
