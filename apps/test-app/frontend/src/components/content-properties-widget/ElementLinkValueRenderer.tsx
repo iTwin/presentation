@@ -6,8 +6,9 @@
 import { Fragment } from "react";
 import { PropertyValueFormat } from "@itwin/appui-abstract";
 import { matchLinks } from "@itwin/components-react";
-import { Anchor } from "@itwin/itwinui-react";
-import { Tooltip } from "@mui/material";
+import { Link, Tooltip } from "@mui/material";
+import { svgWindowPopout } from "@stratakit/icons/window-popout";
+import { Icon } from "@stratakit/mui";
 
 import type { CSSProperties, ReactNode } from "react";
 import type { IPropertyValueRenderer } from "@itwin/components-react";
@@ -66,26 +67,24 @@ export const elementLinkValueRenderer: IPropertyValueRenderer = {
         </UrlAnchor>
       );
     }
-    return (
-      <Tooltip describeChild title={<>{path}</>}>
-        <span>{label}</span>
-      </Tooltip>
-    );
+    return <span title={path}>{label}</span>;
   },
 };
 
 function UrlAnchor({ href, children, style }: { href: string; children: ReactNode; style?: CSSProperties }) {
   return (
-    <Tooltip describeChild title={<>{href}</>}>
-      <Anchor
+    <Tooltip describeChild title={href}>
+      <Link
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        className="ContentPropertiesWidget-url-link"
         style={style}
         onClick={(event) => event.stopPropagation()}
       >
-        {children}
-      </Anchor>
+        <Icon className="ContentPropertiesWidget-url-link-icon" href={svgWindowPopout} />
+        <span className="ContentPropertiesWidget-url-link-label">{children}</span>
+      </Link>
     </Tooltip>
   );
 }

@@ -14,8 +14,8 @@ import {
   Radio,
   RadioGroup,
   Stack,
-  Tooltip,
 } from "@mui/material";
+import { svgSettings } from "@stratakit/icons/settings";
 import { Icon } from "@stratakit/mui";
 
 export type WidgetView = "changed" | "initial";
@@ -29,8 +29,6 @@ export interface WidgetSettings {
 
 export const DEFAULT_WIDGET_SETTINGS: WidgetSettings = { view: "changed", editingMode: "on" };
 
-const settingsSvg = new URL("@stratakit/icons/settings.svg", import.meta.url).href;
-
 /** A settings button that opens a popover for picking widget features. */
 export function WidgetSettingsButton(props: {
   settings: WidgetSettings;
@@ -41,11 +39,15 @@ export function WidgetSettingsButton(props: {
   const [anchor, setAnchor] = useState<HTMLElement>();
   return (
     <>
-      <Tooltip title="Widget settings">
-        <IconButton aria-label="Widget settings" size="small" onClick={(e) => setAnchor(e.currentTarget)}>
-          <Icon href={settingsSvg} />
-        </IconButton>
-      </Tooltip>
+      <IconButton
+        label="Widget settings"
+        size="small"
+        aria-haspopup="dialog"
+        aria-expanded={!!anchor}
+        onClick={(e) => setAnchor(e.currentTarget)}
+      >
+        <Icon href={svgSettings} />
+      </IconButton>
       <Popover
         open={!!anchor}
         anchorEl={anchor}

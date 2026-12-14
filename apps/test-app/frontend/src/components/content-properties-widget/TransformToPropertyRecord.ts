@@ -21,9 +21,6 @@ import type { DeepReadonly, NavigationValue, PrimitiveValue, Value, ValueDescrip
 
 /** The category of the content target's own properties. */
 const TARGET_CATEGORY = { name: "/default-category/", label: "Selected Item(s)" };
-const INITIAL_TARGET_CATEGORY = { name: "/default-category/", label: "Miscellaneous" };
-/** The category of elements related to the content target, e.g. through references and links. */
-export const RELATED_CATEGORY = { name: "/related-elements/", label: "Relationships" };
 export const NAVIGATION_LINK_RENDERER = "content-properties-navigation";
 
 const navigationLabelFormatter = createDefaultValueFormatter();
@@ -39,7 +36,7 @@ export async function createPropertyData(
   const initialView = options?.initialView ?? false;
   const { categories } = content.descriptor;
   const { entries } = transformContent({ ...content, config: { type: "propertyGrid" } });
-  const tree = createCategoryTree(categories, initialView ? INITIAL_TARGET_CATEGORY : TARGET_CATEGORY);
+  const tree = createCategoryTree(categories);
   const records: PropertyData["records"] = {};
   for (const entry of entries) {
     if (
@@ -218,11 +215,12 @@ async function createRecord(props: RecordProps): Promise<PropertyRecord> {
     if (props.type.kind === "navigation") {
       record.extendedData = {
         ...record.extendedData,
+        label: props.label,
         targetClassName: props.type.targetClassName,
         ...(props.type.required ? { required: true } : undefined),
       };
     } else if (isUriProperty(props.type)) {
-      record.extendedData = { ...record.extendedData, isUri: true };
+      record.extendedData = { ...record.extendedData, isUri: true, label: props.label };
     }
   }
   record.isReadonly = props.isReadonly;
@@ -378,10 +376,7 @@ function getTypeName(type: DeepReadonly<ValueDescriptor>, structTypeName?: strin
  * tree. The content target's category and top-level categories are roots. References to unknown categories fall back
  * to the content target's category.
  */
-function createCategoryTree(
-  definitions: Partial<CategoryDefinitions>,
-  targetCategory: { name: string; label: string },
-) {
+function createCategoryTree(definitions: Partial<CategoryDefinitions>) {
   const roots: PropertyCategory[] = [];
   const created = new Map<string, PropertyCategory>();
   function getOrCreate(props: {
@@ -401,7 +396,7 @@ function createCategoryTree(
     const definition = reference.type === "category" ? definitions[reference.id] : undefined;
     return definition
       ? getOrCreate({ name: definition.id, label: definition.label, parent: definition.parent })
-      : getOrCreate({ ...targetCategory, parent: undefined });
+      : getOrCreate({ ...TARGET_CATEGORY, parent: undefined });
   }
   return { roots, get };
 }

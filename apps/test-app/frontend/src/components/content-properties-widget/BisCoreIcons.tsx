@@ -6,7 +6,31 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { IModelApp } from "@itwin/core-frontend";
 import { getClass, normalizeFullClassName } from "@itwin/presentation-shared";
-import { Tooltip } from "@mui/material";
+import { Tooltip, Typography } from "@mui/material";
+import { svg2D, svg2DLarge } from "@stratakit/icons/2d";
+import { svg3DObject, svg3DObjectLarge } from "@stratakit/icons/3d-object";
+import { svgAnnotation, svgAnnotationLarge } from "@stratakit/icons/annotation";
+import { svgBISCategory3D, svgBISCategory3DLarge } from "@stratakit/icons/bis-category-3d";
+import { svgBISCategorySubcategory, svgBISCategorySubcategoryLarge } from "@stratakit/icons/bis-category-subcategory";
+import {
+  svgBISDefinitionsContainer,
+  svgBISDefinitionsContainerLarge,
+} from "@stratakit/icons/bis-definitions-container";
+import { svgBISElement, svgBISElementLarge } from "@stratakit/icons/bis-element";
+import { svgBISItemGeneric, svgBISItemGenericLarge } from "@stratakit/icons/bis-item-generic";
+import { svgBISSubject, svgBISSubjectLarge } from "@stratakit/icons/bis-subject";
+import { svgCategory, svgCategoryLarge } from "@stratakit/icons/category";
+import { svgDocument, svgDocumentLarge } from "@stratakit/icons/document";
+import { svgFolder, svgFolderLarge } from "@stratakit/icons/folder";
+import { svgGroup, svgGroupLarge } from "@stratakit/icons/group";
+import { svgIModel, svgIModelLarge } from "@stratakit/icons/imodel";
+import { svgLink, svgLinkLarge } from "@stratakit/icons/link";
+import { svgModel, svgModelLarge } from "@stratakit/icons/model";
+import { svgModelCube, svgModelCubeLarge } from "@stratakit/icons/model-cube";
+import { svgProductionDrawing, svgProductionDrawingLarge } from "@stratakit/icons/production-drawing";
+import { svgProductionSheet, svgProductionSheetLarge } from "@stratakit/icons/production-sheet";
+import { svgProperties, svgPropertiesLarge } from "@stratakit/icons/properties";
+import { svgSavedViews, svgSavedViewsLarge } from "@stratakit/icons/saved-views";
 import { Icon } from "@stratakit/mui";
 
 import type { ReactElement, ReactNode } from "react";
@@ -14,58 +38,63 @@ import type { EC, ECSchemaProvider, InstanceKey } from "@itwin/presentation-shar
 
 const ROOT_SUBJECT_ID = "0x1";
 
-const imodelSvg = new URL("@stratakit/icons/imodel.svg", import.meta.url).href;
-const subjectSvg = new URL("@stratakit/icons/bis-subject.svg", import.meta.url).href;
-const spatialCategorySvg = new URL("@stratakit/icons/bis-category-3d.svg", import.meta.url).href;
-const drawingCategorySvg = new URL("@stratakit/icons/category.svg", import.meta.url).href;
-const subCategorySvg = new URL("@stratakit/icons/bis-category-subcategory.svg", import.meta.url).href;
-const viewDefinitionSvg = new URL("@stratakit/icons/saved-views.svg", import.meta.url).href;
-const definitionSvg = new URL("@stratakit/icons/bis-definitions-container.svg", import.meta.url).href;
-const sheetSvg = new URL("@stratakit/icons/production-sheet.svg", import.meta.url).href;
-const drawingSvg = new URL("@stratakit/icons/production-drawing.svg", import.meta.url).href;
-const documentSvg = new URL("@stratakit/icons/document.svg", import.meta.url).href;
-const linkSvg = new URL("@stratakit/icons/link.svg", import.meta.url).href;
-const groupSvg = new URL("@stratakit/icons/group.svg", import.meta.url).href;
-const partitionSvg = new URL("@stratakit/icons/folder.svg", import.meta.url).href;
-const annotationSvg = new URL("@stratakit/icons/annotation.svg", import.meta.url).href;
-const geometricElement3dSvg = new URL("@stratakit/icons/3d-object.svg", import.meta.url).href;
-const geometricElement2dSvg = new URL("@stratakit/icons/2d.svg", import.meta.url).href;
-const geometricModel3dSvg = new URL("@stratakit/icons/model-cube.svg", import.meta.url).href;
-const geometricModel2dSvg = new URL("@stratakit/icons/model.svg", import.meta.url).href;
-const aspectSvg = new URL("@stratakit/icons/properties.svg", import.meta.url).href;
-const elementSvg = new URL("@stratakit/icons/bis-element.svg", import.meta.url).href;
-const genericSvg = new URL("@stratakit/icons/bis-item-generic.svg", import.meta.url).href;
+export interface BisCoreIcon {
+  regular: string;
+  large: string;
+}
+
+const imodelIcon: BisCoreIcon = { regular: svgIModel, large: svgIModelLarge };
+const subjectIcon: BisCoreIcon = { regular: svgBISSubject, large: svgBISSubjectLarge };
+const spatialCategoryIcon: BisCoreIcon = { regular: svgBISCategory3D, large: svgBISCategory3DLarge };
+const drawingCategoryIcon: BisCoreIcon = { regular: svgCategory, large: svgCategoryLarge };
+const subCategoryIcon: BisCoreIcon = { regular: svgBISCategorySubcategory, large: svgBISCategorySubcategoryLarge };
+const viewDefinitionIcon: BisCoreIcon = { regular: svgSavedViews, large: svgSavedViewsLarge };
+const definitionIcon: BisCoreIcon = { regular: svgBISDefinitionsContainer, large: svgBISDefinitionsContainerLarge };
+const sheetIcon: BisCoreIcon = { regular: svgProductionSheet, large: svgProductionSheetLarge };
+const drawingIcon: BisCoreIcon = { regular: svgProductionDrawing, large: svgProductionDrawingLarge };
+const documentIcon: BisCoreIcon = { regular: svgDocument, large: svgDocumentLarge };
+const linkIcon: BisCoreIcon = { regular: svgLink, large: svgLinkLarge };
+const groupIcon: BisCoreIcon = { regular: svgGroup, large: svgGroupLarge };
+const partitionIcon: BisCoreIcon = { regular: svgFolder, large: svgFolderLarge };
+const annotationIcon: BisCoreIcon = { regular: svgAnnotation, large: svgAnnotationLarge };
+const geometricElement3dIcon: BisCoreIcon = { regular: svg3DObject, large: svg3DObjectLarge };
+const geometricElement2dIcon: BisCoreIcon = { regular: svg2D, large: svg2DLarge };
+const geometricModel3dIcon: BisCoreIcon = { regular: svgModelCube, large: svgModelCubeLarge };
+const geometricModel2dIcon: BisCoreIcon = { regular: svgModel, large: svgModelLarge };
+const aspectIcon: BisCoreIcon = { regular: svgProperties, large: svgPropertiesLarge };
+const elementIcon: BisCoreIcon = { regular: svgBISElement, large: svgBISElementLarge };
+const genericIcon: BisCoreIcon = { regular: svgBISItemGeneric, large: svgBISItemGenericLarge };
 
 /** Ordered most-specific-first so subclasses and mixins match before their base classes. */
-const BIS_CORE_ICON_RULES: ReadonlyArray<readonly [EC.FullClassNameDotNotation, string]> = [
-  ["BisCore.Subject", subjectSvg],
-  ["BisCore.SpatialCategory", spatialCategorySvg],
-  ["BisCore.DrawingCategory", drawingCategorySvg],
-  ["BisCore.Category", spatialCategorySvg],
-  ["BisCore.SubCategory", subCategorySvg],
-  ["BisCore.ViewDefinition", viewDefinitionSvg],
-  ["BisCore.DefinitionElement", definitionSvg],
-  ["BisCore.Sheet", sheetSvg],
-  ["BisCore.Drawing", drawingSvg],
-  ["BisCore.Document", documentSvg],
-  ["BisCore.LinkElement", linkSvg],
-  ["BisCore.GroupInformationElement", groupSvg],
-  ["BisCore.InformationPartitionElement", partitionSvg],
-  ["BisCore.ITextAnnotation", annotationSvg],
-  ["BisCore.GeometricElement3d", geometricElement3dSvg],
-  ["BisCore.GeometricElement2d", geometricElement2dSvg],
-  ["BisCore.GeometricModel3d", geometricModel3dSvg],
-  ["BisCore.GeometricModel2d", geometricModel2dSvg],
-  ["BisCore.Model", geometricModel3dSvg],
-  ["BisCore.ElementAspect", aspectSvg],
-  ["BisCore.Element", elementSvg],
+const BIS_CORE_ICON_RULES: ReadonlyArray<readonly [EC.FullClassNameDotNotation, BisCoreIcon]> = [
+  ["BisCore.Subject", subjectIcon],
+  ["BisCore.SpatialCategory", spatialCategoryIcon],
+  ["BisCore.DrawingCategory", drawingCategoryIcon],
+  ["BisCore.Category", spatialCategoryIcon],
+  ["BisCore.SubCategory", subCategoryIcon],
+  ["BisCore.ViewDefinition", viewDefinitionIcon],
+  ["BisCore.DefinitionElement", definitionIcon],
+  ["BisCore.Sheet", sheetIcon],
+  ["BisCore.Drawing", drawingIcon],
+  ["BisCore.Document", documentIcon],
+  ["BisCore.LinkElement", linkIcon],
+  ["BisCore.GroupInformationElement", groupIcon],
+  ["BisCore.InformationPartitionElement", partitionIcon],
+  ["BisCore.ITextAnnotation", annotationIcon],
+  ["BisCore.GeometricElement3d", geometricElement3dIcon],
+  ["BisCore.GeometricElement2d", geometricElement2dIcon],
+  ["BisCore.GeometricModel3d", geometricModel3dIcon],
+  ["BisCore.GeometricModel2d", geometricModel2dIcon],
+  ["BisCore.Model", geometricModel3dIcon],
+  ["BisCore.ElementAspect", aspectIcon],
+  ["BisCore.Element", elementIcon],
 ];
 
 type HierarchyProvider = Pick<ECSchemaProvider, "classDerivesFrom">;
 type SchemaLookupProvider = Pick<ECSchemaProvider, "getSchema">;
 type InstanceMetadataProvider = HierarchyProvider & SchemaLookupProvider;
 
-const cacheByProvider = new WeakMap<HierarchyProvider, Map<EC.FullClassNameDotNotation, string>>();
+const cacheByProvider = new WeakMap<HierarchyProvider, Map<EC.FullClassNameDotNotation, BisCoreIcon>>();
 const classLabelCacheByProvider = new WeakMap<SchemaLookupProvider, Map<EC.FullClassNameDotNotation, string>>();
 
 function getCachedInstanceClassLabel(schemaProvider: SchemaLookupProvider, className: string): string | undefined {
@@ -90,19 +119,22 @@ export async function getInstanceClassLabel(schemaProvider: SchemaLookupProvider
   return label;
 }
 
-function getCachedBisCoreInstanceIcon(schemaProvider: HierarchyProvider, key: InstanceKey): string | undefined {
+function getCachedBisCoreInstanceIcon(schemaProvider: HierarchyProvider, key: InstanceKey): BisCoreIcon | undefined {
   const fullClassName = normalizeFullClassName(key.className);
   if (fullClassName === "BisCore.Subject" && key.id === ROOT_SUBJECT_ID) {
-    return imodelSvg;
+    return imodelIcon;
   }
   return cacheByProvider.get(schemaProvider)?.get(fullClassName);
 }
 
-/** Resolves a StrataKit icon URL for any iModel instance based on its `BisCore` base class. */
-export async function getBisCoreInstanceIcon(schemaProvider: HierarchyProvider, key: InstanceKey): Promise<string> {
+/** Resolves StrataKit icon symbols (regular 16px and large 24px) for any iModel instance based on its `BisCore` base class. */
+export async function getBisCoreInstanceIcon(
+  schemaProvider: HierarchyProvider,
+  key: InstanceKey,
+): Promise<BisCoreIcon> {
   const fullClassName = normalizeFullClassName(key.className);
   if (fullClassName === "BisCore.Subject" && key.id === ROOT_SUBJECT_ID) {
-    return imodelSvg;
+    return imodelIcon;
   }
 
   let cache = cacheByProvider.get(schemaProvider);
@@ -116,15 +148,15 @@ export async function getBisCoreInstanceIcon(schemaProvider: HierarchyProvider, 
     return cached;
   }
 
-  for (const [baseClassName, href] of BIS_CORE_ICON_RULES) {
+  for (const [baseClassName, icon] of BIS_CORE_ICON_RULES) {
     if (await schemaProvider.classDerivesFrom(fullClassName, baseClassName)) {
-      cache.set(fullClassName, href);
-      return href;
+      cache.set(fullClassName, icon);
+      return icon;
     }
   }
 
-  cache.set(fullClassName, genericSvg);
-  return genericSvg;
+  cache.set(fullClassName, genericIcon);
+  return genericIcon;
 }
 
 const InstanceMetadataContext = createContext<InstanceMetadataProvider | undefined>(undefined);
@@ -143,7 +175,7 @@ export function BisCoreInstanceIcon(props: { instanceKey: { className: string; i
   const cached = schemaProvider
     ? getCachedBisCoreInstanceIcon(schemaProvider, { className, id } as InstanceKey)
     : undefined;
-  const [resolved, setResolved] = useState<{ cacheKey: string; href: string }>();
+  const [resolved, setResolved] = useState<{ cacheKey: string; icon: BisCoreIcon }>();
   const cacheKey = `${className}:${id}`;
 
   useEffect(() => {
@@ -151,9 +183,9 @@ export function BisCoreInstanceIcon(props: { instanceKey: { className: string; i
       return;
     }
     let cancelled = false;
-    void getBisCoreInstanceIcon(schemaProvider, { className, id } as InstanceKey).then((iconHref) => {
+    void getBisCoreInstanceIcon(schemaProvider, { className, id } as InstanceKey).then((resolvedIcon) => {
       if (!cancelled) {
-        setResolved({ cacheKey, href: iconHref });
+        setResolved({ cacheKey, icon: resolvedIcon });
       }
     });
     return () => {
@@ -161,8 +193,8 @@ export function BisCoreInstanceIcon(props: { instanceKey: { className: string; i
     };
   }, [schemaProvider, cached, cacheKey, className, id]);
 
-  const href = cached ?? (resolved?.cacheKey === cacheKey ? resolved.href : genericSvg);
-  return <Icon key={href} className="ContentPropertiesWidget-navigation-icon" href={href} />;
+  const icon = cached ?? (resolved?.cacheKey === cacheKey ? resolved.icon : genericIcon);
+  return <Icon key={icon.regular} className="ContentPropertiesWidget-navigation-icon" href={icon.regular} />;
 }
 
 function useInstanceClassLabel(className: string): string | undefined {
@@ -196,26 +228,35 @@ export function NavigationLinkValue(props: {
 }) {
   const classLabel = useInstanceClassLabel(props.instanceKey.className);
   return (
-    <Tooltip
-      title={
-        <InstanceTooltipContent
-          icon={<BisCoreInstanceIcon instanceKey={props.instanceKey} />}
-          label={props.label}
-          classLabel={classLabel}
-          hint={IModelApp.localization.getLocalizedString("Sample:property-grid.click-to-view-properties", {
-            defaultValue: "Click to view properties",
-          })}
-        />
-      }
-    >
-      <span className="ContentPropertiesWidget-navigation-value">
-        <BisCoreInstanceIcon instanceKey={props.instanceKey} />
-        <span className="ContentPropertiesWidget-navigation-value-text">
+    <span className="ContentPropertiesWidget-navigation-value">
+      <BisCoreInstanceIcon instanceKey={props.instanceKey} />
+      <span className="ContentPropertiesWidget-navigation-value-text">
+        <Tooltip
+          describeChild
+          title={
+            <InstanceTooltipContent
+              icon={<BisCoreInstanceIcon instanceKey={props.instanceKey} />}
+              label={props.label}
+              classLabel={classLabel}
+              hint={IModelApp.localization.getLocalizedString("Sample:property-grid.click-to-view-properties", {
+                defaultValue: "Click to view properties",
+              })}
+            />
+          }
+        >
           {props.link}
-          <span className="ContentPropertiesWidget-navigation-class">{classLabel ?? "\u00a0"}</span>
-        </span>
+        </Tooltip>
+        <Typography
+          variant="caption-md"
+          color="textSecondary"
+          noWrap
+          className="ContentPropertiesWidget-navigation-class"
+          render={<span />}
+        >
+          {classLabel ?? "\u00a0"}
+        </Typography>
       </span>
-    </Tooltip>
+    </span>
   );
 }
 
@@ -230,18 +271,31 @@ export function InstanceTooltipContent(props: {
   return (
     <div className="ContentPropertiesWidget-navigation-tooltip">
       {props.relationship ? (
-        <div className="ContentPropertiesWidget-navigation-tooltip-relationship">{props.relationship}</div>
+        <Typography variant="caption-md" color="textSecondary" render={<div />}>
+          {props.relationship}
+        </Typography>
       ) : null}
       <div className="ContentPropertiesWidget-navigation-tooltip-header">
         {props.icon}
         <div className="ContentPropertiesWidget-navigation-tooltip-text">
-          <div className="ContentPropertiesWidget-navigation-tooltip-label">{props.label}</div>
+          <Typography variant="caption-lg" render={<div />}>
+            {props.label}
+          </Typography>
           {props.classLabel ? (
-            <div className="ContentPropertiesWidget-navigation-tooltip-class">{props.classLabel}</div>
+            <Typography variant="caption-md" color="textSecondary" render={<div />}>
+              {props.classLabel}
+            </Typography>
           ) : null}
         </div>
       </div>
-      <div className="ContentPropertiesWidget-navigation-tooltip-hint">{props.hint}</div>
+      <Typography
+        variant="caption-md"
+        color="textSecondary"
+        className="ContentPropertiesWidget-navigation-tooltip-hint"
+        render={<div />}
+      >
+        {props.hint}
+      </Typography>
     </div>
   );
 }

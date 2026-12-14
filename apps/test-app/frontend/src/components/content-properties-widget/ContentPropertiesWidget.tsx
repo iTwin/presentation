@@ -29,15 +29,37 @@ import {
 } from "@itwin/presentation-core-interop";
 import { createIModelInstanceLabelSelectClauseFactory, InstanceKey } from "@itwin/presentation-shared";
 import { UnifiedSelectionContextProvider, useUnifiedSelectionContext } from "@itwin/unified-selection-react";
-import { Button, CircularProgress, IconButton, LinearProgress, Stack, Tooltip, Typography } from "@mui/material";
+import {
+  Button,
+  CircularProgress,
+  IconButton,
+  InputAdornment,
+  LinearProgress,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { svgChevronDown } from "@stratakit/icons/chevron-down";
+import { svgChevronUp } from "@stratakit/icons/chevron-up";
+import { svgDismiss } from "@stratakit/icons/dismiss";
+import { svgSearch } from "@stratakit/icons/search";
 import { Icon } from "@stratakit/mui";
 import { BisCoreIconProvider } from "./BisCoreIcons";
 import { createNavigationEditorSpec, createUrlTextEditorSpec } from "./NavigationPropertyEditor";
 import { filterPropertyData } from "./PropertySearch";
-import { createRelatedRecords, REFERENCE_GROUP_TYPE } from "./RelatedCollections";
+import { loadRelatedData, RelationshipsPanel } from "./RelatedCollections";
 import { getNavigationRoleLabels } from "./RelationshipLabels";
-import { loadInstanceInfo, NAVIGATION_SELECTION_LEVEL, SelectionHeader } from "./SelectionHeader";
-import { createPropertyData, RELATED_CATEGORY } from "./TransformToPropertyRecord";
+import {
+  loadInstanceInfo,
+  loadSelectionClassSummary,
+  NAVIGATION_LINK_SOURCE,
+  NAVIGATION_SELECTION_LEVEL,
+  PROPERTIES_TAB_ID,
+  RELATED_TAB_ID,
+  SelectionHeader,
+  TAB_PANEL_ID,
+} from "./SelectionHeader";
+import { createPropertyData } from "./TransformToPropertyRecord";
 import { DEFAULT_WIDGET_SETTINGS, WidgetSettingsButton } from "./WidgetSettings";
 
 import type { PropertyRecord, PropertyValue } from "@itwin/appui-abstract";
@@ -54,14 +76,9 @@ import type {
   ECSqlQueryExecutor,
   IInstanceLabelSelectClauseFactory,
 } from "@itwin/presentation-shared";
-import type { DirectNavigationLink } from "./RelatedCollections";
-import type { InstanceInfo, PropertiesTab } from "./SelectionHeader";
+import type { DirectNavigationLink, RelatedData } from "./RelatedCollections";
+import type { InstanceInfo, PropertiesTab, SelectionClassSummary } from "./SelectionHeader";
 import type { EditingMode, WidgetSettings } from "./WidgetSettings";
-
-const searchSvg = new URL("@stratakit/icons/search.svg", import.meta.url).href;
-const dismissSvg = new URL("@stratakit/icons/dismiss.svg", import.meta.url).href;
-const chevronUpSvg = new URL("@stratakit/icons/chevron-up.svg", import.meta.url).href;
-const chevronDownSvg = new URL("@stratakit/icons/chevron-down.svg", import.meta.url).href;
 
 /**
  * Properties widget backed by `useUnifiedSelectionContent` from `@itwin/presentation-content-react`. Loads content
@@ -104,6 +121,8 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
   const [activeTab, setActiveTab] = useState<PropertiesTab>("properties");
   const [searchText, setSearchText] = useState("");
   const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastRelatedNavigationRef = useRef<{ key: InstanceKey; roleLabel: string } | undefined>(undefined);
   const [mockEdits, setMockEdits] = useState<ReadonlyMap<string, ReadonlyMap<string, PropertyValue>>>(() => new Map());
   const isInitialView = settings.view === "initial";
   const editingMode: EditingMode = isInitialView ? "off" : settings.editingMode;
@@ -149,14 +168,14 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
     imodelAccess,
     labelFactory,
   );
-  const loadingError =
-    error ??
-    (!isLoading && propertyData.content === content ? propertyData.error : undefined) ??
-    (effectiveTab === "related" && related.content === propertyData.content ? related.error : undefined);
+  const loadingError = error ?? (!isLoading && propertyData.content === content ? propertyData.error : undefined);
   const data = !isOverLimit && !isEmpty && loadingError === undefined ? displayedPropertiesData : undefined;
   const relatedForDisplayed = related.content === propertyData.content;
+  const relatedError = effectiveTab === "related" && relatedForDisplayed ? related.error : undefined;
   const relatedData =
-    !isOverLimit && !isEmpty && loadingError === undefined && relatedForDisplayed ? related.data : undefined;
+    !isOverLimit && !isEmpty && loadingError === undefined && relatedError === undefined && relatedForDisplayed
+      ? related.data
+      : undefined;
   const isRelatedLoading = effectiveTab === "related" && !!data && !relatedForDisplayed;
   const isRefreshing =
     !!data && (isLoading || propertyData.content !== content || propertyData.isInitialView !== isInitialView);
@@ -206,9 +225,22 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
         : undefined,
     [trimmedSearch, filteredProperties, safeMatchIndex],
   );
+  const handleRelatedNavigate = useCallback(
+    (key: InstanceKey, roleLabel: string) => {
+      lastRelatedNavigationRef.current = { key, roleLabel };
+      selectionStorage.replaceSelection({
+        imodelKey: imodelAccess.imodelKey,
+        source: NAVIGATION_LINK_SOURCE,
+        level: NAVIGATION_SELECTION_LEVEL,
+        selectables: [key],
+      });
+    },
+    [imodelAccess.imodelKey, selectionStorage],
+  );
   const showPropertiesSearch = !isInitialView && effectiveTab === "properties" && !!data;
 
   const { width, height, ref } = useResizeDetector();
+  const hasTabs = !isInitialView && !!(data && width && height && displayedCount > 0);
   return (
     <UnifiedSelectionContextProvider storage={selectionStorage} selectionLevel={NAVIGATION_SELECTION_LEVEL}>
       <BisCoreIconProvider schemaProvider={imodelAccess}>
@@ -220,7 +252,7 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
           >
             {isInitialView ? (
               <Stack direction="row" className="ContentPropertiesWidget-title">
-                <Typography className="ContentPropertiesWidget-initial-title">
+                <Typography variant="subtitle-sm" render={<div />} className="ContentPropertiesWidget-initial-title">
                   Properties (presentation-content)
                 </Typography>
                 <WidgetSettingsButton settings={settings} onChange={handleSettingsChange} />
@@ -230,6 +262,7 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
                 imodelAccess={imodelAccess}
                 selectionStorage={selectionStorage}
                 current={propertyData.info}
+                multiSummary={propertyData.multiSummary}
                 isRefreshing={isRefreshing}
                 selectedInstancesCount={data && width && height ? displayedCount : 0}
                 activeTab={effectiveTab}
@@ -240,189 +273,240 @@ export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }
                 mockEditsCount={mockEditsCount}
                 onResetMockEdits={handleResetMockEdits}
                 getNavigationPropertyLabel={(key) => {
-                  const primary = effectiveTab === "related" ? relatedData : displayedPropertiesData;
-                  const secondary = effectiveTab === "related" ? displayedPropertiesData : relatedData;
-                  return (
-                    (primary ? findNavigationPropertyLabel(primary, key, propertyData.roleLabels) : undefined) ??
-                    (secondary ? findNavigationPropertyLabel(secondary, key, propertyData.roleLabels) : undefined)
-                  );
+                  const lastRelated = lastRelatedNavigationRef.current;
+                  if (lastRelated && InstanceKey.equals(lastRelated.key, key)) {
+                    lastRelatedNavigationRef.current = undefined;
+                    return lastRelated.roleLabel;
+                  }
+                  return displayedPropertiesData
+                    ? findNavigationPropertyLabel(displayedPropertiesData, key, propertyData.roleLabels)
+                    : undefined;
                 }}
               />
             )}
-            {showPropertiesSearch ? (
-              <div className="ContentPropertiesWidget-search">
-                <Icon className="ContentPropertiesWidget-search-icon" href={searchSvg} />
-                <input
-                  type="text"
-                  className="ContentPropertiesWidget-search-input"
+            <div
+              id={hasTabs ? TAB_PANEL_ID : undefined}
+              role={hasTabs ? "tabpanel" : undefined}
+              aria-labelledby={hasTabs ? (effectiveTab === "related" ? RELATED_TAB_ID : PROPERTIES_TAB_ID) : undefined}
+              className="ContentPropertiesWidget-tabpanel"
+            >
+              {showPropertiesSearch ? (
+                <TextField
+                  className="ContentPropertiesWidget-search"
+                  size="small"
+                  fullWidth
+                  inputRef={searchInputRef}
                   placeholder="Search properties..."
-                  aria-label="Search properties"
                   value={searchText}
                   onChange={(event) => {
                     setSearchText(event.target.value);
                     setActiveMatchIndex(0);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === "Escape") {
+                    if (event.key === "Escape" && searchText) {
+                      event.stopPropagation();
                       setSearchText("");
                       setActiveMatchIndex(0);
-                    } else if (event.key === "Enter" && matchCount > 0) {
+                      searchInputRef.current?.focus();
+                    } else if (event.key === "Enter" && event.target instanceof HTMLInputElement && matchCount > 0) {
                       event.preventDefault();
                       setActiveMatchIndex((i) =>
                         event.shiftKey ? (i - 1 + matchCount) % matchCount : (i + 1) % matchCount,
                       );
                     }
                   }}
+                  slotProps={{
+                    htmlInput: { "aria-label": "Search properties" },
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <Icon href={svgSearch} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: trimmedSearch ? (
+                        <InputAdornment position="end">
+                          <span className="ContentPropertiesWidget-search-controls">
+                            <Typography
+                              variant="caption-md"
+                              color="textSecondary"
+                              role="status"
+                              aria-live="polite"
+                              className="ContentPropertiesWidget-search-count"
+                              render={<span />}
+                            >
+                              {matchCount > 0 ? `${safeMatchIndex + 1} of ${matchCount}` : "0 results"}
+                            </Typography>
+                            {matchCount > 1 ? (
+                              <>
+                                <IconButton
+                                  size="small"
+                                  className="ContentPropertiesWidget-search-action"
+                                  label="Previous match (Shift+Enter)"
+                                  onClick={() => setActiveMatchIndex((i) => (i - 1 + matchCount) % matchCount)}
+                                >
+                                  <Icon href={svgChevronUp} />
+                                </IconButton>
+                                <IconButton
+                                  size="small"
+                                  className="ContentPropertiesWidget-search-action"
+                                  label="Next match (Enter)"
+                                  onClick={() => setActiveMatchIndex((i) => (i + 1) % matchCount)}
+                                >
+                                  <Icon href={svgChevronDown} />
+                                </IconButton>
+                              </>
+                            ) : null}
+                            <IconButton
+                              size="small"
+                              className="ContentPropertiesWidget-search-action"
+                              label="Clear search"
+                              onClick={() => {
+                                setSearchText("");
+                                setActiveMatchIndex(0);
+                                searchInputRef.current?.focus();
+                              }}
+                            >
+                              <Icon href={svgDismiss} />
+                            </IconButton>
+                          </span>
+                        </InputAdornment>
+                      ) : undefined,
+                    },
+                  }}
                 />
-                {trimmedSearch ? (
-                  <span className="ContentPropertiesWidget-search-controls">
-                    <Typography
-                      variant="caption-md"
-                      color="text.secondary"
-                      className="ContentPropertiesWidget-search-count"
-                    >
-                      {matchCount > 0 ? `${safeMatchIndex + 1} of ${matchCount}` : "0 results"}
-                    </Typography>
-                    {matchCount > 1 ? (
-                      <>
-                        <Tooltip title="Previous match (Shift+Enter)">
-                          <IconButton
-                            size="small"
-                            className="ContentPropertiesWidget-search-action"
-                            aria-label="Previous match"
-                            onClick={() => setActiveMatchIndex((i) => (i - 1 + matchCount) % matchCount)}
-                          >
-                            <Icon href={chevronUpSvg} />
-                          </IconButton>
-                        </Tooltip>
-                        <Tooltip title="Next match (Enter)">
-                          <IconButton
-                            size="small"
-                            className="ContentPropertiesWidget-search-action"
-                            aria-label="Next match"
-                            onClick={() => setActiveMatchIndex((i) => (i + 1) % matchCount)}
-                          >
-                            <Icon href={chevronDownSvg} />
-                          </IconButton>
-                        </Tooltip>
-                      </>
-                    ) : null}
-                    <Tooltip title="Clear search">
-                      <IconButton
-                        size="small"
-                        className="ContentPropertiesWidget-search-action"
-                        aria-label="Clear search"
-                        onClick={() => {
-                          setSearchText("");
-                          setActiveMatchIndex(0);
-                        }}
-                      >
-                        <Icon href={dismissSvg} />
-                      </IconButton>
-                    </Tooltip>
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
-            <div className="ContentContainer" aria-busy={isRefreshing}>
-              <div
-                ref={ref}
-                className={
-                  effectiveTab === "related"
-                    ? "ContentPropertiesWidget-grid ContentPropertiesWidget-grid--related"
-                    : "ContentPropertiesWidget-grid"
-                }
-                inert={isRefreshing}
-              >
-                {(() => {
-                  if (isOverLimit) {
-                    return (
-                      <Message>
-                        {IModelApp.localization.getLocalizedString("Sample:property-grid.too-many-elements-selected")}
-                      </Message>
-                    );
-                  }
-                  if (loadingError !== undefined) {
-                    return (
-                      <Message>
-                        <Typography color="error">{getErrorMessage(loadingError)}</Typography>
-                        <Button onClick={reload}>Reload</Button>
-                      </Message>
-                    );
-                  }
-                  if (isEmpty) {
-                    return (
-                      <Message>
-                        {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
-                      </Message>
-                    );
-                  }
-                  if (!data || !width || !height) {
-                    return (
-                      <Message>
-                        <CircularProgress size={24} />
-                      </Message>
-                    );
-                  }
-                  if (effectiveTab === "related") {
-                    if (isRelatedLoading) {
+              ) : null}
+              <div className="ContentContainer" aria-busy={isRefreshing}>
+                <div ref={ref} className="ContentPropertiesWidget-grid" inert={isRefreshing}>
+                  {(() => {
+                    if (isOverLimit) {
                       return (
                         <Message>
-                          <CircularProgress size={24} />
+                          <Typography variant="body-sm" color="textSecondary">
+                            {IModelApp.localization.getLocalizedString(
+                              "Sample:property-grid.too-many-elements-selected",
+                            )}
+                          </Typography>
                         </Message>
                       );
                     }
-                    if (!relatedData) {
-                      return <Message>No relationships</Message>;
+                    if (loadingError !== undefined) {
+                      return (
+                        <Message>
+                          <Typography variant="body-sm" role="alert" color="error">
+                            {getErrorMessage(loadingError)}
+                          </Typography>
+                          <Button size="small" onClick={reload}>
+                            Reload
+                          </Button>
+                        </Message>
+                      );
+                    }
+                    if (isEmpty) {
+                      return (
+                        <Message>
+                          <Typography variant="body-sm" color="textSecondary">
+                            {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
+                          </Typography>
+                        </Message>
+                      );
+                    }
+                    if (!data || !width || !height) {
+                      return (
+                        <Message>
+                          <CircularProgress
+                            size={24}
+                            aria-label={IModelApp.localization.getLocalizedString(
+                              "Sample:controls.notifications.loading",
+                              { defaultValue: "Loading..." },
+                            )}
+                          />
+                        </Message>
+                      );
+                    }
+                    if (effectiveTab === "related") {
+                      if (isRelatedLoading) {
+                        return (
+                          <Message>
+                            <CircularProgress
+                              size={24}
+                              aria-label={IModelApp.localization.getLocalizedString(
+                                "Sample:controls.notifications.loading",
+                                { defaultValue: "Loading..." },
+                              )}
+                            />
+                          </Message>
+                        );
+                      }
+                      if (relatedError !== undefined) {
+                        return (
+                          <Message>
+                            <Typography variant="body-sm" role="alert" color="error">
+                              {getErrorMessage(relatedError)}
+                            </Typography>
+                            <Button size="small" onClick={related.retry}>
+                              Retry
+                            </Button>
+                          </Message>
+                        );
+                      }
+                      if (!relatedData || (relatedData.groups.length === 0 && !relatedData.linksCollection)) {
+                        return (
+                          <Message>
+                            <Typography variant="body-sm" color="textSecondary">
+                              No relationships
+                            </Typography>
+                          </Message>
+                        );
+                      }
+                      return (
+                        <RelationshipsPanel
+                          key={`related-${related.revision}`}
+                          data={relatedData}
+                          onNavigate={handleRelatedNavigate}
+                        />
+                      );
+                    }
+                    if (trimmedSearch && filteredProperties && filteredProperties.data.categories.length === 0) {
+                      return (
+                        <Message>
+                          <Typography variant="body-sm" color="textSecondary">
+                            No properties matching &ldquo;{trimmedSearch}&rdquo;
+                          </Typography>
+                          <Button
+                            size="small"
+                            onClick={() => {
+                              setSearchText("");
+                              setActiveMatchIndex(0);
+                              searchInputRef.current?.focus();
+                            }}
+                          >
+                            Clear search
+                          </Button>
+                        </Message>
+                      );
                     }
                     return (
                       <LoadedPropertyGrid
-                        key={`related-${related.revision}`}
+                        key={`properties-${propertyData.revision}-${editingMode}`}
                         width={width}
                         height={height}
-                        data={relatedData}
+                        data={filteredProperties?.data ?? data}
+                        isInitialView={propertyData.isInitialView}
+                        editingMode={displayedCount === 1 ? editingMode : "off"}
+                        onPropertyUpdated={displayedCount === 1 ? handlePropertyUpdated : undefined}
+                        highlight={propertiesHighlight}
                       />
                     );
-                  }
-                  if (trimmedSearch && filteredProperties && filteredProperties.data.categories.length === 0) {
-                    return (
-                      <Message>
-                        <Typography color="text.secondary">
-                          No properties matching &ldquo;{trimmedSearch}&rdquo;
-                        </Typography>
-                        <Button
-                          size="small"
-                          onClick={() => {
-                            setSearchText("");
-                            setActiveMatchIndex(0);
-                          }}
-                        >
-                          Clear search
-                        </Button>
-                      </Message>
-                    );
-                  }
-                  return (
-                    <LoadedPropertyGrid
-                      key={`properties-${propertyData.revision}-${editingMode}`}
-                      width={width}
-                      height={height}
-                      data={filteredProperties?.data ?? data}
-                      isInitialView={propertyData.isInitialView}
-                      editingMode={displayedCount === 1 ? editingMode : "off"}
-                      onPropertyUpdated={displayedCount === 1 ? handlePropertyUpdated : undefined}
-                      highlight={propertiesHighlight}
-                    />
-                  );
-                })()}
-              </div>
-              {isRefreshing && (
-                <div className="ContentPropertiesWidget-refresh-progress">
-                  <LinearProgress
-                    aria-label={IModelApp.localization.getLocalizedString("Sample:controls.notifications.loading")}
-                  />
+                  })()}
                 </div>
-              )}
+                {isRefreshing && (
+                  <div className="ContentPropertiesWidget-refresh-progress">
+                    <LinearProgress
+                      aria-label={IModelApp.localization.getLocalizedString("Sample:controls.notifications.loading")}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </EditorsRegistryProvider>
@@ -453,10 +537,7 @@ function findNavigationPropertyLabel(
           return label;
         }
       }
-      const nestedLabel =
-        record.property.typename === REFERENCE_GROUP_TYPE || record.value.valueFormat === PropertyValueFormat.Array
-          ? label
-          : undefined;
+      const nestedLabel = record.value.valueFormat === PropertyValueFormat.Array ? label : undefined;
       const nested = find(record.getChildrenRecords(), nestedLabel);
       if (nested) {
         return nested;
@@ -518,6 +599,7 @@ function usePropertyData(
     data?: PropertyData;
     roleLabels?: ReadonlyMap<string, string>;
     info?: InstanceInfo;
+    multiSummary?: SelectionClassSummary;
     error?: unknown;
   }>({});
   // Cancel unfinished formatting when a newer selection starts loading, but keep the displayed records' handlers.
@@ -548,15 +630,17 @@ function usePropertyData(
       content.items.length === 1
         ? loadInstanceInfo(imodelAccess, content.items[0].primaryKey, labelFactory)
         : undefined,
+      content.items.length > 1 ? loadSelectionClassSummary(imodelAccess, content.items) : undefined,
       getNavigationRoleLabels(imodel, content.descriptor),
     ]).then(
-      ([data, info, roleLabels]) =>
+      ([data, info, multiSummary, roleLabels]) =>
         !cancelled &&
         setState((prev) => ({
           imodel,
           content,
           data,
           info,
+          multiSummary,
           roleLabels,
           isInitialView: false,
           revision: (prev.revision ?? 0) + 1,
@@ -570,7 +654,7 @@ function usePropertyData(
   return content && state.imodel === imodel ? state : {};
 }
 
-/** Lazily loads related-element collections only when the Relationships tab is active, caching per loaded content. */
+/** Lazily loads related-element groups only when the Relationships tab is active, caching per loaded content. */
 function useRelatedData(
   content: Content | undefined,
   propertiesData: PropertyData | undefined,
@@ -585,13 +669,18 @@ function useRelatedData(
     content?: Content;
     propertiesData?: PropertyData;
     revision?: number;
-    data?: PropertyData;
+    data?: RelatedData;
     count?: number;
     error?: unknown;
   }>({});
   const activeLoadRef = useRef<
-    { imodel: IModelConnection; content: Content; propertiesData: PropertyData } | undefined
+    { imodel: IModelConnection; content: Content; propertiesData: PropertyData; retryToken: number } | undefined
   >(undefined);
+  const [retryToken, setRetryToken] = useState(0);
+  const retry = useCallback(() => {
+    setState({});
+    setRetryToken((t) => t + 1);
+  }, []);
   const unmountedRef = useRef(false);
   useEffect(() => {
     unmountedRef.current = false;
@@ -607,66 +696,36 @@ function useRelatedData(
     if (
       activeLoadRef.current?.imodel === imodel &&
       activeLoadRef.current.content === content &&
-      activeLoadRef.current.propertiesData === propertiesData
+      activeLoadRef.current.propertiesData === propertiesData &&
+      activeLoadRef.current.retryToken === retryToken
     ) {
       return;
     }
-    activeLoadRef.current = { imodel, content, propertiesData };
+    activeLoadRef.current = { imodel, content, propertiesData, retryToken };
     const isCurrent = () =>
       !unmountedRef.current &&
       activeLoadRef.current?.imodel === imodel &&
       activeLoadRef.current.content === content &&
-      activeLoadRef.current.propertiesData === propertiesData;
-    void createRelatedRecords({
+      activeLoadRef.current.propertiesData === propertiesData &&
+      activeLoadRef.current.retryToken === retryToken;
+    void loadRelatedData({
       target: content.items[0].primaryKey,
       imodel,
       imodelAccess,
       linksLabel: IModelApp.localization.getLocalizedString("Sample:property-grid.links", { defaultValue: "Links" }),
       labelFactory,
       directLinks: extractDirectNavigationLinks(propertiesData, roleLabels),
-      replaceRecord: (previous, next) => {
-        if (!isCurrent()) {
-          return;
-        }
-        setState((current) => {
-          const currentRelated = current.data;
-          if (current.content !== content || !currentRelated) {
-            return current;
-          }
-          return {
-            ...current,
-            data: {
-              ...currentRelated,
-              reusePropertyDataState: true,
-              records: {
-                ...currentRelated.records,
-                [RELATED_CATEGORY.name]: currentRelated.records[RELATED_CATEGORY.name].map((r) =>
-                  r === previous ? next : r,
-                ),
-              },
-            },
-          };
-        });
-      },
     }).then(
-      ({ records, totalCount }) => {
+      (data) => {
         if (!isCurrent()) {
           return;
         }
-        const data: PropertyData | undefined =
-          records.length > 0
-            ? {
-                label: propertiesData.label,
-                categories: [{ ...RELATED_CATEGORY, expand: true }],
-                records: { [RELATED_CATEGORY.name]: records },
-              }
-            : undefined;
         setState((prev) => ({
           imodel,
           content,
           propertiesData,
           data,
-          count: totalCount,
+          count: data.totalCount,
           revision: (prev.revision ?? 0) + 1,
         }));
       },
@@ -676,8 +735,8 @@ function useRelatedData(
         }
       },
     );
-  }, [content, propertiesData, roleLabels, enabled, imodel, imodelAccess, labelFactory]);
-  return content && state.imodel === imodel ? state : {};
+  }, [content, propertiesData, roleLabels, enabled, imodel, imodelAccess, labelFactory, retryToken]);
+  return { ...(content && state.imodel === imodel ? state : {}), retry };
 }
 
 function applyMockEdits(data: PropertyData, edits: ReadonlyMap<string, PropertyValue> | undefined): PropertyData {

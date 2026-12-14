@@ -34,12 +34,6 @@ import {
   textLinksValueRenderer,
 } from "./components/content-properties-widget/ElementLinkValueRenderer";
 import { NAVIGATION_LINK_RENDERER } from "./components/content-properties-widget/TransformToPropertyRecord";
-import {
-  LOAD_REFERENCES_RENDERER,
-  loadReferencesRenderer,
-  RELATED_LINKS_RENDERER,
-  relatedLinksValueRenderer,
-} from "./components/content-properties-widget/RelatedCollections";
 
 import type { IModelAppOptions } from "@itwin/core-frontend";
 
@@ -114,8 +108,6 @@ async function initializePresentation() {
   );
   PropertyValueRendererManager.defaultManager.registerRenderer(ELEMENT_LINK_RENDERER, elementLinkValueRenderer);
   PropertyValueRendererManager.defaultManager.registerRenderer(TEXT_LINKS_RENDERER, textLinksValueRenderer);
-  PropertyValueRendererManager.defaultManager.registerRenderer(RELATED_LINKS_RENDERER, relatedLinksValueRenderer);
-  PropertyValueRendererManager.defaultManager.registerRenderer(LOAD_REFERENCES_RENDERER, loadReferencesRenderer);
 
   // clear selection storage when iModel is closed
   IModelConnection.onClose.addListener((imodel) => {

@@ -10,12 +10,28 @@ import {
   createDefaultValueFormatter,
   formatConcatenatedValue,
   getClass,
+  normalizeFullClassName,
   parseInstanceLabel,
 } from "@itwin/presentation-shared";
 import { Selectable, Selectables } from "@itwin/unified-selection";
-import { IconButton, Menu, MenuItem, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
+import {
+  Badge,
+  Divider,
+  IconButton,
+  Menu,
+  MenuItem,
+  Popover,
+  Stack,
+  Tab,
+  Tabs,
+  Tooltip,
+  Typography,
+} from "@mui/material";
+import { svgArrowLeft } from "@stratakit/icons/arrow-left";
+import { svgChevronDown } from "@stratakit/icons/chevron-down";
+import { svgCursorClick } from "@stratakit/icons/cursor-click";
 import { Icon } from "@stratakit/mui";
-import { getBisCoreInstanceIcon, InstanceTooltipContent } from "./BisCoreIcons";
+import { getBisCoreInstanceIcon, getInstanceClassLabel, InstanceTooltipContent } from "./BisCoreIcons";
 import { WidgetSettingsButton } from "./WidgetSettings";
 
 import type {
@@ -25,17 +41,19 @@ import type {
   InstanceKey,
 } from "@itwin/presentation-shared";
 import type { SelectionStorage } from "@itwin/unified-selection";
+import type { BisCoreIcon } from "./BisCoreIcons";
 import type { WidgetSettings } from "./WidgetSettings";
 
 /** Selection change source used by `InstanceKeyValueRenderer` from `@itwin/presentation-components` when a navigation link is clicked. */
-const NAVIGATION_LINK_SOURCE = "InstanceKeyValueRenderer";
+export const NAVIGATION_LINK_SOURCE = "InstanceKeyValueRenderer";
 const WIDGET_SOURCE = "ContentPropertiesWidget";
 export const NAVIGATION_SELECTION_LEVEL = 1;
+export const PROPERTIES_TAB_ID = "content-properties-tab-properties";
+export const RELATED_TAB_ID = "content-properties-tab-related";
+export const TAB_PANEL_ID = "content-properties-tabpanel";
 
 const labelFormatter = createDefaultValueFormatter();
-const backSvg = new URL("@stratakit/icons/arrow-left.svg", import.meta.url).href;
-const historyDropdownSvg = new URL("@stratakit/icons/chevron-down.svg", import.meta.url).href;
-const selectInAppSvg = new URL("@stratakit/icons/cursor-click.svg", import.meta.url).href;
+const MAX_BREAKDOWN_TOOLTIP_ITEMS = 8;
 
 type ImodelAccess = ECSqlQueryExecutor & ECSchemaProvider;
 
@@ -43,7 +61,14 @@ export interface InstanceInfo {
   key: InstanceKey;
   label: string;
   classLabel: string;
-  icon: string;
+  icon: BisCoreIcon;
+}
+
+export interface SelectionClassSummary {
+  subtitle: string;
+  icon?: BisCoreIcon;
+  /** Sorted by count descending, then label ascending; present when 2+ classes are selected. */
+  breakdown?: ReadonlyArray<{ label: string; count: number }>;
 }
 
 /** A selection replaced by a navigation link click. */
@@ -51,6 +76,7 @@ interface HistoryEntry {
   selectables: Selectable[];
   count: number;
   info?: InstanceInfo;
+  multiSummary?: SelectionClassSummary;
   /** Relationship role or fallback property label of the link followed to leave this selection. */
   via?: string;
 }
@@ -67,6 +93,7 @@ export function SelectionHeader(props: {
   imodelAccess: ImodelAccess & { imodelKey: string };
   selectionStorage: SelectionStorage;
   current: InstanceInfo | undefined;
+  multiSummary?: SelectionClassSummary;
   isRefreshing: boolean;
   selectedInstancesCount: number;
   activeTab: PropertiesTab;
@@ -84,6 +111,7 @@ export function SelectionHeader(props: {
     props.imodelAccess.imodelKey,
     props.getNavigationPropertyLabel,
     props.current,
+    props.multiSummary,
     props.selectedInstancesCount,
   );
   // The storage already points at the new selection while the grid still shows the previous one.
@@ -111,8 +139,11 @@ export function SelectionHeader(props: {
     },
   );
 
+  const [breakdownAnchor, setBreakdownAnchor] = useState<HTMLElement>();
   const label = props.selectedInstancesCount > 1 ? getSelectedCountText(props.selectedInstancesCount) : current?.label;
-  const subtitle = props.selectedInstancesCount > 1 ? undefined : current?.classLabel;
+  const subtitle = props.selectedInstancesCount > 1 ? props.multiSummary?.subtitle : current?.classLabel;
+  const breakdown = props.selectedInstancesCount > 1 ? props.multiSummary?.breakdown : undefined;
+  const activeIcon = props.selectedInstancesCount === 1 ? current?.icon : props.multiSummary?.icon;
   const selectInAppLabel = isSelectedInApp
     ? IModelApp.localization.getLocalizedString("Sample:property-grid.selected-in-app", {
         defaultValue: "Selected in app",
@@ -126,29 +157,59 @@ export function SelectionHeader(props: {
       {showSelection ? (
         <>
           <Stack direction="row" className="ContentPropertiesWidget-current">
-            {props.selectedInstancesCount === 1 && current?.icon ? (
+            {activeIcon ? (
               <Icon
-                key={current.icon}
+                key={activeIcon.large}
                 className="ContentPropertiesWidget-current-icon"
-                href={current.icon}
+                href={activeIcon.large}
                 size="large"
               />
             ) : null}
             <Stack className="ContentPropertiesWidget-current-text">
               <div className="ContentPropertiesWidget-selected-label">
-                <Typography className="ContentPropertiesWidget-current-label" variant="body-md" noWrap title={label}>
+                <Typography variant="subtitle-md" render={<div />} noWrap title={label}>
                   {label}
                 </Typography>
                 {isSelectedInApp ? (
-                  <Tooltip title={selectInAppLabel}>
-                    <span className="ContentPropertiesWidget-selected-dot" role="img" aria-label={selectInAppLabel} />
-                  </Tooltip>
+                  <Badge variant="inline" size="small" type="muted" color="info" badgeContent={selectInAppLabel} />
                 ) : null}
               </div>
               {subtitle ? (
-                <Typography variant="caption-md" color="text.secondary" noWrap title={subtitle}>
-                  {subtitle}
-                </Typography>
+                breakdown ? (
+                  <>
+                    <Tooltip
+                      describeChild
+                      title={breakdownAnchor ? "" : <SelectionClassBreakdown breakdown={breakdown} />}
+                      placement="bottom-start"
+                    >
+                      <button
+                        type="button"
+                        className="ContentPropertiesWidget-class-summary-trigger"
+                        aria-haspopup="dialog"
+                        aria-expanded={!!breakdownAnchor}
+                        onClick={(event) => setBreakdownAnchor(event.currentTarget)}
+                      >
+                        <Typography variant="caption-md" color="textSecondary" noWrap render={<span />}>
+                          {subtitle}
+                        </Typography>
+                      </button>
+                    </Tooltip>
+                    <Popover
+                      open={!!breakdownAnchor && !!breakdown}
+                      anchorEl={breakdownAnchor}
+                      onClose={() => setBreakdownAnchor(undefined)}
+                      anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                    >
+                      <div className="ContentPropertiesWidget-class-breakdown-popover">
+                        <SelectionClassBreakdown breakdown={breakdown} />
+                      </div>
+                    </Popover>
+                  </>
+                ) : (
+                  <Typography variant="caption-md" color="textSecondary" noWrap title={subtitle}>
+                    {subtitle}
+                  </Typography>
+                )
               ) : null}
             </Stack>
             <WidgetSettingsButton
@@ -164,45 +225,45 @@ export function SelectionHeader(props: {
               active={{
                 label: label ?? "",
                 classLabel: subtitle,
-                icon: props.selectedInstancesCount === 1 ? current?.icon : undefined,
+                icon: activeIcon,
                 isPrimarySelection: isSelectedInApp,
               }}
               primarySelectionIndex={primarySelectionIndex}
               disabled={props.isRefreshing}
               onSelect={goTo}
             />
-            <span className="ContentPropertiesWidget-toolbar-divider" aria-hidden="true" />
-            <Tooltip title={selectInAppLabel} placement="bottom-start">
-              <span>
-                <IconButton
-                  className="ContentPropertiesWidget-select-in-app"
-                  size="small"
-                  aria-label={selectInAppLabel}
-                  disabled={!current || isSelectedInApp || props.isRefreshing}
-                  onClick={() => {
-                    if (current) {
-                      props.selectionStorage.replaceSelection({
-                        imodelKey,
-                        source: WIDGET_SOURCE,
-                        level: 0,
-                        selectables: [current.key],
-                      });
-                    }
-                  }}
-                >
-                  <Icon href={selectInAppSvg} />
-                </IconButton>
-              </span>
-            </Tooltip>
+            <Divider orientation="vertical" flexItem margin render={<div />} role="presentation" />
+            <IconButton
+              className="ContentPropertiesWidget-select-in-app"
+              size="small"
+              label={selectInAppLabel}
+              labelPlacement="bottom-start"
+              disabled={!current || isSelectedInApp || props.isRefreshing}
+              onClick={() => {
+                if (current) {
+                  props.selectionStorage.replaceSelection({
+                    imodelKey,
+                    source: WIDGET_SOURCE,
+                    level: 0,
+                    selectables: [current.key],
+                  });
+                }
+              }}
+            >
+              <Icon href={svgCursorClick} />
+            </IconButton>
           </Stack>
           <Tabs
             className="ContentPropertiesWidget-view-tabs"
+            aria-label="Property views"
             size="small"
             value={props.selectedInstancesCount === 1 ? props.activeTab : "properties"}
             onChange={(_, value: PropertiesTab) => props.onTabChange(value)}
           >
-            <Tab value="properties" label="Properties" />
+            <Tab id={PROPERTIES_TAB_ID} aria-controls={TAB_PANEL_ID} value="properties" label="Properties" />
             <Tab
+              id={RELATED_TAB_ID}
+              aria-controls={TAB_PANEL_ID}
               value="related"
               label={
                 props.selectedInstancesCount === 1 && props.relatedCount !== undefined
@@ -230,7 +291,7 @@ export function SelectionHeader(props: {
 /** Back button paired with a dropdown menu showing the full path from initial selection to active selection. */
 function HistoryControls(props: {
   entries: HistoryEntry[];
-  active: { label: string; classLabel?: string; icon?: string; isPrimarySelection: boolean };
+  active: { label: string; classLabel?: string; icon?: BisCoreIcon; isPrimarySelection: boolean };
   primarySelectionIndex: number;
   disabled: boolean;
   onSelect: (index: number) => void;
@@ -249,17 +310,16 @@ function HistoryControls(props: {
   const selectedHint = IModelApp.localization.getLocalizedString("Sample:property-grid.selected-in-app", {
     defaultValue: "Selected in app",
   });
+  const historyAccessibleLabel = primarySelectionIndex >= 0 ? `${historyLabel} (${selectedHint})` : historyLabel;
   const lastLabel = lastEntry ? (lastEntry.info?.label ?? getSelectedCountText(lastEntry.count)) : undefined;
+  const lastIcon = lastEntry?.info?.icon ?? lastEntry?.multiSummary?.icon;
+  const lastClassLabel = lastEntry?.info?.classLabel ?? lastEntry?.multiSummary?.subtitle;
   const isLastPrimary = primarySelectionIndex === entries.length - 1;
   const backTooltip = lastEntry ? (
     <InstanceTooltipContent
-      icon={
-        lastEntry.info?.icon ? (
-          <Icon className="ContentPropertiesWidget-navigation-icon" href={lastEntry.info.icon} />
-        ) : undefined
-      }
+      icon={lastIcon ? <Icon className="ContentPropertiesWidget-navigation-icon" href={lastIcon.regular} /> : undefined}
       label={lastLabel ?? ""}
-      classLabel={lastEntry.info?.classLabel}
+      classLabel={lastClassLabel}
       hint={isLastPrimary ? `${selectedHint} · ${backLabel}` : backLabel}
     />
   ) : (
@@ -268,43 +328,38 @@ function HistoryControls(props: {
 
   return (
     <div className="ContentPropertiesWidget-back-group">
-      <Tooltip title={backTooltip} placement="bottom-start">
-        <span>
-          <IconButton
-            size="small"
-            aria-label={backLabel}
-            disabled={!hasHistory || disabled}
-            onClick={() => onSelect(entries.length - 1)}
-          >
-            <Icon href={backSvg} />
+      {hasHistory && !disabled ? (
+        <Tooltip describeChild title={backTooltip} placement="bottom-start">
+          <IconButton size="small" aria-label={backLabel} onClick={() => onSelect(entries.length - 1)}>
+            <Icon href={svgArrowLeft} />
           </IconButton>
-        </span>
-      </Tooltip>
-      <Tooltip title={historyLabel} placement="bottom-start">
-        <span>
-          <IconButton
-            className="ContentPropertiesWidget-history-toggle"
-            size="small"
-            aria-label={historyLabel}
-            aria-haspopup="menu"
-            aria-expanded={!!anchor}
-            disabled={!hasHistory || disabled}
-            onClick={(e) => setAnchor(e.currentTarget)}
-          >
-            <Icon href={historyDropdownSvg} />
-            {primarySelectionIndex >= 0 ? (
-              <span className="ContentPropertiesWidget-selected-dot" aria-hidden="true" />
-            ) : null}
-          </IconButton>
-        </span>
-      </Tooltip>
+        </Tooltip>
+      ) : (
+        <IconButton size="small" label={backLabel} labelPlacement="bottom-start" disabled>
+          <Icon href={svgArrowLeft} />
+        </IconButton>
+      )}
+      <IconButton
+        className="ContentPropertiesWidget-history-toggle"
+        size="small"
+        label={historyAccessibleLabel}
+        labelPlacement="bottom-start"
+        aria-haspopup="menu"
+        aria-expanded={!!anchor}
+        disabled={!hasHistory || disabled}
+        onClick={(e) => setAnchor(e.currentTarget)}
+      >
+        <Badge variant="dot" color="info" invisible={primarySelectionIndex < 0}>
+          <Icon href={svgChevronDown} />
+        </Badge>
+      </IconButton>
       <Menu open={!!anchor && hasHistory} anchorEl={anchor} onClose={() => setAnchor(undefined)}>
         {entries.map((entry, index) => (
           <HistoryPathItem
             key={index}
             label={entry.info?.label ?? getSelectedCountText(entry.count)}
-            classLabel={entry.info?.classLabel}
-            icon={entry.info?.icon}
+            classLabel={entry.info?.classLabel ?? entry.multiSummary?.subtitle}
+            icon={(entry.info?.icon ?? entry.multiSummary?.icon)?.regular}
             relationship={index > 0 ? entries[index - 1].via : initialSelectionLabel}
             isPrimarySelection={primarySelectionIndex === index}
             onClick={() => {
@@ -316,7 +371,7 @@ function HistoryControls(props: {
         <HistoryPathItem
           label={active.label}
           classLabel={active.classLabel}
-          icon={active.icon}
+          icon={active.icon?.regular}
           relationship={lastEntry?.via}
           isPrimarySelection={active.isPrimarySelection}
           isCurrent
@@ -342,7 +397,6 @@ function HistoryPathItem(props: {
         defaultValue: "Selected in app",
       })
     : undefined;
-  const details = [classLabel, selectedTag].filter(Boolean).join(" · ");
   return (
     <MenuItem
       className="ContentPropertiesWidget-history-item"
@@ -351,7 +405,7 @@ function HistoryPathItem(props: {
       onClick={onClick}
     >
       {relationship && relationship !== label ? (
-        <Typography variant="caption-md" color="text.secondary">
+        <Typography variant="caption-md" color={isCurrent ? undefined : "textSecondary"}>
           {relationship}
         </Typography>
       ) : null}
@@ -359,14 +413,16 @@ function HistoryPathItem(props: {
         {icon ? <Icon key={icon} className="ContentPropertiesWidget-history-item-icon" href={icon} /> : null}
         <Stack className="ContentPropertiesWidget-history-item-text">
           <div className="ContentPropertiesWidget-selected-label">
-            <Typography className={isCurrent ? "ContentPropertiesWidget-current-label" : undefined} variant="body-md">
+            <Typography variant={isCurrent ? "subtitle-md" : "body-md"} render={<div />}>
               {label}
             </Typography>
-            {isPrimarySelection ? <span className="ContentPropertiesWidget-selected-dot" aria-hidden="true" /> : null}
+            {selectedTag ? (
+              <Badge variant="inline" size="small" type="muted" color="info" badgeContent={selectedTag} />
+            ) : null}
           </div>
-          {details ? (
-            <Typography variant="caption-md" color="text.secondary">
-              {details}
+          {classLabel ? (
+            <Typography variant="caption-md" color={isCurrent ? undefined : "textSecondary"}>
+              {classLabel}
             </Typography>
           ) : null}
         </Stack>
@@ -407,15 +463,16 @@ function useNavigationHistory(
   imodelKey: string,
   getNavigationPropertyLabel: (key: InstanceKey) => string | undefined,
   currentInfo: InstanceInfo | undefined,
+  currentMultiSummary: SelectionClassSummary | undefined,
   currentCount: number,
 ) {
   const [state, setState] = useState<{ imodelKey: string; entries: HistoryEntry[] }>({ imodelKey, entries: [] });
   // the listener is subscribed once per storage/iModel, so read the latest callback through a ref
   const getLabelRef = useRef(getNavigationPropertyLabel);
-  const currentRef = useRef({ info: currentInfo, count: currentCount });
+  const currentRef = useRef({ info: currentInfo, multiSummary: currentMultiSummary, count: currentCount });
   useEffect(() => {
     getLabelRef.current = getNavigationPropertyLabel;
-    currentRef.current = { info: currentInfo, count: currentCount };
+    currentRef.current = { info: currentInfo, multiSummary: currentMultiSummary, count: currentCount };
   });
   const entries = state.imodelKey === imodelKey ? state.entries : EMPTY_HISTORY;
 
@@ -505,4 +562,69 @@ export async function loadInstanceInfo(
     return { key, label, classLabel, icon };
   }
   throw new Error(`Could not load label for ${className} ${id}`);
+}
+
+/** Summarizes the ECClass distribution of a multi-instance selection without extra database queries. */
+export async function loadSelectionClassSummary(
+  imodelAccess: Pick<ECSchemaProvider, "classDerivesFrom" | "getSchema">,
+  items: ReadonlyArray<{ primaryKey: InstanceKey }>,
+): Promise<SelectionClassSummary | undefined> {
+  const countsByClass = new Map<string, number>();
+  for (const item of items) {
+    const className = normalizeFullClassName(item.primaryKey.className);
+    countsByClass.set(className, (countsByClass.get(className) ?? 0) + 1);
+  }
+  if (countsByClass.size === 0) {
+    return undefined;
+  }
+  const resolved = await Promise.all(
+    [...countsByClass.entries()].map(async ([className, count]) => ({
+      className,
+      label: await getInstanceClassLabel(imodelAccess, className),
+      count,
+    })),
+  );
+  resolved.sort((lhs, rhs) => rhs.count - lhs.count || lhs.label.localeCompare(rhs.label));
+  if (resolved.length === 1) {
+    const icon = await getBisCoreInstanceIcon(imodelAccess, {
+      className: resolved[0].className as InstanceKey["className"],
+      id: "",
+    });
+    return { subtitle: resolved[0].label, icon };
+  }
+  const breakdown = resolved.map(({ label, count }) => ({ label, count }));
+  if (resolved.length === 2) {
+    return { subtitle: `${resolved[0].label}, ${resolved[1].label}`, breakdown };
+  }
+  return {
+    subtitle: IModelApp.localization.getLocalizedString("Sample:property-grid.selected-types-count", {
+      count: resolved.length,
+      defaultValue: `${resolved.length} types`,
+    }),
+    breakdown,
+  };
+}
+
+function SelectionClassBreakdown(props: { breakdown: ReadonlyArray<{ label: string; count: number }> }) {
+  const { breakdown } = props;
+  const remaining = breakdown.length - MAX_BREAKDOWN_TOOLTIP_ITEMS;
+  return (
+    <div className="ContentPropertiesWidget-class-breakdown">
+      {breakdown.slice(0, MAX_BREAKDOWN_TOOLTIP_ITEMS).map(({ label, count }) => (
+        <div key={label} className="ContentPropertiesWidget-class-breakdown-row">
+          <Typography variant="caption-md" render={<span />}>
+            {label}
+          </Typography>
+          <Typography variant="caption-md" color="textSecondary" render={<span />}>
+            {count.toLocaleString()}
+          </Typography>
+        </div>
+      ))}
+      {remaining > 0 ? (
+        <Typography variant="caption-md" color="textSecondary" render={<div />}>
+          {`and ${remaining} more`}
+        </Typography>
+      ) : null}
+    </div>
+  );
 }
