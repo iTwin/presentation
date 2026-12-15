@@ -88,25 +88,25 @@ Summary of UX and technical changes made in the `experiment/navigation-propertie
 
 ## Performance comparison
 
-Benchmarked `compactRelatedElements: false` (before) vs `true` (after) in `apps/content-perf-comparison` across 37 of 39 iModels from the dataset suite (1.5 MB to 19.5 GB; zero timeouts or OOMs; the final 2 XL models, `Hatch Jadar` and `Hatch Covalent`, remain pending `--resume`).
+Benchmarked `compactRelatedElements: false` (before) vs `true` (after) in `apps/content-perf-comparison` across all 39 iModels from the dataset suite (1.5 MB to 32.3 GB; 39/39 completed with zero timeouts and zero OOMs).
 
 Each iModel ran three measurements with `gc()` and fresh `imodelAccess` per mode in isolated child processes:
 1. **Single-element initial property grid load (B1):** 10 sampled elements per iModel run individually (`resolveContentSources -> createContentProvider -> getContentDescriptor -> getItems -> transformContent({ type: "propertyGrid" })`), prioritizing elements with related properties and filling remaining slots with high-property-count elements.
 2. **Consolidated `BisCore.PhysicalElement` descriptor (B2):** descriptor build time, UTF-8 JSON size, and once-per-iModel property label duplication by `field.label`.
 3. **Bulk load of up to 50,000 `BisCore.PhysicalElement`s (B3):** streaming time (no ID filter) and total serialized item JSON byte size.
 
-Because 24 of the 37 models are DGN, civil, or plant iModels whose `BisCore.PhysicalElement` instances have no `TypeDefinitionElement`, `GroupInformationElement`, or `ElementHasLinks` expansions to drop (and 4 more drop only 8 to 18 group/link fields), the results below are split by whether the iModel has related elements on `PhysicalElement`.
+Because 24 of the 39 models are DGN, civil, or plant iModels whose `BisCore.PhysicalElement` instances have no `TypeDefinitionElement`, `GroupInformationElement`, or `ElementHasLinks` expansions to drop (and 6 more drop only 8 to 18 group/link fields), the results below are split by whether the iModel has related elements on `PhysicalElement`.
 
 ### Performance (latency and query count)
 
 | Segment (iModels) | B1 single-element median | B1 queries / element | B2 descriptor median | B3 50k bulk median |
 | --- | ---: | ---: | ---: | ---: |
 | **Substantial related elements (>= 20 fields dropped, n=9)** | 46.5ms -> 25.0ms (**1.66x**) | 31.7 -> 21.3 (**-30.4%**) | 641.6ms -> 515.7ms (**1.67x**) | 5.54s -> 2.71s (**2.11x**) |
-| Minimal related elements (1 to 19 fields dropped, n=4) | 45.4ms -> 38.2ms (1.23x) | 29.0 -> 20.1 (-30.6%) | 48.84s -> 41.03s (1.00x) | 73.59s -> 73.23s (1.03x) |
+| Minimal related elements (1 to 19 fields dropped, n=6) | 60.5ms -> 39.2ms (1.23x) | 28.5 -> 20.1 (-30.6%) | 57.88s -> 56.35s (1.00x) | 82.00s -> 81.23s (1.03x) |
 | Without related elements (0 fields dropped, n=24) | 19.1ms -> 15.0ms (**1.28x**) | 25.3 -> 19.3 (**-22.4%**) | 1.76s -> 1.88s (0.99x) | 3.77s -> 3.75s (1.01x) |
-| **All completed combined (n=37)** | **29.7ms -> 19.8ms (1.32x)** | **26.1 -> 20.6 (-26.7%)** | **1.10s -> 1.26s (1.09x)** | **4.67s -> 3.82s (1.04x)** |
+| **All completed combined (n=39)** | **31.0ms -> 20.2ms (1.32x)** | **26.1 -> 20.6 (-27.5%)** | **2.43s -> 1.43s (1.09x)** | **4.75s -> 3.83s (1.04x)** |
 
-- **Single-element property grid is faster everywhere (36/37 models):** Even on the 24 models with zero related elements on `PhysicalElement`, `compactRelatedElements: true` skips the 5 to 6 per-element existence probes during `resolveContentSources` (`ElementHasLinks`, `ElementGroupsMembers`, 2d/3d `TypeDefinition`, 2d/3d `RepresentsElement`), cutting query count by 22% to 31% and median load time by 1.28x to 1.66x (up to **4.25x** on 19.5 GB `XL - Sweco - BT4 Bergen`, 85.7ms -> 20.2ms).
+- **Single-element property grid is faster everywhere (37/39 models):** Even on the 24 models with zero related elements on `PhysicalElement`, `compactRelatedElements: true` skips the 5 to 6 per-element existence probes during `resolveContentSources` (`ElementHasLinks`, `ElementGroupsMembers`, 2d/3d `TypeDefinition`, 2d/3d `RepresentsElement`), cutting query count by 22% to 31% and median load time by 1.28x to 1.66x (up to **4.25x** on 19.5 GB `XL - Sweco - BT4 Bergen`, 85.7ms -> 20.2ms).
 - **Bulk loading scales cleanly on rich Revit/IFC schemas:** On the 9 BIM/Revit/IFC models, median bulk load is **2.11x faster**, and on `L - WSP - Parliament (RVT)` (42,315 elements, ~900 concrete Revit types) bulk load drops from **620.82s (16,558 queries) to 12.08s (388 queries), a 51.4x speedup**, because `before` overflows SQLite's 64-table join limit into 387 stitched queries per 1,000-element page. On `XL - Sweco - BT4 Bergen` (50,000 elements), bulk load drops from **38.58s to 8.85s (4.36x)**.
 
 ### Amount of data (JSON payload size)
@@ -114,9 +114,9 @@ Because 24 of the 37 models are DGN, civil, or plant iModels whose `BisCore.Phys
 | Segment (iModels) | B2 descriptor JSON (median) | B2 descriptor JSON (total) | B3 bulk output JSON (median delta) | B3 bulk output JSON (total) |
 | --- | ---: | ---: | ---: | ---: |
 | **Substantial related elements (n=9)** | 4.94 MB -> 1.83 MB (**-3.19 MB / -58.1%**) | 103.53 MB -> 45.53 MB (**-58.00 MB / -56.0%**) | -5.66 MB (**-29.0%**) | 1,078.22 MB -> 788.91 MB (**-289.31 MB / -26.8%**) |
-| Minimal related elements (n=4) | 12.76 MB -> 12.74 MB (-12.6 KB / -0.1%) | 52.34 MB -> 52.29 MB (-56.9 KB / -0.1%) | -2.1 KB (-0.0%) | 534.83 MB -> 534.66 MB (-177.3 KB / -0.0%) |
+| Minimal related elements (n=6) | 12.55 MB -> 12.54 MB (-10.3 KB / -0.1%) | 77.44 MB -> 77.37 MB (-75.0 KB / -0.1%) | -2.1 KB (-0.0%) | 771.69 MB -> 770.86 MB (-850.0 KB / -0.1%) |
 | Without related elements (n=24) | 26.1 KB -> 26.1 KB (+18 B / +0.1%) | 21.68 MB -> 21.69 MB (+433 B / +0.0%) | 0 B (+0.0%) | 3,098.24 MB -> 3,098.24 MB (0 B / +0.0%) |
-| **All completed combined (n=37)** | **1.56 MB -> 967.2 KB (+18 B / +0.0%)** | **177.56 MB -> 119.51 MB (-58.05 MB / -32.7%)** | **0 B (+0.0%)** | **4,711.30 MB -> 4,421.82 MB (-289.48 MB / -6.1%)** |
+| **All completed combined (n=39)** | **1.96 MB -> 998.8 KB (+18 B / +0.0%)** | **202.66 MB -> 144.58 MB (-58.07 MB / -28.7%)** | **0 B (+0.0%)** | **4,948.16 MB -> 4,658.02 MB (-290.14 MB / -5.9%)** |
 
 Per-iModel breakdown for the 9 affected BIM/Revit/IFC models:
 
