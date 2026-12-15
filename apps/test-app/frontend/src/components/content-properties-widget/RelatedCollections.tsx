@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { HighlightedText } from "@itwin/components-react";
 import { IModelApp } from "@itwin/core-frontend";
 import {
   Accordion,
@@ -278,7 +279,7 @@ export function RelationshipsPanel(props: {
     searchInputRef.current?.focus();
   };
 
-  const renderLinksAccordion = () =>
+  const renderLinksAccordion = (highlightQuery?: string) =>
     linksCollection ? (
       <Accordion
         expanded={linksExpanded}
@@ -294,7 +295,7 @@ export function RelationshipsPanel(props: {
             <BisCoreInstanceIcon instanceKey={{ className: "BisCore.UrlLink", id: "" }} />
             <span className="ContentPropertiesWidget-related-summary-text" title={linksCollection.label}>
               <Typography variant="subtitle-sm" render={<span />}>
-                {linksCollection.label}
+                {renderHighlighted(linksCollection.label, highlightQuery)}
               </Typography>
             </span>
             <Badge
@@ -314,7 +315,7 @@ export function RelationshipsPanel(props: {
       </Accordion>
     ) : null;
 
-  const renderGroupAccordion = (group: RelatedElementGroup, index: number) => {
+  const renderGroupAccordion = (group: RelatedElementGroup, index: number, highlightQuery?: string) => {
     const isExpanded = expandedKeys.has(group.key);
     const state = groupStates[group.key];
     const items = state?.items ?? [];
@@ -330,6 +331,7 @@ export function RelationshipsPanel(props: {
         error={state?.error}
         loadingLabel={loadingLabel}
         clickToViewHint={clickToViewHint}
+        highlightQuery={highlightQuery}
         onToggle={toggleGroup}
         onNavigate={onNavigate}
         onLoadMore={() => void loadMoreForGroup(group, items)}
@@ -441,8 +443,8 @@ export function RelationshipsPanel(props: {
                 >
                   {`Matching groups (${matchingGroupCount})`}
                 </Typography>
-                {matchingGroups.map((group, index) => renderGroupAccordion(group, index))}
-                {linksGroupMatches ? renderLinksAccordion() : null}
+                {matchingGroups.map((group, index) => renderGroupAccordion(group, index, trimmedSearch))}
+                {linksGroupMatches ? renderLinksAccordion(trimmedSearch) : null}
               </div>
             ) : null}
             {groups.length > 0 ||
@@ -511,7 +513,7 @@ export function RelationshipsPanel(props: {
                               <BisCoreInstanceIcon instanceKey={hit.key} />
                               <span className="ContentPropertiesWidget-related-hit-text">
                                 <Typography variant="body-sm" noWrap render={<span />}>
-                                  {hit.label}
+                                  {renderHighlighted(hit.label, trimmedSearch)}
                                 </Typography>
                                 <Typography variant="caption-md" color="textSecondary" noWrap render={<span />}>
                                   {`${hit.roleLabel} › ${hit.targetClassLabel}`}
@@ -564,7 +566,7 @@ export function RelationshipsPanel(props: {
                 <ul className="ContentPropertiesWidget-related-list" aria-label={linksCollection?.label ?? "Links"}>
                   {linkHits.map((item) => (
                     <li key={item.key.id}>
-                      <LinkItem item={item} />
+                      <LinkItem item={item} highlightQuery={trimmedSearch} />
                     </li>
                   ))}
                 </ul>
@@ -593,6 +595,7 @@ function RelatedGroupAccordion(props: {
   error?: unknown;
   loadingLabel: string;
   clickToViewHint: string;
+  highlightQuery?: string;
   onToggle: (key: string, expanded: boolean) => void;
   onNavigate: (key: InstanceKey, roleLabel: string) => void;
   onLoadMore: () => void;
@@ -607,6 +610,7 @@ function RelatedGroupAccordion(props: {
     error,
     loadingLabel,
     clickToViewHint,
+    highlightQuery,
     onToggle,
     onNavigate,
     onLoadMore,
@@ -630,11 +634,11 @@ function RelatedGroupAccordion(props: {
             title={`${group.roleLabel} › ${group.targetClassLabel}`}
           >
             <Typography variant="body-sm" color="textSecondary" render={<span />}>
-              {group.roleLabel}
+              {renderHighlighted(group.roleLabel, highlightQuery)}
               {" › "}
             </Typography>
             <Typography variant="subtitle-sm" render={<span />}>
-              {group.targetClassLabel}
+              {renderHighlighted(group.targetClassLabel, highlightQuery)}
             </Typography>
           </span>
           <Badge
@@ -913,7 +917,7 @@ function LinksValue({ label, preview, loadPage }: RelatedLinksCollection) {
             >
               {pageItems.map((item) => (
                 <li key={item.key.id}>
-                  <LinkItem item={item} />
+                  <LinkItem item={item} highlightQuery={debouncedSearch.value.trim()} />
                 </li>
               ))}
             </ul>
@@ -946,9 +950,10 @@ function LinksValue({ label, preview, loadPage }: RelatedLinksCollection) {
   );
 }
 
-function LinkItem({ item }: { item: RelatedLinkItem }) {
+function LinkItem({ item, highlightQuery }: { item: RelatedLinkItem; highlightQuery?: string }) {
   const url = URL.canParse(item.url) ? new URL(item.url) : undefined;
   const label = item.label || item.url;
+  const renderedLabel = renderHighlighted(label, highlightQuery);
   if (url && ["http:", "https:", "mailto:", "pw:"].includes(url.protocol)) {
     return (
       <Tooltip describeChild title={item.url}>
@@ -960,16 +965,20 @@ function LinkItem({ item }: { item: RelatedLinkItem }) {
           onClick={(event) => event.stopPropagation()}
         >
           <Icon className="ContentPropertiesWidget-url-link-icon" href={svgWindowPopout} />
-          <span className="ContentPropertiesWidget-url-link-label">{label}</span>
+          <span className="ContentPropertiesWidget-url-link-label">{renderedLabel}</span>
         </Link>
       </Tooltip>
     );
   }
   return (
     <Typography variant="body-sm" title={item.url}>
-      {label}
+      {renderedLabel}
     </Typography>
   );
+}
+
+function renderHighlighted(text: string, query?: string) {
+  return query ? <HighlightedText text={text} searchText={query} /> : text;
 }
 
 function getErrorMessage(error: unknown) {

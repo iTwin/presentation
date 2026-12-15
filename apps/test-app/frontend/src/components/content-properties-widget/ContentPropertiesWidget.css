@@ -10,6 +10,7 @@
   width: 100%;
   height: 100%;
   box-sizing: border-box;
+  overflow: hidden;
 }
 
 .ContentPropertiesWidget .ContentContainer {
@@ -405,10 +406,11 @@
 
 .ContentPropertiesWidget-view-tabs {
   margin-bottom: var(--stratakit-space-150);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
 }
 
 .ContentPropertiesWidget-search {
-  margin-bottom: var(--stratakit-space-100);
+  margin-bottom: var(--stratakit-space-200);
 }
 
 .ContentPropertiesWidget-search-controls {
