@@ -40,8 +40,10 @@ export default defineConfig({
     ],
   },
   build: {
+    // StrataKit icons are referenced through `<use href="...#icon">`, which doesn't work with inlined data URLs, so SVG
+    // files are emitted as files (as the `@stratakit/icons` README prescribes).
     assetsInlineLimit: (filePath) => {
-      if (filePath.includes("@itwin/itwinui-icons/")) {
+      if (filePath.endsWith(".svg")) {
         return false;
       }
       return undefined;

@@ -23,8 +23,9 @@ mkdirSync(outputFolder, { recursive: true });
 
 writeFileSync(filePath, `${localeContent}\n`, { encoding: "utf-8" });
 
-const gitStatus = execSync("git status --porcelain").toString();
-const localesChanged = gitStatus.split("\n").some((line) => line.includes(localesFolder));
+// only look at the package's own locales - locale files of other packages and apps don't matter here
+const gitStatus = execSync(`git status --porcelain -- ${localesFolder}`).toString();
+const localesChanged = gitStatus.trim().length > 0;
 
 // if locale file exists before running the script and has changes after the script is run, it means
 // that LOCALIZED_STRINGS were modified and the version should be bumped

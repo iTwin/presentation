@@ -35,6 +35,8 @@ import { FilterBuilder } from "../filter-builder/FilterBuilder";
 import { IModelSelector } from "../imodel-selector/IModelSelector";
 import { PropertiesWidget } from "../properties-widget/PropertiesWidget";
 import { RulesetSelector } from "../ruleset-selector/RulesetSelector";
+import { StrataKitPropertiesWidget } from "../stratakit-properties-widget/StrataKitPropertiesWidget";
+import { StrataKitScenePanel } from "../stratakit-scene-panel/StrataKitScenePanel";
 import { TableWidget } from "../table-widget/TableWidget";
 import { MultiDataSourceTree } from "../tree-widget/MultiDataSourceTree";
 import { RulesDrivenTreeWidget } from "../tree-widget/RulesDrivenTree";
@@ -317,6 +319,20 @@ function IModelComponents(props: IModelComponentsProps) {
               id: "content-properties",
               label: "Properties (new gen)",
               content: <ContentPropertiesWidget imodel={imodel} />,
+              defaultState: WidgetState.Open,
+              canPopout: true,
+            },
+            {
+              id: "stratakit-properties",
+              label: "Properties (StrataKit)",
+              content: <StrataKitPropertiesWidget imodel={imodel} />,
+              defaultState: WidgetState.Open,
+              canPopout: true,
+            },
+            {
+              id: "stratakit-scene",
+              label: "Scene (StrataKit)",
+              content: <StrataKitScenePanel />,
               defaultState: WidgetState.Open,
               canPopout: true,
             },

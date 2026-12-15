@@ -50,6 +50,7 @@
     "@stratakit/mui": "catalog:stratakit",
     "@stratakit/structures": "catalog:stratakit",
     "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-virtual": "^3.14.29",
     "@test-app/common": "workspace:*",
     "@types/node": "catalog:build-tools",
     "@types/react": "catalog:react",
