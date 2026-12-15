@@ -1,0 +1,25 @@
+{
+  "name": "presentation-content-perf-comparison",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "clean": "rimraf lib",
+    "lint": "oxlint src",
+    "run": "node --expose-gc ./lib/index.js"
+  },
+  "dependencies": {
+    "@itwin/core-backend": "catalog:itwinjs-core-dev",
+    "@itwin/core-bentley": "catalog:itwinjs-core-dev",
+    "@itwin/presentation-content": "workspace:*",
+    "@itwin/presentation-core-interop": "workspace:*",
+    "@itwin/presentation-shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:build-tools",
+    "@typescript/native": "catalog:build-tools",
+    "rimraf": "catalog:build-tools",
+    "typescript": "catalog:build-tools"
+  }
+}
