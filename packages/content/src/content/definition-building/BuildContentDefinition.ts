@@ -72,6 +72,8 @@ export type SelectorDefinition = PropertySelectorDefinition | InstanceLabelValue
 export interface PropertySelectorDefinition extends PropertyValueSelector {
   type: ValueDescriptor;
   read: PropertyValueReader;
+  /** Optional precomputed set of concrete class names this property applies to, shared across selectors of the same declaring class. */
+  applicableClassNames?: ReadonlySet<string>;
 }
 
 /**
@@ -241,6 +243,7 @@ export async function prepareSelectorDefinitions(props: {
     }
   }
   const classes = new Map<EC.FullClassNameDotNotation, Promise<EC.Class>>();
+  const applicableClassesByDeclaringClass = new Map<EC.FullClassNameDotNotation, ReadonlySet<string>>();
   const definitions: ContentDefinition["selectors"] = {};
   for (const selector of Object.values(selectors)) {
     if (selector.kind !== "property") {
@@ -268,17 +271,23 @@ export async function prepareSelectorDefinitions(props: {
         );
       }
     }
-    const declaringClass = await getOrCreate({
-      map: classes,
-      key: selector.propertyClassName,
-      createFunc: async () => getClass(imodelAccess, selector.propertyClassName),
-    });
-    const applicableClassNames = new Set<string>([declaringClass.fullName, ...declaringClass.getDerivedClassNames()]);
+    let applicableClassNames = applicableClassesByDeclaringClass.get(selector.propertyClassName);
+    if (!applicableClassNames) {
+      const declaringClass = await getOrCreate({
+        map: classes,
+        key: selector.propertyClassName,
+        createFunc: async () => getClass(imodelAccess, selector.propertyClassName),
+      });
+      applicableClassNames = new Set<string>([declaringClass.fullName, ...declaringClass.getDerivedClassNames()]);
+      applicableClassesByDeclaringClass.set(selector.propertyClassName, applicableClassNames);
+    }
     const decode = createPropertyValueDecoder(type);
+    const classSet = applicableClassNames;
     definitions[selector.id] = {
       ...selector,
       type,
-      read: (className, value) => (applicableClassNames.has(className) ? decode(value) : undefined),
+      applicableClassNames: classSet,
+      read: (className, value) => (classSet.has(className) ? decode(value) : undefined),
     };
   }
   return definitions;

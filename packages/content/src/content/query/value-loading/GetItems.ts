@@ -35,7 +35,7 @@ import { collectPathCardinalities } from "../../PathCardinality.js";
 import { buildBaseQuery } from "../BaseQuery.js";
 import { QUERY_CONCURRENCY } from "../QueryConcurrency.js";
 import { PAGE_SIZE } from "../QueryLimits.js";
-import { buildSelectProjection } from "../SelectBuilder.js";
+import { buildSelectProjection, prepareSelectSelectors } from "../SelectBuilder.js";
 import { createExternalValuePopulator } from "./ExternalValues.js";
 import { createNavigationValuePopulator } from "./NavigationValues.js";
 import { buildAnchorPageQuery, buildKeyStreamQuery, buildValueQuery } from "./PageQueries.js";
@@ -51,13 +51,13 @@ import {
 import type { Observable } from "rxjs";
 import type { Id64String } from "@itwin/core-bentley";
 import type { ContentValueFilter } from "../../Content.js";
-import type { ContentSource } from "../../ContentTarget.js";
+import type { CardinalityHint, ContentSource, NonEmptyRelationshipPath } from "../../ContentTarget.js";
 import type { ContentDefinition } from "../../definition-building/BuildContentDefinition.js";
-import type { ExternalInput } from "../../definition-building/ExternalProviders.js";
 import type { ContentDescriptor } from "../../model/ContentDescriptor.js";
 import type { ContentItem } from "../../model/ContentItem.js";
+import type { CalculatedField } from "../../model/Field.js";
 import type { BaseQueryGroup } from "../BaseQuery.js";
-import type { ContentQuerySort, SelectProjection } from "../SelectBuilder.js";
+import type { ContentQuerySort, PreparedSelectSelectors, SelectProjection } from "../SelectBuilder.js";
 import type { ExternalValuePopulator } from "./ExternalValues.js";
 import type { NavigationValuePopulator } from "./NavigationValues.js";
 import type { Cursor, PlannedGroup, SourcePlan } from "./PageQueries.js";
@@ -102,20 +102,34 @@ function loadItems(props: {
       const projectContentValues = createContentValuesProjector({ descriptor, fieldSelectorIds });
       const populateExternalValues = createExternalValuePopulator({ descriptor, plans: externalProviders });
       const populateNavigationValues = createNavigationValuePopulator({ imodelAccess, selectors, labelsFactory });
-      return from(sources).pipe(
-        mergeMap(async (source) =>
-          createSourcePlan({
-            imodelAccess,
-            descriptor,
-            selectors,
-            source,
-            sorting,
-            filters,
-            externalInputs,
-            labelsFactory,
-          }),
+      const propertySelectorPaths = Object.values(selectors).flatMap((selector) => {
+        if (selector.kind === "instanceLabel") {
+          return [selector.pathFromTarget];
+        }
+        return selector.kind === "property" && selector.pathFromTarget ? [selector.pathFromTarget] : [];
+      });
+      const calculatedFields = Object.values(descriptor.fields).filter((field) => field.kind === "calculated");
+      const cardinalityHints = collectPathCardinalities(descriptor, externalInputs);
+      return from(prepareSelectSelectors({ schemaProvider: imodelAccess, selectors })).pipe(
+        mergeMap((preparedSelectors) =>
+          from(sources).pipe(
+            mergeMap(async (source) =>
+              createSourcePlan({
+                imodelAccess,
+                selectors,
+                preparedSelectors,
+                propertySelectorPaths,
+                calculatedFields,
+                cardinalityHints,
+                source,
+                sorting,
+                filters,
+                labelsFactory,
+              }),
+            ),
+            toArray(),
+          ),
         ),
-        toArray(),
         mergeMap((plans) => {
           if (plans.length === 0) {
             return EMPTY;
@@ -156,29 +170,36 @@ function loadItems(props: {
 
 async function createSourcePlan(props: {
   imodelAccess: ECSchemaProvider & ECSqlQueryExecutor;
-  descriptor: ContentDescriptor;
   selectors: ContentDefinition["selectors"];
+  preparedSelectors: PreparedSelectSelectors;
+  propertySelectorPaths: NonEmptyRelationshipPath[];
+  calculatedFields: CalculatedField[];
+  cardinalityHints: Map<string, CardinalityHint>;
   source: ContentSource;
   sorting: ContentQuerySort[];
   filters?: ContentValueFilter[];
-  externalInputs: ExternalInput[];
   labelsFactory: IInstanceLabelSelectClauseFactory;
 }): Promise<SourcePlan> {
-  const { imodelAccess, descriptor, selectors, source, sorting, filters, externalInputs, labelsFactory } = props;
-  const propertySelectorPaths = Object.values(selectors).flatMap((selector) => {
-    if (selector.kind === "instanceLabel") {
-      return [selector.pathFromTarget];
-    }
-    return selector.kind === "property" && selector.pathFromTarget ? [selector.pathFromTarget] : [];
-  });
+  const {
+    imodelAccess,
+    selectors,
+    preparedSelectors,
+    propertySelectorPaths,
+    calculatedFields,
+    cardinalityHints,
+    source,
+    sorting,
+    filters,
+    labelsFactory,
+  } = props;
   const { anchor, additional = [] } = await buildBaseQuery({
     schemaProvider: imodelAccess,
     source,
     filters,
     sortFields: sorting.map((sort) => sort.field),
-    calculatedFields: Object.values(descriptor.fields).filter((field) => field.kind === "calculated"),
+    calculatedFields,
     includeRelatedJoins: true,
-    cardinalityHints: collectPathCardinalities(descriptor, externalInputs),
+    cardinalityHints,
     propertySelectorPaths,
   });
   // [anchor, ...additional] order matters: it is the tie-break order `assignPathOwnership` uses for a
@@ -188,6 +209,7 @@ async function createSourcePlan(props: {
     buildSelectProjection({
       schemaProvider: imodelAccess,
       selectors,
+      preparedSelectors,
       group: anchor,
       ownedPathKeys: ownedPathKeys.anchor,
       labelsFactory,
@@ -204,6 +226,7 @@ async function createSourcePlan(props: {
         buildSelectProjection({
           schemaProvider: imodelAccess,
           selectors,
+          preparedSelectors,
           group,
           ownedPathKeys: ownedPathKeys.additional[index],
           labelsFactory,

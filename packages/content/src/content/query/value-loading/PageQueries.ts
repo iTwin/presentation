@@ -131,6 +131,7 @@ export function buildValueQuery(props: {
   const bindings: Record<string, ECSqlBinding> = {};
   mergeBindings(bindings, baseQuery.parts.bindings);
   mergeBindings(bindings, projection.bindings);
+  let from = baseQuery.parts.from;
   const joins = [baseQuery.parts.joins];
   const { instanceIds } = baseQuery.parts;
   if (instanceIds) {
@@ -138,14 +139,16 @@ export function buildValueQuery(props: {
     bindings[instanceIds.binding] = { type: "idset", value: pageIds };
   } else {
     mergeBindings(bindings, { [idsetBinding]: { type: "idset", value: pageIds } });
-    joins.push(
-      `JOIN IdSet(:${idsetBinding}) [pres_page] ON [pres_page].[id] = [${baseQuery.parts.primaryClassAlias}].[ECInstanceId]`,
+    // CROSS JOIN keeps IdSet first so SQLite seeks the page IDs instead of scanning the primary class.
+    joins.unshift(
+      `CROSS JOIN ${from.trim().replace(/^FROM\s+/i, "")} ON [${baseQuery.parts.primaryClassAlias}].[ECInstanceId] = [pres_page].[id]`,
     );
+    from = `FROM IdSet(:${idsetBinding}) [pres_page]`;
   }
   return {
     ecsql: selectFragments({
       select: projection.clauses.select,
-      from: baseQuery.parts.from,
+      from,
       joins,
       where: baseQuery.parts.where,
     }),

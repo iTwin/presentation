@@ -83,12 +83,74 @@ export interface SelectProjection {
 }
 
 /**
+ * Pre-indexed view of a content definition's selectors, keyed by filter-aware relationship path key.
+ * Built once per `loadItems` call so `buildSelectProjection` only visits selectors owned by each group.
+ */
+export interface PreparedSelectSelectors {
+  propertyByPathKey: Map<string, PropertyValueSelector[]>;
+  instanceLabelsByPathKey: Map<string, InstanceLabelValueSelector[]>;
+  calculated: CalculatedValueSelector[];
+  relationshipClassNames: Set<EC.FullClassNameDotNotation>;
+}
+
+/**
+ * Indexes `selectors` by filter-aware path key and resolves which property classes are relationships once
+ * so repeated `buildSelectProjection` calls across sources and groups don't rescan every selector.
+ */
+export async function prepareSelectSelectors(props: {
+  schemaProvider: ECSchemaProvider;
+  selectors: Record<ValueSelector["id"], ValueSelector>;
+}): Promise<PreparedSelectSelectors> {
+  const { schemaProvider, selectors } = props;
+  const propertyByPathKey = new Map<string, PropertyValueSelector[]>();
+  const instanceLabelsByPathKey = new Map<string, InstanceLabelValueSelector[]>();
+  const calculated: CalculatedValueSelector[] = [];
+  const relatedPropertyClassNames = new Set<EC.FullClassNameDotNotation>();
+
+  for (const selector of Object.values(selectors)) {
+    if (selector.kind === "property") {
+      const pathKey = serializeRelationshipPath({ path: selector.pathFromTarget, includeInstanceFilters: true });
+      let list = propertyByPathKey.get(pathKey);
+      if (!list) {
+        list = [];
+        propertyByPathKey.set(pathKey, list);
+      }
+      list.push(selector);
+      if (selector.pathFromTarget !== undefined) {
+        relatedPropertyClassNames.add(selector.propertyClassName);
+      }
+    } else if (selector.kind === "instanceLabel") {
+      const pathKey = serializeRelationshipPath({ path: selector.pathFromTarget, includeInstanceFilters: true });
+      let list = instanceLabelsByPathKey.get(pathKey);
+      if (!list) {
+        list = [];
+        instanceLabelsByPathKey.set(pathKey, list);
+      }
+      list.push(selector);
+    } else {
+      calculated.push(selector);
+    }
+  }
+
+  const classes = await Promise.all(
+    relatedPropertyClassNames.values().map(async (className) => getClass(schemaProvider, className)),
+  );
+  const relationshipClassNames = new Set(
+    classes.filter((ecClass) => ecClass.isRelationshipClass()).map((ecClass) => ecClass.fullName),
+  );
+
+  return { propertyByPathKey, instanceLabelsByPathKey, calculated, relationshipClassNames };
+}
+
+/**
  * Builds the SELECT projection for one base-query group. Property selectors sharing one table alias
  * read from a single `$` blob; each calculated selector has its own scalar result column.
  */
 export async function buildSelectProjection(props: {
   schemaProvider: ECSchemaProvider;
   selectors: Record<ValueSelector["id"], ValueSelector>;
+  /** Optional pre-indexed selectors built via {@link prepareSelectSelectors} to avoid rescanning per group. */
+  preparedSelectors?: PreparedSelectSelectors;
   group: BaseQueryGroup;
   sorting?: ContentQuerySort[];
   /**
@@ -102,6 +164,7 @@ export async function buildSelectProjection(props: {
   labelsFactory?: IInstanceLabelSelectClauseFactory;
 }): Promise<SelectProjection> {
   const { schemaProvider, selectors, group, sorting = [], ownedPathKeys, labelsFactory } = props;
+  const prepared = props.preparedSelectors ?? (await prepareSelectSelectors({ schemaProvider, selectors }));
   const primaryKey = {
     className: `${ECSQL_PREFIX}primary_class_name`,
     classId: `${ECSQL_PREFIX}primary_class_id`,
@@ -116,10 +179,7 @@ export async function buildSelectProjection(props: {
 
   const propertyBlobs: Record<string, string> = {};
   const instanceLabels: NonNullable<SelectProjection["columnNames"]["instanceLabels"]> = {};
-  const propertySelectors = Object.values(selectors).filter(
-    (selector): selector is PropertyValueSelector => selector.kind === "property",
-  );
-  const relationshipClassNames = await collectRelationshipClassNames({ schemaProvider, selectors: propertySelectors });
+  const { relationshipClassNames } = prepared;
   const projectedAliases = new Set<string>();
   const relatedBlobs: SelectProjection["columnNames"]["relatedBlobs"] = {};
   const projectBlob = (alias: string): void => {
@@ -143,65 +203,68 @@ export async function buildSelectProjection(props: {
     select.push(`ec_classname([${alias}].[ECClassId], 's.c') AS [${classNameColumn}]`);
     relatedBlobs[alias] = { className: classNameColumn, pathKey, role };
   };
-  for (const selector of propertySelectors) {
-    const key = serializeRelationshipPath({ path: selector.pathFromTarget, includeInstanceFilters: true });
-    if (!ownedPathKeys.has(key)) {
+  for (const key of ownedPathKeys) {
+    const pathPropertySelectors = prepared.propertyByPathKey.get(key);
+    if (!pathPropertySelectors) {
       continue;
     }
-    const alias = resolvePropertyAlias({
-      pathFromTarget: selector.pathFromTarget,
-      isRelationshipProperty: relationshipClassNames.has(selector.propertyClassName),
-      group,
-    });
-    if (!alias) {
+    const relatedAliases = key === "" ? undefined : group.parts.relatedClassAliases.get(key);
+    if (key !== "" && !relatedAliases) {
       continue;
     }
-    if (!selector.pathFromTarget) {
-      projectBlob(alias);
-    } else {
-      const role = relationshipClassNames.has(selector.propertyClassName) ? "relationship" : "target";
+    for (const selector of pathPropertySelectors) {
+      if (!selector.pathFromTarget) {
+        projectBlob(group.parts.primaryClassAlias);
+        propertyBlobs[selector.id] = group.parts.primaryClassAlias;
+        continue;
+      }
+      const isRelationshipProperty = relationshipClassNames.has(selector.propertyClassName);
+      const alias = isRelationshipProperty ? relatedAliases!.relationship : relatedAliases!.target;
+      if (!alias) {
+        continue;
+      }
+      const role = isRelationshipProperty ? "relationship" : "target";
       // A `"target"` entry is projected for every owned related path key that has at least one projected
       // selector, even one with only relationship-class selectors below — so a `"relationship"` entry
       // never exists without a paired `"target"` one.
       projectRelatedBlob({ alias, pathKey: key, role });
       if (role === "relationship") {
-        const targetAlias = group.parts.relatedClassAliases.get(key)!.target;
-        projectRelatedBlob({ alias: targetAlias, pathKey: key, role: "target" });
+        projectRelatedBlob({ alias: relatedAliases!.target, pathKey: key, role: "target" });
       }
+      propertyBlobs[selector.id] = alias;
     }
-    propertyBlobs[selector.id] = alias;
   }
 
-  const instanceLabelSelectors = Object.values(selectors).filter(
-    (selector): selector is InstanceLabelValueSelector => selector.kind === "instanceLabel",
-  );
   const relatedKeys: NonNullable<SelectProjection["columnNames"]["relatedKeys"]> = {};
-  for (const [index, selector] of instanceLabelSelectors.entries()) {
-    const key = serializeRelationshipPath({ path: selector.pathFromTarget, includeInstanceFilters: true });
-    if (!ownedPathKeys.has(key)) {
+  let labelIndex = 0;
+  for (const key of ownedPathKeys) {
+    const pathLabelSelectors = prepared.instanceLabelsByPathKey.get(key);
+    if (!pathLabelSelectors) {
       continue;
     }
     const aliases = group.parts.relatedClassAliases.get(key);
     if (!aliases) {
       continue;
     }
-    if (!labelsFactory) {
-      throw new Error("An instance-label selector requires an instance label select clause factory.");
-    }
-    const targetClassName = selector.pathFromTarget[selector.pathFromTarget.length - 1].targetClassName;
-    const className = await getLabelSelectClauseClassName(schemaProvider, targetClassName);
-    const labelClause = await labelsFactory.createSelectClause({ classAlias: aliases.target, className });
-    const column = `${ECSQL_PREFIX}label_${index}`;
-    select.push(`${labelClause} AS [${column}]`);
-    instanceLabels[selector.id] = { column, pathKey: key };
-    if (!(aliases.target in relatedBlobs) && !(aliases.target in relatedKeys)) {
-      const idColumn = `${aliases.target}_id`;
-      const classNameColumn = `${aliases.target}_cls`;
-      select.push(
-        `[${aliases.target}].[ECInstanceId] AS [${idColumn}]`,
-        `ec_classname([${aliases.target}].[ECClassId], 's.c') AS [${classNameColumn}]`,
-      );
-      relatedKeys[aliases.target] = { id: idColumn, className: classNameColumn, pathKey: key };
+    for (const selector of pathLabelSelectors) {
+      if (!labelsFactory) {
+        throw new Error("An instance-label selector requires an instance label select clause factory.");
+      }
+      const targetClassName = selector.pathFromTarget[selector.pathFromTarget.length - 1].targetClassName;
+      const className = await getLabelSelectClauseClassName(schemaProvider, targetClassName);
+      const labelClause = await labelsFactory.createSelectClause({ classAlias: aliases.target, className });
+      const column = `${ECSQL_PREFIX}label_${labelIndex++}`;
+      select.push(`${labelClause} AS [${column}]`);
+      instanceLabels[selector.id] = { column, pathKey: key };
+      if (!(aliases.target in relatedBlobs) && !(aliases.target in relatedKeys)) {
+        const idColumn = `${aliases.target}_id`;
+        const classNameColumn = `${aliases.target}_cls`;
+        select.push(
+          `[${aliases.target}].[ECInstanceId] AS [${idColumn}]`,
+          `ec_classname([${aliases.target}].[ECClassId], 's.c') AS [${classNameColumn}]`,
+        );
+        relatedKeys[aliases.target] = { id: idColumn, className: classNameColumn, pathKey: key };
+      }
     }
   }
 
@@ -211,10 +274,7 @@ export async function buildSelectProjection(props: {
   // its sort column selects NULL, preserving the shared UNION/keyset column layout.
   const { calculatedFieldAliases } = group.parts;
   const calculatedSelectors = ownedPathKeys.has("")
-    ? Object.values(selectors).filter(
-        (selector): selector is CalculatedValueSelector =>
-          selector.kind === "calculated" && calculatedFieldAliases.has(selector.id),
-      )
+    ? prepared.calculated.filter((selector) => calculatedFieldAliases.has(selector.id))
     : [];
   for (const [index, selector] of calculatedSelectors.entries()) {
     // Alias by a controlled name rather than the raw selector id so ids with special characters (e.g. `:`)
@@ -280,21 +340,6 @@ function resolvePropertyAlias(props: {
     return undefined;
   }
   return isRelationshipProperty ? aliases.relationship : aliases.target;
-}
-
-async function collectRelationshipClassNames(props: {
-  schemaProvider: ECSchemaProvider;
-  selectors: PropertyValueSelector[];
-}): Promise<Set<EC.FullClassNameDotNotation>> {
-  const classNames = new Set(
-    props.selectors
-      .filter((selector) => selector.pathFromTarget !== undefined)
-      .map((selector) => selector.propertyClassName),
-  );
-  const classes = await Promise.all(
-    classNames.values().map(async (className) => getClass(props.schemaProvider, className)),
-  );
-  return new Set(classes.filter((ecClass) => ecClass.isRelationshipClass()).map((ecClass) => ecClass.fullName));
 }
 
 function resolveSortSelector(props: { field: PropertyField | CalculatedField; group: BaseQueryGroup }): {

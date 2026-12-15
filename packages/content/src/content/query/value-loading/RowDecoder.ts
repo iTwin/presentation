@@ -58,6 +58,13 @@ export type PropertyValueReader = (className: string, value: Value | null) => Va
 interface PropertyRead {
   selectorId: string;
   read: PropertyValueReader;
+  applicableClassNames?: ReadonlySet<string>;
+}
+
+interface ColumnPropertyReads {
+  byProperty: Map<string, PropertyRead[]>;
+  /** Lazily populated cache of `(className -> propertyName -> matching PropertyRead[])`. */
+  byClassAndProperty: Map<string, Map<string, PropertyRead[]>>;
 }
 
 export function createRowDecoder(props: {
@@ -65,22 +72,22 @@ export function createRowDecoder(props: {
   selectors: ContentDefinition["selectors"];
 }): RowDecoder {
   const { columnNames, selectors } = props;
-  const propertyReadsByColumn = new Map<string, Map<string, PropertyRead[]>>();
+  const propertyReadsByColumn = new Map<string, ColumnPropertyReads>();
   for (const [selectorId, column] of Object.entries(columnNames.propertyBlobs)) {
     assert(Object.hasOwn(selectors, selectorId), `Missing selector "${selectorId}".`);
     const selector = selectors[selectorId];
     assert(selector.kind === "property", `Selector "${selectorId}" is not a property selector.`);
-    let byProperty = propertyReadsByColumn.get(column);
-    if (!byProperty) {
-      byProperty = new Map();
-      propertyReadsByColumn.set(column, byProperty);
+    let columnReads = propertyReadsByColumn.get(column);
+    if (!columnReads) {
+      columnReads = { byProperty: new Map(), byClassAndProperty: new Map() };
+      propertyReadsByColumn.set(column, columnReads);
     }
-    let list = byProperty.get(selector.propertyName);
+    let list = columnReads.byProperty.get(selector.propertyName);
     if (!list) {
       list = [];
-      byProperty.set(selector.propertyName, list);
+      columnReads.byProperty.set(selector.propertyName, list);
     }
-    list.push({ selectorId, read: selector.read });
+    list.push({ selectorId, read: selector.read, applicableClassNames: selector.applicableClassNames });
   }
 
   return (row) => decodeRow({ row, columnNames, propertyReadsByColumn });
@@ -93,7 +100,7 @@ export function createRowDecoder(props: {
 function decodeRow(props: {
   row: ECSqlQueryRow;
   columnNames: SelectProjection["columnNames"];
-  propertyReadsByColumn: Map<string, Map<string, PropertyRead[]>>;
+  propertyReadsByColumn: Map<string, ColumnPropertyReads>;
 }): { selectorValues: Map<string, Value>; relatedInstances: Map<string, RelatedInstanceEntry> } {
   const { row, columnNames, propertyReadsByColumn } = props;
 
@@ -124,7 +131,7 @@ function decodeRow(props: {
   };
 
   const selectorValues = new Map<string, Value>();
-  for (const [column, byProperty] of propertyReadsByColumn) {
+  for (const [column, { byProperty, byClassAndProperty }] of propertyReadsByColumn) {
     const blob = parseBlob(column);
     if (!blob) {
       continue;
@@ -135,13 +142,29 @@ function decodeRow(props: {
         : columnNames.primaryKey.className;
     const className: unknown = row[classColumn];
     assert(typeof className === "string", `Expected string class name in column "${classColumn}".`);
+    let classCache = byClassAndProperty.get(className);
+    if (!classCache) {
+      classCache = new Map();
+      byClassAndProperty.set(className, classCache);
+    }
     for (const [propertyName, rawValue] of Object.entries(blob)) {
       if (rawValue === undefined || rawValue === null) {
         continue;
       }
-      const reads = byProperty.get(propertyName);
-      if (!reads) {
-        continue;
+      let reads = classCache.get(propertyName);
+      if (reads === undefined) {
+        const candidates = byProperty.get(propertyName);
+        if (!candidates) {
+          reads = [];
+        } else {
+          reads = [];
+          for (const candidate of candidates) {
+            if (!candidate.applicableClassNames || candidate.applicableClassNames.has(className)) {
+              reads.push(candidate);
+            }
+          }
+        }
+        classCache.set(propertyName, reads);
       }
       for (const { selectorId, read } of reads) {
         const value = read(className, rawValue);
