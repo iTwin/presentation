@@ -1,6 +1,6 @@
 # Property loading & navigation experiment summary
 
-Summary of UX and technical changes made in the `experiment/navigation-properties` branch (`5a5598801..345ad67d3`).
+Summary of UX, performance, and technical changes made in the `experiment/navigation-properties` branch.
 
 ---
 
@@ -12,11 +12,33 @@ Summary of UX and technical changes made in the `experiment/navigation-propertie
 - **Now:** Uncategorized related-instance expansions are disabled, `TypeDefinition` and `Parent` are surfaced as navigation properties, and direct navigation properties (`Category`, `Model`, `Parent`, `Type Definition`, `Physical Material`) act as navigable links to their target instances.
 - **Why:** Flattening related instances mixed another element's properties with the selected element's own properties, bloated queries, and made it unclear what belonged to which element.
 
-| Before (`Initial` view) | After (`Changed` view, read-only) |
-| --- | --- |
-| ![Before: flattened related-instance properties](./property-loading-experiment-media/01-before-flattened.png) | ![After: direct navigation links](./property-loading-experiment-media/01-after-nav-links.png) |
+![Before (`Initial` view: flattened related-instance properties) vs After (`Changed` view: direct navigation links)](./property-loading-experiment-media/01-navigation-comparison.png)
 
-### 2. Separate `Properties` and `Relationships` tabs
+### 2. Navigation history and `Select in app`
+
+- **Before:** Clicking a navigation link replaced the app's primary selection (changing tree selection and viewport highlight/zoom) with no way to step back.
+- **Now:** A toolbar below the element header provides a split **Back** (`←`) + **Navigation history** (`⌄`) dropdown and a **Select in app** (`cursor-click`) button. Navigating through links writes to selection level `1` so the viewport and tree stay on level `0`; a muted blue (`color="info"`) `"Selected in app"` badge marks whichever item matches the app's primary selection, and **Select in app** promotes the current instance to level `0` without losing history. Each history entry shows the relationship step taken to reach it (e.g. `Is in`, `Is contained by`).
+- **Why:** Once related properties are reached via links instead of flattened inline, users need to follow chains of related elements and step back without losing their place in the viewport or tree.
+
+![After: navigation chain & history dropdown](./property-loading-experiment-media/04-after-navigation-history.gif)
+
+### 3. Rich navigation links, type icons, and tooltips
+
+- **Before:** Navigation links rendered as plain unstyled `Anchor` elements with a generic `"Select element"` browser tooltip and no visual distinction from URLs or indication of target class.
+- **Now:** Every instance link displays a `BisCore`-derived type icon, its label, and its target ECClass display label underneath, plus a wider Strata-styled tooltip showing icon, full label, class, and action hint. External URLs use a distinct external-link icon and open in a new tab with the destination URL in the tooltip.
+- **Why:** Labels alone are often ambiguous (e.g. a model and its modeled partition share the same name); showing the type icon and ECClass removes guesswork before clicking.
+
+![After: navigation link icon, target class subtitle, and structured Strata tooltip](./property-loading-experiment-media/05-after-link-tooltip.png)
+
+### 4. Element header and multi-selection class summary
+
+- **Before:** The widget had only a plain title, and multi-selection headers showed only a raw count with no type context.
+- **Now:** A fixed-height header shows the active instance's large `BisCore` icon, `subtitle-md` label, ECClass subtitle, and a settings button. Multi-selections show a class subtitle below `"N elements selected"` computed from already-loaded items: 1 class shows the class label and its `BisCore` icon, 2 classes show `"Class A, Class B"`, and 3+ classes show `"N types"`. For 2+ classes, the subtitle is a keyboard- and touch-accessible trigger showing a sorted count breakdown in a StrataKit `Tooltip` and click `Popover`, and the subtitle carries into navigation history and the Back tooltip.
+- **Why:** Identifying the active element's type at a glance and seeing the ECClass breakdown on multi-selection explains why only shared properties appear in the grid.
+
+![After: multi-selection class breakdown popover](./property-loading-experiment-media/04-after-multiselect-classes.png)
+
+### 5. Separate `Properties` and `Relationships` tabs
 
 - **Before:** Related elements were mixed into a category inside the main property list alongside lower-priority categories, making them hard to discover and forcing users to scroll past dozens of properties.
 - **Now:** A native StrataKit `Tabs` bar separates **Properties** from **Relationships (`N`)**. Direct navigation properties stay on **Properties** (where they can also be edited) and are mirrored alongside incoming/outgoing references, reverse BisCore navigation relationships, and URL links on **Relationships**. Switching tabs is sticky across navigation hops, and relationship queries defer until **Relationships** is opened.
@@ -26,63 +48,35 @@ Summary of UX and technical changes made in the `experiment/navigation-propertie
 | --- | --- |
 | ![Before: no Relationships tab](./property-loading-experiment-media/01-before-flattened.png) | ![After: dedicated Relationships tab](./property-loading-experiment-media/02-after-wall-relationships.png) |
 
-### 3. Searchable, collapsible relationship directory
-
-- **Before:** Element references were loaded eagerly as a single flat list or nested multi-level struct, reverse navigation relationships (elements in a category, model contents, child elements, usages of a type or material) were missing, and high-cardinality elements with dozens of target classes were impossible to scan or search.
-- **Now:** **Relationships** replaces `VirtualizedPropertyGrid` with a native StrataKit MUI panel (`Accordion`, `List`, `ListItemButton`, inline `Badge` counts) covering `ElementRefersToElements`, 9 reverse BisCore navigation relationships, direct navigation properties, and URL links. Groups with 4 or fewer total groups open expanded; elements with 5 or more groups open collapsed with zero eager element queries. Expanding a group lazily loads 10 items at a time with `Load more`, `Search group` (scoping via a removable `Chip`), and error retry. A single search input filters group names synchronously at 0ms while running consolidated debounced ECSQL searches across related elements and URL links, and a compact toolbar adds `Sort: A–Z` / `Sort: Count` and `Collapse all` when 6 or more groups are present.
-- **Why:** Hubs like `PhysicalModel` can have 50+ target classes and thousands of related elements. Adaptive collapse avoids firing dozens of page queries on tab open, while unified class + element search lets users check whether a specific class or element is related in one step.
-
-| Before (`Physical Model` in `Initial` view) | After (59 collapsed groups, 6,645 relationships) | After (sort, expand, and unified search) |
-| --- | --- | --- |
-| ![Before: Physical Model without reverse relationships](./property-loading-experiment-media/03-before-relationships-hub.png) | ![After: collapsed 59-group Relationships directory](./property-loading-experiment-media/03-after-relationships-hub.png) | ![After: Relationships hub sort, expand, and search flow](./property-loading-experiment-media/03-after-relationships-hub.gif) |
-
-### 4. Element header, multi-selection class summary, navigation history, and `Select in app`
-
-- **Before:** Clicking a navigation link replaced the app's primary selection (changing tree selection and viewport highlight/zoom) with no way to step back, multi-selection headers showed only a raw count with no type context, and the widget had only a plain title.
-- **Now:** A fixed-height header shows the active instance's large `BisCore` icon, `subtitle-md` label, ECClass subtitle, and a settings button. Multi-selections show a class subtitle below `"N elements selected"` computed from already-loaded items: 1 class shows the class label and its `BisCore` icon, 2 classes show `"Class A, Class B"`, and 3+ classes show `"N types"`. For 2+ classes, the subtitle is a keyboard- and touch-accessible trigger showing a sorted count breakdown in a StrataKit `Tooltip` and click `Popover`, and the subtitle carries into navigation history and the Back tooltip. Underneath, a toolbar provides a split **Back** (`←`) + **Navigation history** (`⌄`) dropdown and a **Select in app** (`cursor-click`) button. Navigating through links writes to selection level `1` so the viewport and tree stay on level `0`; a muted blue (`color="info"`) `"Selected in app"` badge marks whichever item matches the app's primary selection, and **Select in app** promotes the current instance to level `0` without losing history.
-- **Why:** Users need to follow chains of related elements without losing their place in the viewport/tree, and seeing the ECClass breakdown on multi-selection explains why only shared properties appear in the grid.
-
-| After: navigation chain & history dropdown | After: multi-selection class breakdown popover |
-| --- | --- |
-| ![After: navigation history flow](./property-loading-experiment-media/04-after-navigation-history.gif) | ![After: multi-selection class breakdown](./property-loading-experiment-media/04-after-multiselect-classes.png) |
-
-### 5. Rich navigation links, type icons, and tooltips
-
-- **Before:** Navigation links rendered as plain unstyled `Anchor` elements with a generic `"Select element"` browser tooltip and no visual distinction from URLs or indication of target class.
-- **Now:** Every instance link displays a `BisCore`-derived type icon, its label, and its target ECClass display label underneath, plus a wider Strata-styled tooltip showing icon, full label, class, and action hint. External URLs use a distinct external-link icon and open in a new tab with the destination URL in the tooltip.
-- **Why:** Labels alone are often ambiguous (e.g. a model and its modeled partition share the same name); showing the type icon and ECClass removes guesswork before clicking.
-
-![After: navigation link icon, target class subtitle, and structured Strata tooltip](./property-loading-experiment-media/05-after-link-tooltip.png)
-
-### 6. Always-on editing mode (mock) with navigation & URI editors
-
-- **Before:** The new-gen property grid was strictly read-only, had no editor for navigation (`instanceKey`) properties, and rendered URI-typed properties like `Model Source > Path` as plain text inputs when editing was enabled.
-- **Now:** An in-memory mock editing toggle (`On` by default, with `Reset mock edits (N)`) shows editors across all rows, including disabled editors for read-only properties (`Model`, `Parent`, `Elevation from Level`, etc.). Navigation properties render inside a StrataKit-bordered picker box displaying the target's icon, label, and class subtitle (or `Select...` when empty), paired with a matching full-height bordered **Go to** (`→`) button on the right (always present for uniform width, disabled when empty, enabled on populated read-only rows). Clicking an editable picker turns the trigger box itself into an inline search input (`Search <TargetClass>...`) with a `<Popper>` list of ECSQL-filtered candidates (omitting redundant class subtitles when candidates match the target class). Required navigation properties (`1..1` like `Category`) disallow clearing; `Parent` is read-only. Properties marked as `URI`/`URL` in schema metadata (`Model Source > Path`) render a matching full-height `window-popout` link button to the right of the input.
-- **Why:** Users editing properties still need one-click navigation to referenced elements and external URLs without accidentally opening edit mode or mistaking a link for an editable field, and candidate lists must narrow to valid target classes and respect schema nullability.
-
-| Before (read-only `Initial` view) | After (always-on editing with navigation pickers & Go to) | After (inline target search picker) |
-| --- | --- | --- |
-| ![Before: read-only properties](./property-loading-experiment-media/01-before-flattened.png) | ![After: always-on editing with navigation pickers](./property-loading-experiment-media/06-after-editing-picker.png) | ![After: opening and searching the navigation picker](./property-loading-experiment-media/06-after-editing-picker.gif) |
-
-### 7. Scoped search on both tabs
+### 6. Scoped search on both tabs
 
 - **Before:** The new-gen widget had no property or relationship search.
-- **Now:** The **Properties** tab includes a StrataKit search bar (`Search properties...`) below `<Tabs>` that filters synchronously across category names, property labels, and values (primitive values and navigation labels), highlights matches, and supports prev/next navigation (`Enter` / `Shift+Enter`, `Escape` to clear). The **Relationships** tab has its own unified search bar (`Search classes, relationships, or elements...`) that matches group headers immediately and queries related elements and URL links via consolidated ECSQL queries.
+- **Now:** The **Properties** tab includes a StrataKit search bar (`Search properties...`) below `<Tabs>` that filters synchronously across category names, property labels, and values (primitive values and navigation labels), highlights matches, and supports prev/next navigation (`Enter` / `Shift+Enter`, `Escape` to clear). The **Relationships** tab has its own unified search bar (`Search classes, relationships, or elements...`) that filters group headers immediately at 0ms while running consolidated debounced ECSQL searches across related elements and URL links, highlights matching substrings across groups, elements, and links, and supports scoping search to a single large group via `Search group` and a removable `Chip`.
 - **Why:** Property grids and relationship directories have different data models (in-memory records vs lazy-loaded ECSQL hubs), so each tab uses a search mechanism suited to its data.
 
 | After: `Properties` tab search with match count & highlighting | After: `Relationships` tab unified group + element search |
 | --- | --- |
 | ![After: Properties tab search](./property-loading-experiment-media/07-after-property-search.png) | ![After: Relationships tab search](./property-loading-experiment-media/03-after-relationships-hub.gif) |
 
-### 8. Narrow-width layout & comparison toggle
+### 7. Collapsible, lazily-loaded relationship directory
 
-- **Before:** Below `500px` width, `VirtualizedPropertyGrid` flipped to a vertical stacked layout, expandable group headers truncated at the column divider, and there was no quick way to compare against the pre-experiment behavior.
-- **Now:** The grid stays horizontal at any width, non-primitive group headers span both columns cleanly, the root category uses `"Selected Item(s)"`, and a `View` (`Changed` / `Initial`) toggle in widget settings lets you compare the experiment against the original behavior side by side.
-- **Why:** Property panels in CAD/BIM apps are frequently docked narrow, and an inline `Initial` toggle makes evaluating every change fast.
+- **Before:** Element references were loaded eagerly as a single flat list or nested multi-level struct, reverse navigation relationships (elements in a category, model contents, child elements, usages of a type or material) were missing, and high-cardinality elements with dozens of target classes were impossible to scan.
+- **Now:** **Relationships** replaces `VirtualizedPropertyGrid` with a native StrataKit MUI panel (`Accordion`, `List`, `ListItemButton`, inline `Badge` counts) covering `ElementRefersToElements`, 9 reverse BisCore navigation relationships, direct navigation properties, and URL links. Groups with 4 or fewer total groups open expanded; elements with 5 or more groups open collapsed with zero eager element queries. Expanding a group lazily loads 10 items at a time with `Load more` and error retry, and a compact toolbar adds `Sort: A–Z` / `Sort: Count` and `Collapse all` when 6 or more groups are present.
+- **Why:** Hubs like `PhysicalModel` can have 50+ target classes and thousands of related elements. Adaptive collapse and lazy paging avoid firing dozens of page queries on tab open while keeping large relationship hubs scannable.
 
-| Before (`Initial` view at ~355px width: vertical stack) | After (`Changed` view at ~355px width: stays horizontal + settings toggle) |
+| Before (`Physical Model` in `Initial` view) | After (59 collapsed groups, 6,645 relationships) |
 | --- | --- |
-| ![Before: narrow width stacked vertically](./property-loading-experiment-media/08-before-narrow.png) | ![After: narrow width stays horizontal with View/Editing settings](./property-loading-experiment-media/08-after-narrow.png) |
+| ![Before: Physical Model without reverse relationships](./property-loading-experiment-media/03-before-relationships-hub.png) | ![After: collapsed 59-group Relationships directory](./property-loading-experiment-media/03-after-relationships-hub.png) |
+
+### 8. Navigation and URI property editors
+
+- **Before:** Editing had no editor for navigation (`instanceKey`) properties, and URI-typed properties like `Model Source > Path` rendered as plain text inputs with no way to open the link.
+- **Now:** Navigation properties render a StrataKit-bordered picker box displaying the target's icon, label, and class subtitle (or `Select...` when empty), paired with a matching full-height bordered **Go to** (`→`) button on the right (always present for uniform width, disabled when empty, enabled on populated read-only rows). Clicking an editable picker turns the trigger box itself into an inline search input (`Search <TargetClass>...`) with a `<Popper>` list of ECSQL-filtered candidates narrowed to valid target classes (omitting redundant class subtitles when candidates match the target class). Required navigation properties (`1..1` like `Category`) disallow clearing, and read-only navigation properties (`Model`, `Parent`) disable the picker while keeping **Go to** clickable when populated. Properties marked as `URI`/`URL` in schema metadata (`Model Source > Path`) render a matching full-height `window-popout` link button to the right of the text input.
+- **Why:** Users editing properties still need one-click navigation to referenced elements and external URLs without mistaking a link for an editable field, and candidate lists must narrow to valid target classes and respect schema nullability.
+
+| After (navigation pickers & Go to) | After (inline target search picker) |
+| --- | --- |
+| ![After: navigation pickers and Go to buttons](./property-loading-experiment-media/06-after-editing-picker.png) | ![After: opening and searching the navigation picker](./property-loading-experiment-media/06-after-editing-picker.gif) |
 
 ---
 
