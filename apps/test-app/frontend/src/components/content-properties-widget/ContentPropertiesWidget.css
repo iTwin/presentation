@@ -442,10 +442,10 @@
   align-items: center;
   gap: var(--stratakit-space-100);
   box-sizing: border-box;
-  min-height: 46px;
+  min-height: 42px;
   max-width: 100%;
   min-width: 0;
-  padding-block: var(--stratakit-space-150);
+  padding-block: var(--stratakit-space-100);
 }
 
 .ContentPropertiesWidget-navigation-value-text {
@@ -458,6 +458,8 @@
 
 .ContentPropertiesWidget-navigation-value .presentation-instance-key-value {
   max-width: 100%;
+  font-size: var(--stratakit-font-size-body-sm);
+  line-height: var(--stratakit-line-height-body-sm);
 }
 
 .ContentPropertiesWidget-navigation-class {
