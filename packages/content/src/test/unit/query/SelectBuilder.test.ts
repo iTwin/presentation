@@ -48,7 +48,7 @@ function createBaseQueryGroup(
     paths: [],
     cardinality: "one",
     parts: {
-      from: "",
+      primaryClassSelector: "",
       joins: "",
       primaryClassAlias: "this",
       calculatedFieldAliases,
@@ -245,7 +245,7 @@ describe("buildSelectProjection", () => {
       paths: [],
       cardinality: "one",
       parts: {
-        from: "",
+        primaryClassSelector: "",
         joins: "",
         primaryClassAlias: "this",
         calculatedFieldAliases: new Map(),

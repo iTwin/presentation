@@ -9,6 +9,7 @@ import { ECSQL_PREFIX, toNonEmptyRelationshipPath } from "../../../content/Inter
 import { serializeRelationshipPath } from "../../../content/model/Utils.js";
 import { buildBaseQuery, buildTargetScopedQuery } from "../../../content/query/BaseQuery.js";
 import { SOURCE_CLASS_ALIAS_PREFIX } from "../../../content/query/CalculatedFieldSources.js";
+import { createTargetFromClause } from "../../../content/query/TargetQuery.js";
 
 import type { EC, ECSchemaProvider, RelationshipPath } from "@itwin/presentation-shared";
 import type { ContentValueFilter } from "../../../content/Content.js";
@@ -147,7 +148,7 @@ describe("buildBaseQuery", () => {
 
       expect(result.additional).toBeUndefined();
       expect(result.anchor.paths).to.deep.equal([]);
-      expect(result.anchor.parts.from).to.equal(`FROM [TestSchema].[Primary] [this]`);
+      expect(createTargetFromClause(result.anchor.parts)).to.equal(`FROM [TestSchema].[Primary] [this]`);
       expect(result.anchor.parts.joins).to.equal("");
       expect(result.anchor.parts.where).toBeUndefined();
       expect(result.anchor.parts.bindings).toBeUndefined();
@@ -434,12 +435,10 @@ describe("buildBaseQuery", () => {
         propertySelectorPaths: [],
       });
 
-      expect(result.anchor.parts.from).to.equal(
-        `FROM IdSet(:${ECSQL_PREFIX}TargetInstanceIds) [${ECSQL_PREFIX}TargetInstanceIds]`,
+      expect(createTargetFromClause(result.anchor.parts)).to.equal(
+        `FROM IdSet(:${ECSQL_PREFIX}TargetInstanceIds) [${ECSQL_PREFIX}TargetInstanceIds] CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${ECSQL_PREFIX}TargetInstanceIds].[id]`,
       );
-      expect(result.anchor.parts.joins).to.equal(
-        `CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${ECSQL_PREFIX}TargetInstanceIds].[id]`,
-      );
+      expect(result.anchor.parts.joins).to.equal("");
       expect(result.anchor.parts.bindings).to.deep.equal({
         [`${ECSQL_PREFIX}TargetInstanceIds`]: { type: "idset", value: ["0x1", "0x2"] },
       });
@@ -473,12 +472,10 @@ describe("buildBaseQuery", () => {
         source: makeSource([], { primaryClass, instanceIds: ["0x1"], instanceFilter: { expression: "this.Area > 5" } }),
       });
 
-      expect(result.anchor.parts.from).to.equal(
-        `FROM IdSet(:${ECSQL_PREFIX}TargetInstanceIds) [${ECSQL_PREFIX}TargetInstanceIds]`,
+      expect(createTargetFromClause(result.anchor.parts)).to.equal(
+        `FROM IdSet(:${ECSQL_PREFIX}TargetInstanceIds) [${ECSQL_PREFIX}TargetInstanceIds] CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${ECSQL_PREFIX}TargetInstanceIds].[id]`,
       );
-      expect(result.anchor.parts.joins).to.equal(
-        `CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${ECSQL_PREFIX}TargetInstanceIds].[id]`,
-      );
+      expect(result.anchor.parts.joins).to.equal("");
       expect(result.anchor.parts.where).to.equal("WHERE [this].Area > 5");
     });
   });
@@ -1312,7 +1309,7 @@ describe("buildBaseQuery", () => {
       const anchorKeys = new Set(result.anchor.paths.map(relationshipName));
       expect(result.additional![0].paths.some((p) => anchorKeys.has(relationshipName(p)))).to.equal(false);
       // Both groups join more than one path → outer-joined, and share the same FROM.
-      expect(result.additional![0].parts.from).to.equal(result.anchor.parts.from);
+      expect(createTargetFromClause(result.additional![0].parts)).to.equal(createTargetFromClause(result.anchor.parts));
       expect(result.additional![0].parts.joins).to.include("LEFT OUTER JOIN");
     });
 
@@ -2161,7 +2158,7 @@ describe("buildTargetScopedQuery", () => {
       field: makePropertyField({ propertyName: "Name" }),
     });
 
-    expect(trimWhitespace(parts.from)).to.equal(`FROM [TestSchema].[Primary] [this]`);
+    expect(trimWhitespace(createTargetFromClause(parts))).to.equal(`FROM [TestSchema].[Primary] [this]`);
     expect(parts.joins).to.equal("");
   });
 
@@ -2173,7 +2170,7 @@ describe("buildTargetScopedQuery", () => {
       primaryClassScope: { kind: "exact" },
     });
 
-    expect(trimWhitespace(parts.from)).to.equal(`FROM ONLY [TestSchema].[Primary] [this]`);
+    expect(trimWhitespace(createTargetFromClause(parts))).to.equal(`FROM ONLY [TestSchema].[Primary] [this]`);
   });
 
   it("restricts rows to exactly the given classes via `ECClassId IS (ONLY ...)`", async () => {
@@ -2187,7 +2184,7 @@ describe("buildTargetScopedQuery", () => {
     // The `FROM` stays polymorphic so the collapsed ancestor reaches its whole subtree; the predicate
     // then narrows rows back to exactly the listed classes. Each is wrapped in `ONLY` so an unlisted
     // subclass of a listed class cannot slip through.
-    expect(trimWhitespace(parts.from)).to.equal(`FROM [TestSchema].[Primary] [this]`);
+    expect(trimWhitespace(createTargetFromClause(parts))).to.equal(`FROM [TestSchema].[Primary] [this]`);
     expect(trimWhitespace(parts.where!)).to.equal(
       `WHERE [this].[ECClassId] IS (ONLY [TestSchema].[A1], ONLY [TestSchema].[A2])`,
     );

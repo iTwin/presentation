@@ -6,6 +6,7 @@
 import { defaultIfEmpty, finalize, from, lastValueFrom, map, mergeMap, reduce, take } from "rxjs";
 import { buildBaseQuery } from "./BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./QueryConcurrency.js";
+import { createTargetFromClause } from "./TargetQuery.js";
 
 import type { ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-shared";
 import type { ContentValueFilter } from "../Content.js";
@@ -29,7 +30,9 @@ export async function getSize(props: {
       mergeMap(({ anchor: { parts } }) => {
         const reader = props.imodelAccess.createQueryReader(
           {
-            ecsql: ["SELECT COUNT(*)", parts.from, parts.joins, parts.where].filter((fragment) => fragment).join(" "),
+            ecsql: ["SELECT COUNT(*)", createTargetFromClause(parts), parts.joins, parts.where]
+              .filter((fragment) => fragment)
+              .join(" "),
             bindings: parts.bindings,
           },
           { rowFormat: "Indexes" },

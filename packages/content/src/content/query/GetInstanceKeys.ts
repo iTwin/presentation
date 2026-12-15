@@ -7,6 +7,7 @@ import { finalize, from, map, mergeMap } from "rxjs";
 import { eachValueFrom } from "@itwin/presentation-shared";
 import { buildBaseQuery } from "./BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./QueryConcurrency.js";
+import { createTargetFromClause } from "./TargetQuery.js";
 
 import type { ECSchemaProvider, ECSqlQueryExecutor, InstanceKey } from "@itwin/presentation-shared";
 import type { ContentValueFilter } from "../Content.js";
@@ -32,7 +33,7 @@ export function getInstanceKeys(props: {
           {
             ecsql: [
               "SELECT [this].[ECInstanceId], ec_classname([this].[ECClassId], 's.c')",
-              parts.from,
+              createTargetFromClause(parts),
               parts.joins,
               parts.where,
             ]

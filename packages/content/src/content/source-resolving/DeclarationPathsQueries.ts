@@ -6,7 +6,7 @@
 import { ECSql, getClass } from "@itwin/presentation-shared";
 import { getOrCreate, PRIMARY_CLASS_ALIAS } from "../InternalUtils.js";
 import { serializeRelationshipPath } from "../model/Utils.js";
-import { buildTargetQueryParts } from "../query/TargetQuery.js";
+import { buildTargetQueryParts, createTargetFromClause } from "../query/TargetQuery.js";
 
 import type { Id64String } from "@itwin/core-bentley";
 import type { EC, ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-shared";
@@ -223,8 +223,7 @@ async function queryValidInstanceIds({
     {
       ecsql: `
         SELECT [${PRIMARY_CLASS_ALIAS}].[ECInstanceId], ec_classname([${PRIMARY_CLASS_ALIAS}].[ECClassId], 's.c')
-        ${query.from}
-        ${query.joins.join("\n")}
+        ${createTargetFromClause(query)}
       `,
       bindings: query.bindings,
     },

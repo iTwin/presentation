@@ -20,10 +20,9 @@ import {
   partitionPathsByJoinBudget,
   resolveClassTableCounts,
 } from "./QueryLimits.js";
-import { buildTargetQueryParts, TARGET_FILTER_JOIN_ALIAS } from "./TargetQuery.js";
+import { buildTargetQueryParts } from "./TargetQuery.js";
 import { buildValueFilterClause, buildValueFilterClauses } from "./ValueFilters.js";
 
-import type { Id64String } from "@itwin/core-bentley";
 import type {
   DeepReadonly,
   EC,
@@ -44,11 +43,13 @@ import type {
 import type { CalculatedField, PropertyField, ReadonlyCalculatedField, ReadonlyPropertyField } from "../model/Field.js";
 import type { CalculatedFieldSources } from "./CalculatedFieldSources.js";
 import type { JoinBudget, RelationshipPathJoinInfo } from "./QueryLimits.js";
+import type { TargetQuerySource } from "./TargetQuery.js";
 
 /**
- * Tables reserved for the `IdSet` join `buildValueQuery` (PageQueries.ts) appends when paging a group's
- * values by primary key when there is no target ID set to reuse. Additional groups and sorted anchor
- * value queries use this join; primaries-only readers do not. Keep in sync with `buildValueQuery`.
+ * Tables reserved for the page `IdSet` `buildValueQuery` (PageQueries.ts) starts from when paging a group's
+ * values by primary key and there is no target ID set to reuse. Every additional group's value query needs it,
+ * and so does the anchor's whenever `getItems` loads values for a batch of keys; primaries-only readers do not.
+ * Keep in sync with `buildValueQuery`.
  */
 const PAGE_ID_SET_JOIN_TABLES = 1;
 
@@ -56,24 +57,16 @@ type ReadonlyRelationshipPath = DeepReadonly<RelationshipPath>;
 type ReadonlyNonEmptyRelationshipPath = DeepReadonly<NonEmptyRelationshipPath>;
 
 /**
- * The `FROM` / `JOIN` / `WHERE` fragments (and their bindings) of a base content query, plus the
- * alias information downstream `SELECT` builders need to emit their own columns.
+ * The source, `JOIN` / `WHERE` fragments (and their bindings) of a base content query, plus the
+ * alias information downstream `SELECT` builders need to emit their own columns. Render the `FROM`
+ * clause with `createTargetFromClause`; paged value queries render it with the page's `IdSet` instead.
  */
-export interface BaseQueryParts {
-  /** `FROM <primary-selector> [this]`, or `FROM IdSet(...)` when target IDs are set. */
-  from: string;
-  /** Primary-class CROSS JOIN when target IDs are set, plus calculated-field and relationship-path joins. */
+export interface BaseQueryParts extends TargetQuerySource {
+  /** Calculated-field and relationship-path joins. */
   joins: string;
   /** Complete WHERE clause with ANDed conditions, or undefined. */
   where?: string;
   bindings?: Record<string, ECSqlBinding>;
-  /**
-   * The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs.
-   * Paged value queries rebind it to the page's IDs instead of joining another `IdSet`.
-   */
-  instanceIds?: { binding: string; ids: ReadonlySet<Id64String> };
-  /** Alias of the primary class. Always `"this"`. */
-  primaryClassAlias: string;
   /**
    * `serializeJoinPath(prefix) -> { target, relationship }` for every **related** path prefix (incl.
    * intermediate classes). Keyed by {@link serializeJoinPath} (not the plain serialization) so paths
@@ -195,10 +188,6 @@ export async function buildBaseQuery(
   const includeRelatedJoins = props.includeRelatedJoins === true;
 
   const targetQuery = buildTargetQueryParts(source.target);
-  // Built once here so all of the source's groups share it.
-  const instanceIds = source.target.instanceIds
-    ? { binding: TARGET_FILTER_JOIN_ALIAS, ids: new Set(source.target.instanceIds) }
-    : undefined;
   // A calculated field not applying to this source has no value, and a field declared on a class narrower
   // than the primary class is evaluated against one shared, typed join of that class.
   const calculatedFieldSources = await resolveCalculatedFieldSources({
@@ -298,7 +287,7 @@ export async function buildBaseQuery(
     includePrimaryFilters: boolean;
     existentialFilterPathKeys: Set<string>;
   }): Promise<BaseQueryParts> => {
-    const parts = await buildQueryParts({
+    return buildQueryParts({
       targetQuery,
       filters,
       relatedClassAliases,
@@ -307,7 +296,6 @@ export async function buildBaseQuery(
       calculatedFieldSources,
       ...groupProps,
     });
-    return { ...parts, ...(instanceIds ? { instanceIds } : undefined) };
   };
 
   // The primary class, target IdSet and sort paths cannot spill. Sort paths
@@ -995,7 +983,7 @@ async function buildQueryParts(props: {
   const rendered = ECSql.createRelationshipPathJoinClause(mergeJoinInfos(infos));
   const groupAliases = collectPrefixAliases(props.paths, relatedClassAliases, getPrefixKeys);
 
-  const joinFragments: string[] = [...targetQuery.joins];
+  const joinFragments: string[] = [];
   const whereConditions: string[] = [...(props.where ?? [])];
   const bindings: Record<string, ECSqlBinding> = {};
 
@@ -1070,11 +1058,12 @@ async function buildQueryParts(props: {
     whereConditions.length > 1 ? whereConditions.map((c) => `(${c})`).join(" AND ") : whereConditions[0];
   const where = whereConditionsClause && `WHERE ${whereConditionsClause}`;
   return {
-    from: targetQuery.from,
+    primaryClassSelector: targetQuery.primaryClassSelector,
+    primaryClassAlias: targetQuery.primaryClassAlias,
+    ...(targetQuery.instanceIds ? { instanceIds: targetQuery.instanceIds } : undefined),
     joins: joinFragments.join("\n"),
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
-    primaryClassAlias: PRIMARY_CLASS_ALIAS,
     relatedClassAliases: groupAliases,
     calculatedFieldAliases: calculatedFieldSources?.aliases ?? new Map(),
   };

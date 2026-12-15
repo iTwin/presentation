@@ -35,7 +35,7 @@ function createBaseQueryGroup(overrides?: Partial<BaseQueryGroup["parts"]>): Bas
     paths: [],
     cardinality: "one",
     parts: {
-      from: "FROM [Schema].[A] [this]",
+      primaryClassSelector: "[Schema].[A]",
       joins: "",
       primaryClassAlias: "this",
       relatedClassAliases: new Map(),
@@ -346,8 +346,10 @@ describe("buildKeyStreamQuery", () => {
 });
 
 describe("buildValueQuery", () => {
-  it("restricts the group to a page of ids via an IdSet join", () => {
-    const baseQuery = createBaseQueryGroup();
+  it("restricts the group to a page of ids, looked up from an IdSet", () => {
+    const baseQuery = createBaseQueryGroup({
+      joins: "LEFT JOIN [Schema].[B] [pres_t0] ON [pres_t0].[Id] = [this].[B].[Id]",
+    });
     const projection = createProjection();
     const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x1", "0x2"] });
 
@@ -358,8 +360,9 @@ describe("buildValueQuery", () => {
           [this].[ECClassId] AS [pres_primary_class_id],
           [this].[ECInstanceId] AS [pres_primary_instance_id],
           [this].$ AS [this]
-        FROM [Schema].[A] [this]
-        JOIN IdSet(:pres_page_ids) [pres_page] ON [pres_page].[id] = [this].[ECInstanceId]
+        FROM IdSet(:pres_page_ids) [pres_page_ids]
+        CROSS JOIN [Schema].[A] [this] ON [this].[ECInstanceId] = [pres_page_ids].[id]
+        LEFT JOIN [Schema].[B] [pres_t0] ON [pres_t0].[Id] = [this].[B].[Id]
       `),
     );
     expect(query.bindings).to.deep.equal({ ["pres_page_ids"]: { type: "idset", value: ["0x1", "0x2"] } });
@@ -367,8 +370,6 @@ describe("buildValueQuery", () => {
 
   it("reuses the target IdSet for the supplied page IDs", () => {
     const baseQuery = createBaseQueryGroup({
-      from: "FROM IdSet(:pres_TargetInstanceIds) [pres_TargetInstanceIds]",
-      joins: "CROSS JOIN [Schema].[A] [this] ON [this].[ECInstanceId] = [pres_TargetInstanceIds].[id]",
       where: "WHERE [this].[Code] = :code",
       bindings: {
         pres_TargetInstanceIds: { type: "idset", value: ["0x1", "0x2"] },
@@ -379,8 +380,13 @@ describe("buildValueQuery", () => {
     const projection = createProjection();
     const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x2"] });
 
-    expect(query.ecsql).toBe(
-      `${projection.clauses.select} ${baseQuery.parts.from} ${baseQuery.parts.joins} ${baseQuery.parts.where}`,
+    expect(trimWhitespace(query.ecsql)).toBe(
+      trimWhitespace(`
+        ${projection.clauses.select}
+        FROM IdSet(:pres_TargetInstanceIds) [pres_TargetInstanceIds]
+        CROSS JOIN [Schema].[A] [this] ON [this].[ECInstanceId] = [pres_TargetInstanceIds].[id]
+        WHERE [this].[Code] = :code
+      `),
     );
     expect(query.bindings).toEqual({
       pres_TargetInstanceIds: { type: "idset", value: ["0x2"] },
