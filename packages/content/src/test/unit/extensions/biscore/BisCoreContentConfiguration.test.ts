@@ -5,6 +5,10 @@
 
 import { describe, expect, it } from "vitest";
 import { createBisCoreContentConfiguration } from "../../../../content/extensions/biscore/BisCoreContentConfiguration.js";
+import {
+  showElementParentNavigationPropertyTransformer,
+  showTypeDefinitionNavigationPropertiesTransformer,
+} from "../../../../content/extensions/biscore/BisCoreDescriptorTransformers.js";
 import { createBisCoreElementReferencesFieldsProvider } from "../../../../content/extensions/biscore/BisCoreElementReferencesFieldsProvider.js";
 import {
   createBisCoreAspectsFieldsProvider,
@@ -46,26 +50,16 @@ describe("createBisCoreContentConfiguration", () => {
     expect(config.externalFieldsProviders).toEqual([]);
   });
 
-  it("does not register compact external providers when compactRelatedElements is enabled but BisCore schema is absent", async () => {
-    const imodelAccess = createIModelAccess(false);
-    const config = await createBisCoreContentConfiguration({ imodelAccess, compactRelatedElements: true });
-    expect(config.imodelFieldsProviders.map((provider) => provider.id)).to.deep.equal([
-      createBisCoreAspectsFieldsProvider().id,
-      createBisCoreFieldsProvider(DEFAULT_BIS_CORE_LOCALIZED_STRINGS).id,
-    ]);
-    expect(config.descriptorTransformers.length).to.equal(4);
-    expect(config.externalFieldsProviders).toEqual([]);
-  });
-
-  it("registers compact external providers and navigation transformer when compactRelatedElements is enabled and BisCore schema is present", async () => {
-    const imodelAccess = createIModelAccess(true);
-    const config = await createBisCoreContentConfiguration({ imodelAccess, compactRelatedElements: true });
-    expect(config.descriptorTransformers.length).to.equal(4);
-    expect(config.externalFieldsProviders.map((provider) => provider.id)).toEqual([
-      "biscore-links_v1",
-      "biscore-element-references_v1",
-    ]);
-  });
+  it.each([false, true])(
+    "registers navigation transformers without eager external providers (BisCore present: %s)",
+    async (hasBisCore) => {
+      const imodelAccess = createIModelAccess(hasBisCore);
+      const config = await createBisCoreContentConfiguration({ imodelAccess, compactRelatedElements: true });
+      expect(config.descriptorTransformers).toContain(showTypeDefinitionNavigationPropertiesTransformer);
+      expect(config.descriptorTransformers).toContain(showElementParentNavigationPropertyTransformer);
+      expect(config.externalFieldsProviders).toEqual([]);
+    },
+  );
 
   it("forwards localizedStrings overrides to the fields provider", async () => {
     const imodelAccess = createIModelAccess();

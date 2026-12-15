@@ -700,7 +700,7 @@ describe("RowDecoder", () => {
     );
 
     it.each([{ value: undefined }, { value: [] }, { value: [undefined] }])(
-      "preserves missing or empty to-many values: $value",
+      "omits missing or empty to-many values: $value",
       ({ value }) => {
         const field = createPropertyField({
           related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
@@ -719,11 +719,11 @@ describe("RowDecoder", () => {
             ]),
           },
         });
-        expect(contentValues.values).to.deep.equal(value === undefined ? {} : { [field.id]: value });
+        expect(contentValues.values).to.deep.equal({});
       },
     );
 
-    it("preserves an empty to-many value when the path has no related-instance entry", () => {
+    it("omits a to-many value when the path has no related-instance entry", () => {
       const field = createPropertyField({
         related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
         primaryClassNames: ["Schema.A"],
@@ -735,7 +735,7 @@ describe("RowDecoder", () => {
         primaryKey: { className: "Schema.A", id: "0x1" },
         values: { selectorValues: new Map([[field.id, []]]), relatedInstances: new Map() },
       });
-      expect(contentValues.values).to.deep.equal({ [field.id]: [] });
+      expect(contentValues.values).to.deep.equal({});
       expect(contentValues.relatedInstances).to.deep.equal({});
     });
 
@@ -798,7 +798,7 @@ describe("RowDecoder", () => {
         },
       });
       expect(contentValues.values[field.id]).to.deep.equal(values[0]);
-      expect(contentValues.values[manyField.id]).to.deep.equal(values);
+      expect(contentValues.values[manyField.id]).to.deep.equal(values[0] === undefined ? undefined : values);
       expect(selectorValues.get(field.id)).to.equal(values);
     });
 
@@ -909,7 +909,7 @@ describe("RowDecoder", () => {
       ["t0_cls"]: related ? "Schema.B" : null,
     });
 
-    it("wraps direct and calculated values, keeping an undefined entry for a missing property", () => {
+    it("wraps direct and calculated values, omitting a missing property", () => {
       const byKey = decodeGroupRows({
         rows: [
           {
@@ -926,7 +926,6 @@ describe("RowDecoder", () => {
       expect(byKey.get("Schema.A:0x1")!.selectorValues).to.deep.equal(
         new Map<string, Value[]>([
           ["Schema.A.Code", ["code"]],
-          ["Schema.A.Label", [undefined]],
           ["calc:score", [42]],
         ]),
       );
@@ -947,14 +946,14 @@ describe("RowDecoder", () => {
         });
         const values = byKey.get("Schema.A:0x1")!;
         expect(values.selectorValues.get("Schema.B.Name")).to.deep.equal([["first", "second"]]);
-        expect(values.selectorValues.get("Schema.B.Code")).to.deep.equal([undefined]);
+        expect(values.selectorValues.has("Schema.B.Code")).toBe(false);
         expect(values.relatedInstances.get("A-[Rel]->B")).to.deep.equal([
           { key: { className: "Schema.B", id: "0x10" } },
         ]);
       },
     );
 
-    it("decodes a `one` group to instance-aligned arrays, leaving empty arrays for an outer-join miss", () => {
+    it("decodes a `one` group to instance-aligned arrays and omits selectors for an outer-join miss", () => {
       const byKey = decodeGroupRows({
         rows: [row("0x1", { id: "0x10", name: "n", code: "c" }), row("0x2", null)],
         descriptor: relatedDescriptor,
@@ -965,12 +964,11 @@ describe("RowDecoder", () => {
       expect(byKey.get("Schema.A:0x1")!.relatedInstances.get("A-[Rel]->B")).to.deep.equal([
         { key: { className: "Schema.B", id: "0x10" } },
       ]);
-      expect(byKey.get("Schema.A:0x2")!.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
-      expect(byKey.get("Schema.A:0x2")!.selectorValues.get("Schema.B.Code")).to.deep.equal([]);
+      expect(byKey.get("Schema.A:0x2")!.selectorValues.size).to.equal(0);
       expect(byKey.get("Schema.A:0x2")!.relatedInstances.size).to.equal(0);
     });
 
-    it("decodes a `many` group to index-aligned arrays with `undefined` holes, seeding `[]` for keys without rows", () => {
+    it("decodes a `many` group to index-aligned arrays with `undefined` holes and omits keys without rows", () => {
       const byKey = decodeGroupRows({
         rows: [
           row("0x1", { id: "0x10", name: "first", code: "c1" }),
@@ -993,10 +991,7 @@ describe("RowDecoder", () => {
         "0x11",
         "0x12",
       ]);
-      const second = byKey.get("Schema.A:0x2")!;
-      expect(second.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
-      expect(second.selectorValues.get("Schema.B.Code")).to.deep.equal([]);
-      expect(second.relatedInstances.get("A-[Rel]->B")).to.deep.equal([]);
+      expect(byKey.has("Schema.A:0x2")).toBe(false);
     });
 
     it("ignores rows for keys outside `keys` in both cardinalities", () => {
@@ -1023,8 +1018,7 @@ describe("RowDecoder", () => {
         columnNames: relatedColumnNames,
         keys: [{ className: "Schema.Other", id: "0x1" }],
       });
-      expect(byKey.get("Schema.A:0x1")).to.equal(undefined);
-      expect(byKey.get("Schema.Other:0x1")!.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
+      expect(byKey.size).to.equal(0);
     });
 
     it("accepts every row when `keys` is omitted", () => {

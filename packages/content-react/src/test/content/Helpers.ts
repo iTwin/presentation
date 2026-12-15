@@ -71,6 +71,15 @@ export function createProvider(props: {
     getSize: async () => props.items.length,
     getInstanceKeys: () => (async function* () {})(),
     getContentDescriptor: async () => props.descriptor,
+    getRelatedInstancesSize: async () => {
+      throw new Error("Related instance loading is not supported by this test provider.");
+    },
+    getRelatedInstancesSizes: async () => {
+      throw new Error("Related instance loading is not supported by this test provider.");
+    },
+    getRelatedInstances: () => {
+      throw new Error("Related instance loading is not supported by this test provider.");
+    },
     getItems: () =>
       (async function* () {
         try {

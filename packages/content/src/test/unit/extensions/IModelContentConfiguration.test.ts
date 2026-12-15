@@ -73,7 +73,7 @@ describe("createIModelContentConfiguration", () => {
     const config = await createIModelContentConfiguration({
       imodelAccess,
       compactRelatedElements: true,
-      localizedStrings: { links: "Custom Links", modelSource: "Custom Model Source" },
+      localizedStrings: { modelSource: "Custom Model Source" },
     });
 
     const [, fieldsProvider] = config.imodelFieldsProviders!;
@@ -82,7 +82,7 @@ describe("createIModelContentConfiguration", () => {
       target: { primaryClass: "BisCore.Element" },
     });
     expect(contribution!.categories![MODEL_SOURCE_CATEGORY_ID].label).to.equal("Custom Model Source");
-    expect(config.externalFieldsProviders?.[0].fields[0].label).to.equal("Custom Links");
-    expect(config.descriptorTransformers).to.have.length(5);
+    expect(config.externalFieldsProviders).toBeUndefined();
+    expect(config.descriptorTransformers).to.have.length(6);
   });
 });

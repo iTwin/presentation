@@ -2006,7 +2006,7 @@ describe("Content", () => {
         expect(relatedInstances.map((entry) => entry.getValue(relatedField)).sort()).toEqual(["first", "second"]);
       });
 
-      it("returns an empty array for a primary with no related instances over a 1:many path", async () => {
+      it("omits a property value for a primary with no related instances over a 1:many path", async () => {
         using setup = await buildTestECDb(async (builder, testName) => {
           const schema = await importSchema(
             testName,
@@ -2060,7 +2060,7 @@ describe("Content", () => {
 
         const items = await collect(provider.getItems());
         const item = items.find((i) => i.primaryKey.id === setup.a.id)!;
-        expect(item.getValue(relatedField)).toEqual([]);
+        expect(item.getValue(relatedField)).toBeUndefined();
         expect(item.getRelatedInstances({ pathFromTarget: path })).toEqual([]);
       });
 
@@ -2218,7 +2218,7 @@ describe("Content", () => {
         const items = await collect(provider.getItems());
         const item = items.find((i) => i.primaryKey.id === setup.a.id)!;
         expect(item.getValue(propBField)).toBe("b");
-        expect(item.getValue(propCField)).toEqual([]);
+        expect(item.getValue(propCField)).toBeUndefined();
         expect(item.getRelatedInstances({ pathFromTarget: pathToC })).toEqual([]);
       });
 

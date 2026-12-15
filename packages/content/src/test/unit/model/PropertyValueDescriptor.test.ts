@@ -62,6 +62,7 @@ function createNavigationProperty(props: {
   const constraint = (className: EC.FullClassNameDotNotation | undefined): EC.RelationshipConstraint =>
     ({
       abstractConstraint: className ? ({ fullName: className } as unknown as EC.EntityClass) : undefined,
+      multiplicity: { lowerLimit: 0, upperLimit: 1 },
     }) as unknown as EC.RelationshipConstraint;
   return {
     name: props.name,

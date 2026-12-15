@@ -358,8 +358,8 @@ describe("buildValueQuery", () => {
           [this].[ECClassId] AS [pres_primary_class_id],
           [this].[ECInstanceId] AS [pres_primary_instance_id],
           [this].$ AS [this]
-        FROM [Schema].[A] [this]
-        JOIN IdSet(:pres_page_ids) [pres_page] ON [pres_page].[id] = [this].[ECInstanceId]
+        FROM IdSet(:pres_page_ids) [pres_page]
+        CROSS JOIN [Schema].[A] [this] ON [this].[ECInstanceId] = [pres_page].[id]
       `),
     );
     expect(query.bindings).to.deep.equal({ ["pres_page_ids"]: { type: "idset", value: ["0x1", "0x2"] } });
