@@ -1,0 +1,1370 @@
+/*---------------------------------------------------------------------------------------------
+* Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+* See LICENSE.md in the project root for license terms and full copyright notice.
+*--------------------------------------------------------------------------------------------*/
+
+.StrataKitPropertiesWidget {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  container-type: inline-size;
+  font-size: var(--stratakit-font-size-body-sm);
+  line-height: var(--stratakit-line-height-body-sm);
+}
+
+.StrataKitPropertiesWidget-header {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-200);
+  padding: var(--stratakit-space-200) var(--stratakit-space-200) var(--stratakit-space-100);
+}
+
+.StrataKitPropertiesWidget-headerIcon {
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertiesWidget-identity {
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitPropertiesWidget-title {
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitPropertiesWidget-subtitle {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-200);
+  min-width: 0;
+}
+
+.StrataKitPropertiesWidget-source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertiesWidget-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitPropertiesWidget-headerActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--stratakit-space-50);
+}
+
+.StrataKitPropertiesWidget-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.StrataKitPropertiesWidget-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitPropertiesWidget-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.StrataKitPropertiesWidget-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--stratakit-space-200);
+  height: 100%;
+  padding: var(--stratakit-space-400);
+  text-align: center;
+}
+
+.StrataKitPropertyList-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+.StrataKitPropertyList {
+  position: relative;
+  width: 100%;
+}
+
+.StrataKitPropertyList-row {
+  --_indent: calc(var(--stratakit-space-100) + (var(--level) - 1) * var(--stratakit-space-300));
+
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  align-items: center;
+  outline: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--stratakit-color-border-accent-strong);
+    outline-offset: -2px;
+  }
+}
+
+.StrataKitPropertyList-category {
+  grid-template-columns: minmax(0, 1fr);
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+@media (any-hover: hover) {
+  .StrataKitPropertyList-row:hover {
+    background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  }
+}
+
+/*
+ * Headers of the categories that rows at the top are in, stuck to the top of the list (see `StickyHeaders`), while
+ * properties, including structs and arrays, scroll past. They're opaque, so rows scroll under them, and a divider under
+ * the last one tells where the stack ends.
+ */
+.StrataKitPropertyList-stickyHeaders {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  block-size: 0;
+}
+
+.StrataKitPropertyList-row[data-sticky] {
+  background: var(--stratakit-color-bg-page-base);
+
+  &[data-sticky="last"] {
+    box-shadow: 0 1px 0 var(--stratakit-color-border-neutral-muted);
+  }
+
+  /*
+   * Stacked headers overlap by a pixel, as the stack can be at a fractional position, where rows scrolling under it
+   * would show through hairline seams between headers.
+   */
+  &:not([data-sticky="last"])::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
+    block-size: 1px;
+    background: inherit;
+  }
+}
+
+/* Clicking a stuck header scrolls to the start of its section, while its chevron is a separate target that collapses it. */
+.StrataKitPropertyList-row[data-sticky] .StrataKitPropertyList-expander {
+  box-sizing: content-box;
+  padding: var(--stratakit-space-50);
+  margin: calc(-1 * var(--stratakit-space-50));
+  border-radius: var(--stratakit-radius-sm);
+}
+
+@media (any-hover: hover) {
+  .StrataKitPropertyList-row[data-sticky] .StrataKitPropertyList-expander:hover {
+    background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  }
+
+  .StrataKitPropertyList-row[data-sticky]:hover {
+    background:
+      linear-gradient(var(--stratakit-color-bg-glow-on-surface-neutral-hover) 0 0), var(--stratakit-color-bg-page-base);
+  }
+}
+
+.StrataKitPropertyList-categoryCell,
+.StrataKitPropertyList-labelCell {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+}
+
+.StrataKitPropertyList-labelCell {
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.StrataKitPropertyList-categoryLabel,
+.StrataKitPropertyList-label,
+.StrataKitPropertyList-value,
+.StrataKitPropertyList-link {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitPropertyList-count {
+  flex-shrink: 0;
+  margin-inline-start: var(--stratakit-space-100);
+  font-weight: normal;
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.StrataKitPropertyList-expander {
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertyList-expanderButton {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.StrataKitPropertyList-valueCell {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitPropertyList-link {
+  max-width: 100%;
+  font: inherit;
+  text-align: start;
+}
+
+.StrataKitPropertyList-links {
+  min-width: 0;
+}
+
+.StrataKitPropertyList-varies,
+.StrataKitPropertyList-muted {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.StrataKitPropertyList-varies {
+  font-style: italic;
+}
+
+.StrataKitPropertyList-match {
+  background: var(--stratakit-color-bg-attention-muted);
+  color: inherit;
+}
+
+/*
+ * Every property row has a column reserved at its end, with a slot for each inline action and the "More actions"
+ * button, so that actions stay in the same place regardless of the value's length, and from row to row.
+ */
+.StrataKitPropertyList-rowActions {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, var(--stratakit-size-control-field-height-small));
+  gap: var(--stratakit-space-50);
+  margin-inline-start: auto;
+}
+
+.StrataKitPropertyList-rowAction {
+  visibility: hidden;
+
+  &[data-slot="1"] {
+    grid-column: 1;
+  }
+
+  &[data-slot="2"] {
+    grid-column: 2;
+  }
+
+  &[data-slot="3"] {
+    grid-column: 3;
+  }
+}
+
+/* Structs and arrays expand and collapse wherever they're clicked. */
+.StrataKitPropertyList-property[aria-expanded] {
+  cursor: pointer;
+}
+
+/* The row after the items of an array, which adds an item: its icon lines up with labels of the items. */
+.StrataKitPropertyList-addItem {
+  grid-column: 1 / -1;
+
+  & > .MuiButton-root {
+    margin-inline-start: calc(-1 * var(--_add-item-inset, var(--stratakit-space-100)));
+  }
+}
+
+.StrataKitPropertyList-property:hover .StrataKitPropertyList-rowAction,
+.StrataKitPropertyList-property:focus-within .StrataKitPropertyList-rowAction {
+  visibility: visible;
+}
+
+/* In narrow panels, values go below their labels. */
+@container (width < 320px) {
+  .StrataKitPropertyList-property {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: var(--stratakit-space-50);
+  }
+
+  .StrataKitPropertyList-property .StrataKitPropertyList-valueCell {
+    padding-inline-start: calc(var(--_indent) + 1rem + var(--stratakit-space-50));
+  }
+}
+
+/* Actions in effect, e.g. pins, and main actions of rows, e.g. selecting elements having a value, are always visible. */
+.StrataKitPropertyList-rowAction[data-visible] {
+  visibility: visible;
+}
+
+/* "Clear" isn't offered for values that are already empty. */
+.StrataKitPropertyList-property .StrataKitPropertyList-rowAction[data-hidden] {
+  visibility: hidden;
+}
+
+/* The main layout's parts lay out as parts of the widget body. */
+.StrataKitPropertiesWidget-main {
+  display: contents;
+}
+
+.StrataKitPropertiesWidget-editSwitch {
+  flex-shrink: 0;
+  margin-inline: var(--stratakit-space-100) 0;
+  white-space: nowrap;
+}
+
+/*
+ * While editing, fields replace values in place. A field extends to the start by its inner padding and border, so
+ * its text starts where the value's text did, and only the field's outline appears when switching to editing.
+ */
+.StrataKitPropertyList-scroll[data-editing] .StrataKitPropertyList-valueCell {
+  & > .MuiTextField-root,
+  & > .MuiInputBase-root,
+  & > .StrataKitPropertyEditor-errorAnchor,
+  & > .StrataKitNavPicker {
+    flex: 1;
+    min-width: 0;
+    margin-inline-start: calc(-1 * (var(--stratakit-space-200) + 1px));
+  }
+}
+
+/* What the message of an invalid value pops up from (see `ErrorPopover`): the field, or the fields of a point. */
+.StrataKitPropertyEditor-errorAnchor {
+  display: flex;
+
+  & > * {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* The message of an invalid value, floating over the rows below its field, like a field's helper text. */
+.StrataKitPropertyEditor-errorPopover {
+  z-index: 1500;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--stratakit-space-100);
+  max-inline-size: 280px;
+  box-sizing: border-box;
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  border: 1px solid var(--stratakit-color-border-critical-base);
+  border-radius: var(--stratakit-radius-md);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  box-shadow: var(--stratakit-shadow-surface-md);
+  color: var(--stratakit-color-text-neutral-primary);
+  font-family: var(--stratakit-font-family-sans);
+  font-size: var(--stratakit-font-size-body-sm);
+  line-height: var(--stratakit-line-height-body-sm);
+
+  & > .StrataKitPropertyEditor-error {
+    flex-shrink: 0;
+    margin-block-start: 1px;
+  }
+}
+
+/* While editing, values that can't be edited have a lock in the first action slot. */
+.StrataKitPropertyList-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+/* The error icon of an invalid number comes before its unit. */
+.StrataKitPropertyEditor-adornment {
+  gap: var(--stratakit-space-50);
+}
+
+/* A collapsed struct, array or group with invalid values in it. */
+.StrataKitPropertyList-nestedError {
+  flex-shrink: 0;
+  align-self: center;
+}
+
+.StrataKitPropertyList-categoryCell > .StrataKitPropertyList-nestedError {
+  margin-inline-start: var(--stratakit-space-100);
+}
+
+.StrataKitPropertyList-rowAction[data-active] {
+  color: var(--stratakit-color-icon-accent-base);
+}
+
+/* Rows of differing values are labeled with element names, which are less prominent than property labels. */
+.StrataKitPropertyList-property[data-differing-value] .StrataKitPropertyList-label {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+/* For multiple elements: how many properties differ, and a switch to show only those. */
+.StrataKitPropertiesWidget-differences {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--stratakit-space-200);
+  padding: var(--stratakit-space-50) var(--stratakit-space-200);
+  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+
+  & > .MuiToggleButtonGroup-root {
+    flex-shrink: 0;
+  }
+}
+
+.StrataKitPropertiesWidget-differencesSwitch {
+  flex-shrink: 0;
+  margin: 0 0 0 auto;
+  gap: var(--stratakit-space-100);
+}
+
+/* Switches of experiments, which aren't part of the widget's design. */
+.StrataKitPropertiesWidget-experimentBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--stratakit-space-400);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  background: var(--stratakit-color-bg-page-depth);
+  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+/* Sections above the property list: pinned properties and related elements. */
+.StrataKitPropertiesWidget-summarySection {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-200);
+  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+
+  & > button {
+    align-self: flex-start;
+  }
+}
+
+.StrataKitPropertiesWidget-sectionTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+.StrataKitPropertiesWidget-compactRows {
+  margin: 0;
+}
+
+.StrataKitPropertiesWidget-compactRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: var(--stratakit-space-200);
+  align-items: center;
+  min-height: var(--stratakit-size-control-listitem-height-small);
+
+  & > dt {
+    color: var(--stratakit-color-text-neutral-secondary);
+  }
+
+  & > dd {
+    margin: 0;
+  }
+}
+
+.StrataKitPropertiesWidget-pinToggle {
+  margin-inline-start: auto;
+
+  &[aria-pressed="true"] {
+    color: var(--stratakit-color-icon-accent-base);
+  }
+}
+
+.StrataKitPropertiesWidget-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stratakit-space-100);
+}
+
+.StrataKitPropertyList-preview {
+  flex: 1;
+  min-width: 0;
+  margin-inline-start: var(--stratakit-space-100);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: normal;
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+/* With a preview, the label keeps its width, and the preview takes the remaining space. */
+.StrataKitPropertyList-categoryCell:has(.StrataKitPropertyList-preview) > .StrataKitPropertyList-categoryLabel {
+  flex-shrink: 0;
+  max-inline-size: 60%;
+}
+
+/* Switches of test data, only for trying out the panel. */
+.StrataKitPropertiesWidget-experimentSwitch {
+  flex-shrink: 0;
+  margin: 0;
+  gap: var(--stratakit-space-100);
+}
+
+/*
+ * Strata Properties Panel style (`StrataKit/guidelines/structures/properties-panel.md` in
+ * `iTwin/strata-agentic-design-system`):
+ * - section headers in body-md text, with the chevron marker on the right and dividers between sections,
+ * - a fixed label column (`--properties-label-col`), so values align vertically across all rows and sections,
+ * - labels and values starting from a double inset (`--stratakit-space-400`) at the left edge,
+ * - members of structs and arrays indented under guide lines, with the label column shrinking by the indent, so
+ *   their values still align with other values,
+ * - the same row height for values and fields (see the sizes below), so that switching between reading and editing
+ *   doesn't move rows,
+ * - spacing from Strata tokens only.
+ */
+.StrataKitPropertiesWidget {
+  --properties-label-col: clamp(128px, 38cqi, 200px);
+  /* Content of a row, e.g. a value or an input, with half of the gap between rows above and below it. */
+  --properties-row-size: var(--stratakit-size-control-listitem-height-small);
+  --properties-row-gap: var(--stratakit-space-200);
+  /* Section headers, which have a 1px divider above them. */
+  --properties-header-size: var(--stratakit-size-control-listitem-height-small);
+
+  & .StrataKitPropertiesWidget-header,
+  & .StrataKitPropertiesWidget-toolbar,
+  & .StrataKitPropertiesWidget-differences,
+  & .StrataKitPropertiesWidget-summarySection {
+    padding-inline: var(--stratakit-space-400) var(--stratakit-space-300);
+  }
+
+  & .StrataKitPropertyList-property {
+    grid-template-columns:
+      calc(var(--properties-label-col) - var(--depth, 0) * var(--stratakit-space-300))
+      minmax(0, 1fr);
+    column-gap: var(--stratakit-space-300);
+    min-height: calc(var(--properties-row-size) + var(--properties-row-gap));
+    padding-block: calc(var(--properties-row-gap) / 2);
+    padding-inline: calc(var(--stratakit-space-400) + var(--depth, 0) * var(--stratakit-space-300))
+      var(--stratakit-space-300);
+
+    /* A guide line for every struct or array the row is nested in. Lines of adjacent rows join into one. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: var(--stratakit-space-400);
+      inline-size: calc(var(--depth, 0) * var(--stratakit-space-300));
+      background: repeating-linear-gradient(
+        to right,
+        var(--stratakit-color-border-neutral-muted) 0 1px,
+        transparent 1px var(--stratakit-space-300)
+      );
+      pointer-events: none;
+    }
+  }
+
+  & .StrataKitPropertyList-category {
+    font-size: var(--stratakit-font-size-body-md);
+    min-height: calc(var(--properties-header-size) + 1px);
+    padding-block: var(--stratakit-space-100);
+    padding-inline: var(--stratakit-space-400) var(--stratakit-space-300);
+    border-block-start: 1px solid var(--stratakit-color-border-neutral-muted);
+
+    &[data-first] {
+      min-height: var(--properties-header-size);
+      border-block-start: none;
+    }
+
+    /* The divider scrolls away with the header, and its space keeps the label where the header had it. */
+    &[data-sticky] {
+      border-block-start-color: transparent;
+    }
+  }
+
+  /*
+   * Headers of all kinds start where property labels do, rather than being indented by level, which made a ragged
+   * edge. What kind of header it is shows in its style instead.
+   */
+  & .StrataKitPropertyList-categoryCell {
+    & > .StrataKitPropertyList-expander {
+      order: 1;
+      margin-inline-start: auto;
+      transition: rotate 0.15s ease-out;
+    }
+
+    & > .StrataKitPropertyList-preview {
+      margin-inline-end: var(--stratakit-space-300);
+    }
+  }
+
+  & .StrataKitPropertyList-category[aria-expanded="true"] .StrataKitPropertyList-expander {
+    rotate: 0.5turn;
+  }
+
+  /* The count tells how much a collapsed header hides; an expanded one shows that itself. */
+  & .StrataKitPropertyList-category[aria-expanded="true"] .StrataKitPropertyList-count {
+    display: none;
+  }
+
+  /* Groups in groups are subheadings, smaller and muted, without a divider, so they read as parts of their group. */
+  & .StrataKitPropertyList-category[data-kind="subgroup"] {
+    border-block-start-color: transparent;
+    font-size: var(--stratakit-font-size-body-sm);
+    font-weight: 600;
+    color: var(--stratakit-color-text-neutral-secondary);
+  }
+
+  /*
+   * Elements shown separately: a tinted band with the element's icon and a bold label, so where one element ends and
+   * the next one starts is clear at a glance, also while its header is stuck to the top. The band itself separates
+   * elements, so there's no gap between them. The band keeps the divider above it, and gets one below it too.
+   */
+  & .StrataKitPropertyList-category:is([data-kind="element"], [data-kind="class"], [data-kind="imodel"]) {
+    background: var(--stratakit-color-bg-page-depth);
+    box-shadow: inset 0 -1px 0 var(--stratakit-color-border-neutral-muted);
+    font-weight: 600;
+
+    @media (any-hover: hover) {
+      &:hover,
+      &[data-sticky]:hover {
+        background:
+          linear-gradient(var(--stratakit-color-bg-glow-on-surface-neutral-hover) 0 0),
+          var(--stratakit-color-bg-page-depth);
+      }
+    }
+  }
+
+  /*
+   * Classes in an iModel's band are headings in it, like groups of properties, but bold, and with the class's icon, so
+   * that there's one band, the iModel's, rather than bands stacked in bands.
+   */
+  & .StrataKitPropertyList-category[data-kind="class"][data-inside-band] {
+    /* Opaque, as its copy stuck to the top covers rows scrolling under it. */
+    background: var(--stratakit-color-bg-page-base);
+    box-shadow: none;
+
+    @media (any-hover: hover) {
+      &:hover,
+      &[data-sticky]:hover {
+        background:
+          linear-gradient(var(--stratakit-color-bg-glow-on-surface-neutral-hover) 0 0),
+          var(--stratakit-color-bg-page-base);
+      }
+    }
+  }
+
+  /* The element's iModel, when elements are of different iModels, on the right, before the chevron. */
+  & .StrataKitPropertyList-imodel {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--stratakit-space-50);
+    min-width: 0;
+    margin-inline: auto var(--stratakit-space-200);
+    font-size: var(--stratakit-font-size-body-sm);
+    font-weight: normal;
+    color: var(--stratakit-color-text-neutral-secondary);
+
+    & > svg {
+      flex-shrink: 0;
+      color: var(--stratakit-color-icon-neutral-secondary);
+    }
+  }
+
+  & .StrataKitPropertyList-categoryCell:has(> .StrataKitPropertyList-imodel) > .StrataKitPropertyList-expander {
+    margin-inline-start: 0;
+  }
+
+  & .StrataKitPropertyList-imodelName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* How many of the elements are of a class: always shown, as it's what the class band is about. */
+  & .StrataKitPropertyList-bandCount {
+    flex-shrink: 0;
+    margin-inline-start: var(--stratakit-space-100);
+    font-size: var(--stratakit-font-size-body-sm);
+    font-weight: normal;
+    color: var(--stratakit-color-text-neutral-secondary);
+  }
+
+  & .StrataKitPropertyList-elementIcon {
+    flex-shrink: 0;
+    margin-inline-end: var(--stratakit-space-100);
+    color: var(--stratakit-color-icon-neutral-secondary);
+  }
+
+  & .StrataKitPropertiesWidget-compactRows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--stratakit-space-200);
+  }
+
+  & .StrataKitPropertiesWidget-compactRow {
+    grid-template-columns: var(--properties-label-col) minmax(0, 1fr);
+    column-gap: var(--stratakit-space-300);
+  }
+
+  & .StrataKitPropertiesWidget-sectionTitle {
+    font-weight: normal;
+    font-size: var(--stratakit-font-size-body-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .StrataKitPropertyList-categoryCell > .StrataKitPropertyList-expander {
+    transition: none;
+  }
+}
+
+/*
+ * Dropdowns are customizable selects, which don't clip long labels of their options, and whose overflow is always
+ * visible, so they're clipped by paint containment instead.
+ */
+.StrataKitPropertyList-valueCell select {
+  contain: paint;
+  /* Text stops before the chevron, which is in the padding. */
+  overflow-clip-margin: content-box;
+}
+
+/* Editing controls. Checkboxes take the whole field, like other controls, so that the buttons after fields line up. */
+.StrataKitPropertyEditor-boolean {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+}
+
+.StrataKitPropertyEditor-error {
+  display: inline-flex;
+  color: var(--stratakit-color-icon-critical-base);
+}
+
+/* Fields of point coordinates. */
+.StrataKitPropertyEditor-point {
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitPropertyEditor-coordinates {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--stratakit-space-100);
+}
+
+/* Announcements for assistive technologies only, e.g. errors of fields that aren't focused anymore. */
+.StrataKitPropertiesWidget-visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Unified Multi-iModel + Navigation Header ─────────────────────────── */
+
+.StrataKitPropertiesHeader {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-200) var(--stratakit-space-300);
+  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.StrataKitPropertiesHeader:has(> .StrataKitPropertiesHeader-tabs) {
+  padding-block-end: 0;
+}
+
+.StrataKitPropertiesHeader-navRow {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-backGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+}
+
+.StrataKitPropertiesHeader-historyToggle {
+  padding-inline: var(--stratakit-space-50);
+}
+
+.StrataKitPropertiesHeader-historyItem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--stratakit-space-50);
+  min-width: 220px;
+  max-width: 320px;
+}
+
+.StrataKitPropertiesHeader-historyItemContent {
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  width: 100%;
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-historyItemIcon {
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertiesHeader-historyItemText {
+  min-width: 0;
+  flex: 1;
+}
+
+.StrataKitPropertiesHeader-historyItemLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-navAction {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.StrataKitPropertiesHeader-expandGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.StrataKitPropertiesHeader-menuHeader {
+  line-height: 28px;
+  font-size: var(--stratakit-font-size-caption-md);
+}
+
+.StrataKitPropertiesHeader-identityRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-identityMain {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-150);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.StrataKitPropertiesHeader-identityText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 0 1 auto;
+  line-height: 1.25;
+}
+
+.StrataKitPropertiesHeader-identityIcon {
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertiesHeader-selectorBtn {
+  flex-shrink: 0;
+  padding-inline: var(--stratakit-space-50);
+}
+
+.StrataKitPropertiesHeader-staticTitle {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--stratakit-line-height-subtitle-sm);
+}
+
+.StrataKitPropertiesHeader-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitPropertiesHeader-provenanceIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.StrataKitPropertiesHeader-roleBadgeInner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.StrataKitPropertiesHeader-popoverPanel {
+  width: min(320px, 85vw);
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+
+.StrataKitPropertiesHeader-popoverSection + .StrataKitPropertiesHeader-popoverSection {
+  border-block-start: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.StrataKitPropertiesHeader-popoverIModelHeader {
+  position: sticky;
+  top: 0;
+  padding: var(--stratakit-space-50) 0;
+  background: var(--stratakit-color-bg-elevation-base);
+  min-width: 0;
+  z-index: 2;
+}
+
+.StrataKitPropertiesHeader-popoverIModelBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  margin-block-end: 0;
+  border: 1px solid transparent;
+  border-radius: var(--stratakit-radius-sm);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.StrataKitPropertiesHeader-popoverIModelBtn.Mui-selected {
+  border: 1px solid var(--stratakit-color-border-accent-strong);
+  background: var(--stratakit-color-bg-glow-on-surface-accent-pressed);
+}
+
+.StrataKitPropertiesHeader-popoverIModelBtn.Mui-selected:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-accent-active-hover);
+}
+
+.StrataKitPropertiesHeader-popoverIModelName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  flex: 1 1 0;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitPropertiesHeader-popoverIModelMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex-shrink: 0;
+}
+
+.StrataKitPropertiesHeader-popoverBody {
+  display: flex;
+  flex-direction: column;
+  padding: var(--stratakit-space-50) 0;
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-popoverStatus {
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+}
+
+.StrataKitPropertiesHeader-tree {
+  background: transparent;
+  overflow: visible;
+  min-width: 0;
+}
+
+.StrataKitPropertiesHeader-treeItem {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.StrataKitPropertiesHeader-treeClassLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: var(--stratakit-space-150);
+  box-sizing: border-box;
+}
+
+.StrataKitPropertiesHeader-treeElementLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.StrataKitPropertiesHeader-metaRow {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  min-height: var(--stratakit-line-height-caption-md);
+}
+
+.StrataKitPropertiesHeader-classTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--stratakit-color-text-neutral-secondary);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+.StrataKitPropertiesHeader-classTrigger:hover {
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitPropertiesHeader-classBreakdownPopover {
+  padding: var(--stratakit-space-150) var(--stratakit-space-200);
+}
+
+.StrataKitPropertiesHeader-classBreakdown {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  min-width: 180px;
+}
+
+.StrataKitPropertiesHeader-classBreakdownRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-200);
+}
+
+.StrataKitPropertiesHeader-tabs {
+  margin-block-start: var(--stratakit-space-100);
+  margin-inline: calc(-1 * var(--stratakit-space-300));
+  padding-block-start: var(--stratakit-space-150);
+  padding-inline: var(--stratakit-space-300);
+  border-block-start: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.StrataKitPropertiesHeader-tabLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+}
+
+/* ── Relationships Tab Container ──────────────────────────────────────── */
+
+.StrataKitPropertiesWidget-relationships {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+
+  & .ContentPropertiesWidget-related-scope,
+  & .ContentPropertiesWidget-related-toolbar {
+    padding-inline: var(--stratakit-space-200);
+    margin-block: var(--stratakit-space-100) 0;
+  }
+}
+
+/* ── Experiment 1 Rich Navigation Links & URL Links ───────────────────── */
+
+.StrataKitNavLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--stratakit-space-50) 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  color: var(--stratakit-color-text-accent-strong);
+}
+
+.StrataKitNavLink:hover .StrataKitNavLink-label {
+  text-decoration: underline;
+}
+
+.StrataKitNavLink:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--stratakit-radius-sm);
+}
+
+.StrataKitNavLink-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.StrataKitNavLink-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitNavLink-class {
+  font-size: var(--stratakit-font-size-caption-md);
+  color: var(--stratakit-color-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitUrlText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.StrataKitUrlLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
+.StrataKitUrlLink-icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.StrataKitUrlLink-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitUrlEditor {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitUrlEditor-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitUrlEditor-go {
+  flex-shrink: 0;
+}
+
+/* ── Searchable Navigation Target Picker ──────────────────────────────── */
+
+.StrataKitNavPicker {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitNavPicker-box {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  border: 1px solid var(--stratakit-color-border-neutral-base);
+  border-radius: var(--stratakit-radius-sm);
+  background: var(--stratakit-color-bg-elevation-base);
+  box-sizing: border-box;
+}
+
+.StrataKitNavPicker-box:has(.StrataKitNavPicker-searchField) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.StrataKitNavPicker-box[data-disabled] {
+  opacity: 0.72;
+  background: var(--stratakit-color-bg-elevation-level-1);
+}
+
+.StrataKitNavPicker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  flex: 1;
+  min-width: 0;
+  padding: var(--stratakit-space-50) var(--stratakit-space-150);
+  cursor: pointer;
+}
+
+.StrataKitNavPicker-box[data-disabled] .StrataKitNavPicker-trigger {
+  cursor: default;
+}
+
+.StrataKitNavPicker-value {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitNavPicker-valueText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.StrataKitNavPicker-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitNavPicker-class {
+  font-size: var(--stratakit-font-size-caption-md);
+  color: var(--stratakit-color-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitNavPicker-placeholder {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.StrataKitNavPicker-chevron {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+  transition: transform 0.15s ease;
+}
+
+.StrataKitNavPicker-chevronOpen {
+  transform: rotate(180deg);
+}
+
+.StrataKitNavPicker-searchField {
+  flex: 1;
+  min-width: 0;
+}
+
+.StrataKitNavPicker-go {
+  flex-shrink: 0;
+}
+
+.StrataKitNavPicker-popper {
+  z-index: 1600;
+}
+
+.StrataKitNavPicker-popover {
+  margin-block-start: var(--stratakit-space-50);
+  overflow: hidden;
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  background: var(--stratakit-color-bg-elevation-level-1);
+}
+
+.StrataKitNavPicker-listContainer {
+  max-height: 260px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.StrataKitNavPicker-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-200);
+}
+
+.StrataKitNavPicker-menuList {
+  padding: var(--stratakit-space-50);
+}
+
+.StrataKitNavPicker-option {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.StrataKitNavPicker-option[data-highlighted] {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.StrataKitNavPicker-noValueOption {
+  font-style: italic;
+}
+
+.StrataKitNavPicker-optionText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.StrataKitNavPicker-more {
+  display: block;
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  border-block-start: 1px solid var(--stratakit-color-border-neutral-muted);
+  text-align: center;
+}

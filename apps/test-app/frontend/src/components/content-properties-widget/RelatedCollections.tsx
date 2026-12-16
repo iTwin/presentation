@@ -62,8 +62,12 @@ interface GroupLoadState {
 export function RelationshipsPanel(props: {
   data: RelatedElementsData;
   onNavigate: (key: InstanceKey, roleLabel: string) => void;
+  /** Renders the search input inside a `.StrataKitPropertiesWidget-toolbar` matching the Properties tab. */
+  toolbarSearch?: boolean;
+  /** External signal from a parent toolbar to expand or collapse all relationship groups. */
+  expandCollapseSignal?: { action: "expand" | "collapse"; version: number };
 }) {
-  const { data, onNavigate } = props;
+  const { data, onNavigate, toolbarSearch, expandCollapseSignal } = props;
   const { groups, linksCollection, loadGroupPage, searchElements } = data;
   const panelId = useId();
   const totalGroups = groups.length + (linksCollection ? 1 : 0);
@@ -97,6 +101,22 @@ export function RelationshipsPanel(props: {
       mountedRef.current = false;
     };
   }, []);
+
+  const lastSignalVersionRef = useRef<number>(expandCollapseSignal?.version ?? 0);
+  useEffect(() => {
+    if (!expandCollapseSignal || expandCollapseSignal.version === lastSignalVersionRef.current) {
+      return;
+    }
+    lastSignalVersionRef.current = expandCollapseSignal.version;
+    if (expandCollapseSignal.action === "expand") {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setExpandedKeys(new Set(groups.map((g) => g.key)));
+      setLinksExpanded(true);
+    } else {
+      setExpandedKeys(new Set());
+      setLinksExpanded(false);
+    }
+  }, [expandCollapseSignal, groups]);
 
   useEffect(() => {
     const trimmed = searchText.trim();
@@ -342,51 +362,91 @@ export function RelationshipsPanel(props: {
 
   return (
     <div className="ContentPropertiesWidget-related-panel">
-      <TextField
-        className="ContentPropertiesWidget-search"
-        size="small"
-        fullWidth
-        inputRef={searchInputRef}
-        placeholder={searchPlaceholder}
-        value={searchText}
-        onChange={(event) => setSearchText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            if (searchText) {
-              event.stopPropagation();
-              clearSearch();
-            } else if (scopedGroupKey) {
-              event.stopPropagation();
-              setScopedGroupKey(undefined);
-              searchInputRef.current?.focus();
+      {toolbarSearch ? (
+        <div className="StrataKitPropertiesWidget-toolbar">
+          <TextField
+            type="search"
+            size="small"
+            className="StrataKitPropertiesWidget-filter"
+            inputRef={searchInputRef}
+            placeholder={searchPlaceholder}
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                if (searchText) {
+                  event.stopPropagation();
+                  clearSearch();
+                } else if (scopedGroupKey) {
+                  event.stopPropagation();
+                  setScopedGroupKey(undefined);
+                  searchInputRef.current?.focus();
+                }
+              }
+            }}
+            slotProps={{
+              htmlInput: {
+                "aria-label": scopedGroup ? `Search in ${scopedGroup.targetClassLabel}` : "Search relationships",
+              },
+              input: {
+                endAdornment: searchText ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" label="Clear search" onClick={clearSearch}>
+                      <Icon href={svgDismiss} />
+                    </IconButton>
+                  </InputAdornment>
+                ) : undefined,
+              },
+            }}
+          />
+        </div>
+      ) : (
+        <TextField
+          className="ContentPropertiesWidget-search"
+          size="small"
+          fullWidth
+          inputRef={searchInputRef}
+          placeholder={searchPlaceholder}
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              if (searchText) {
+                event.stopPropagation();
+                clearSearch();
+              } else if (scopedGroupKey) {
+                event.stopPropagation();
+                setScopedGroupKey(undefined);
+                searchInputRef.current?.focus();
+              }
             }
-          }
-        }}
-        slotProps={{
-          htmlInput: {
-            "aria-label": scopedGroup ? `Search in ${scopedGroup.targetClassLabel}` : "Search relationships",
-          },
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <Icon href={svgSearch} />
-              </InputAdornment>
-            ),
-            endAdornment: searchText ? (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  className="ContentPropertiesWidget-search-action"
-                  label="Clear search"
-                  onClick={clearSearch}
-                >
-                  <Icon href={svgDismiss} />
-                </IconButton>
-              </InputAdornment>
-            ) : undefined,
-          },
-        }}
-      />
+          }}
+          slotProps={{
+            htmlInput: {
+              "aria-label": scopedGroup ? `Search in ${scopedGroup.targetClassLabel}` : "Search relationships",
+            },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Icon href={svgSearch} />
+                </InputAdornment>
+              ),
+              endAdornment: searchText ? (
+                <InputAdornment position="end">
+                  <IconButton
+                    size="small"
+                    className="ContentPropertiesWidget-search-action"
+                    label="Clear search"
+                    onClick={clearSearch}
+                  >
+                    <Icon href={svgDismiss} />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            },
+          }}
+        />
+      )}
       {scopedGroup ? (
         <div className="ContentPropertiesWidget-related-scope">
           <Chip
