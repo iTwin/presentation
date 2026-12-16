@@ -367,6 +367,16 @@ describe("buildValueQuery", () => {
     expect(query.bindings).to.deep.equal({ ["pres_page_ids"]: { type: "idset", value: ["0x1", "0x2"] } });
   });
 
+  it("rejects a page ID binding that conflicts with an instance filter", () => {
+    const baseQuery = createBaseQueryGroup({
+      where: "WHERE [this].[Code] = :pres_page_ids",
+      bindings: { pres_page_ids: { type: "string", value: "A" } },
+    });
+    expect(() => buildValueQuery({ baseQuery, projection: createProjection(), pageIds: ["0x1"] })).to.throw(
+      'Duplicate ECSQL binding name "pres_page_ids" with different values.',
+    );
+  });
+
   it("reuses the target IdSet for the supplied page IDs", () => {
     const baseQuery = createBaseQueryGroup({
       where: "WHERE [this].[Code] = :code",

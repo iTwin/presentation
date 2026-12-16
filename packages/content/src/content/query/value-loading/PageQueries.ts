@@ -129,12 +129,17 @@ export function buildValueQuery(props: {
 }): ECSqlQueryDef {
   const { baseQuery, projection, pageIds } = props;
   const { parts } = baseQuery;
-  // Explicit-ID targets already start from their own `IdSet`; narrowing it to the page avoids a second one.
   const idSetBinding = parts.source.instanceIds?.binding ?? `${ECSQL_PREFIX}page_ids`;
   const bindings: Record<string, ECSqlBinding> = {};
   mergeBindings(bindings, parts.bindings);
   mergeBindings(bindings, projection.bindings);
-  bindings[idSetBinding] = { type: "idset", value: pageIds };
+  const pageBinding: ECSqlBinding = { type: "idset", value: pageIds };
+  if (parts.source.instanceIds) {
+    // Narrow the target's existing IdSet to the page instead of adding a second one.
+    bindings[idSetBinding] = pageBinding;
+  } else {
+    mergeBindings(bindings, { [idSetBinding]: pageBinding });
+  }
   return {
     ecsql: selectFragments({
       select: projection.clauses.select,
