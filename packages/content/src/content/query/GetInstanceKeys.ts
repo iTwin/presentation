@@ -33,7 +33,7 @@ export function getInstanceKeys(props: {
           {
             ecsql: [
               "SELECT [this].[ECInstanceId], ec_classname([this].[ECClassId], 's.c')",
-              createTargetFromClause(parts),
+              createTargetFromClause(parts.source),
               parts.joins,
               parts.where,
             ]

@@ -35,9 +35,8 @@ function createBaseQueryGroup(overrides?: Partial<BaseQueryGroup["parts"]>): Bas
     paths: [],
     cardinality: "one",
     parts: {
-      primaryClassSelector: "[Schema].[A]",
+      source: { primaryClassName: "Schema.A", only: false, primaryClassAlias: "this" },
       joins: "",
-      primaryClassAlias: "this",
       relatedClassAliases: new Map(),
       calculatedFieldAliases: new Map(),
       ...overrides,
@@ -375,7 +374,12 @@ describe("buildValueQuery", () => {
         pres_TargetInstanceIds: { type: "idset", value: ["0x1", "0x2"] },
         code: { type: "string", value: "A" },
       },
-      instanceIds: { binding: "pres_TargetInstanceIds", ids: new Set(["0x1", "0x2"]) },
+      source: {
+        primaryClassName: "Schema.A",
+        only: false,
+        primaryClassAlias: "this",
+        instanceIds: { binding: "pres_TargetInstanceIds", ids: new Set(["0x1", "0x2"]) },
+      },
     });
     const projection = createProjection();
     const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x2"] });

@@ -126,7 +126,7 @@ function buildPrimaryEnumerationQuery(target: ContentTarget): ECSqlQueryDef {
   const whereClause = targetQuery.where ? `WHERE ${targetQuery.where}` : "";
   const ecsql = `
     SELECT ec_classname([${PRIMARY_CLASS_ALIAS}].[ECClassId], 's.c')
-    ${createTargetFromClause(targetQuery)}
+    ${createTargetFromClause(targetQuery.source)}
     ${whereClause}
     GROUP BY [${PRIMARY_CLASS_ALIAS}].[ECClassId]
   `;
@@ -152,7 +152,7 @@ const originalStrategy: ResolutionQueryStrategy = {
     const allBindings = { ...joinBindings, ...targetQuery.bindings };
     const ecsql = `
       SELECT GROUP_CONCAT(DISTINCT ec_classname([${PRIMARY_CLASS_ALIAS}].[ECClassId], 's.c')), ${buildClassNameColumns(classSelectors)}
-      ${createTargetFromClause(targetQuery)}
+      ${createTargetFromClause(targetQuery.source)}
       ${joins}
       ${whereClause}
       GROUP BY ${buildClassIdColumns(classSelectors)}
@@ -210,7 +210,7 @@ const rewriteStrategy: ResolutionQueryStrategy = {
       ${remainingJoins}
       INNER JOIN (
         SELECT [${firstHopAlias}].[ECInstanceId] [FirstHopInstanceId], [${PRIMARY_CLASS_ALIAS}].[ECClassId] [NearEndClassId], ${firstStepRelSelector} [FirstStepRelClassId]
-        ${createTargetFromClause(targetQuery)}
+        ${createTargetFromClause(targetQuery.source)}
         ${firstStepJoins}
         ${instanceFilterClauses}
         GROUP BY [${firstHopAlias}].[ECInstanceId], [${PRIMARY_CLASS_ALIAS}].[ECClassId], ${firstStepRelSelector}
@@ -242,7 +242,7 @@ const crossJoinStrategy: ResolutionQueryStrategy = {
     const allBindings = { ...joinBindings, ...targetQuery.bindings };
     const ecsql = `
       SELECT GROUP_CONCAT(DISTINCT ec_classname([${PRIMARY_CLASS_ALIAS}].[ECClassId], 's.c')), ${buildClassNameColumns(classSelectors)}
-      ${createTargetFromClause(targetQuery)}
+      ${createTargetFromClause(targetQuery.source)}
       ${crossJoins}
       ${whereClause}
       GROUP BY ${buildClassIdColumns(classSelectors)}
@@ -1099,7 +1099,7 @@ function buildOverlapQuery(a: ContentTarget, b: ContentTarget): ECSqlQueryDef {
   const outerQuery = buildTargetQueryParts(a);
   const innerQuery = buildTargetQueryParts(b, { primaryAlias: OVERLAP_OTHER_ALIAS });
   const outerSource = namespaceBindings({
-    sql: createTargetFromClause(outerQuery),
+    sql: createTargetFromClause(outerQuery.source),
     bindings: outerQuery.bindings ?? {},
     prefix: "outer_",
   });
@@ -1109,7 +1109,7 @@ function buildOverlapQuery(a: ContentTarget, b: ContentTarget): ECSqlQueryDef {
     prefix: "outer_",
   });
   const innerSource = namespaceBindings({
-    sql: createTargetFromClause(innerQuery),
+    sql: createTargetFromClause(innerQuery.source),
     bindings: innerQuery.bindings ?? {},
     prefix: "inner_",
   });

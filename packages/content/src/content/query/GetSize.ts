@@ -30,7 +30,7 @@ export async function getSize(props: {
       mergeMap(({ anchor: { parts } }) => {
         const reader = props.imodelAccess.createQueryReader(
           {
-            ecsql: ["SELECT COUNT(*)", createTargetFromClause(parts), parts.joins, parts.where]
+            ecsql: ["SELECT COUNT(*)", createTargetFromClause(parts.source), parts.joins, parts.where]
               .filter((fragment) => fragment)
               .join(" "),
             bindings: parts.bindings,

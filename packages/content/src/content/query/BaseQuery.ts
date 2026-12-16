@@ -61,7 +61,8 @@ type ReadonlyNonEmptyRelationshipPath = DeepReadonly<NonEmptyRelationshipPath>;
  * alias information downstream `SELECT` builders need to emit their own columns. Render the `FROM`
  * clause with `createTargetFromClause`; paged value queries render it with the page's `IdSet` instead.
  */
-export interface BaseQueryParts extends TargetQuerySource {
+export interface BaseQueryParts {
+  source: TargetQuerySource;
   /** Calculated-field and relationship-path joins. */
   joins: string;
   /** Complete WHERE clause with ANDed conditions, or undefined. */
@@ -74,7 +75,7 @@ export interface BaseQueryParts extends TargetQuerySource {
    * `ECSQL_PREFIX` (e.g. `pres_t0` / `pres_r0`). `target` locates the step's target-class table;
    * `relationship` locates the step's relationship-class table (a relationship-class property field
    * reads from it). Every entry is a related step, so `relationship` is **always** defined. Direct
-   * properties (no `related` attributes) use `primaryClassAlias`, not this map.
+   * properties (no `related` attributes) use `source.primaryClassAlias`, not this map.
    */
   relatedClassAliases: Map<string, { target: string; relationship: string }>;
   /**
@@ -1058,9 +1059,7 @@ async function buildQueryParts(props: {
     whereConditions.length > 1 ? whereConditions.map((c) => `(${c})`).join(" AND ") : whereConditions[0];
   const where = whereConditionsClause && `WHERE ${whereConditionsClause}`;
   return {
-    primaryClassSelector: targetQuery.primaryClassSelector,
-    primaryClassAlias: targetQuery.primaryClassAlias,
-    ...(targetQuery.instanceIds ? { instanceIds: targetQuery.instanceIds } : undefined),
+    source: targetQuery.source,
     joins: joinFragments.join("\n"),
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),

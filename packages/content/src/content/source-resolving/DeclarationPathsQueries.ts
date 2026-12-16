@@ -223,7 +223,7 @@ async function queryValidInstanceIds({
     {
       ecsql: `
         SELECT [${PRIMARY_CLASS_ALIAS}].[ECInstanceId], ec_classname([${PRIMARY_CLASS_ALIAS}].[ECClassId], 's.c')
-        ${createTargetFromClause(query)}
+        ${createTargetFromClause(query.source)}
       `,
       bindings: query.bindings,
     },

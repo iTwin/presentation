@@ -48,9 +48,8 @@ function createBaseQueryGroup(
     paths: [],
     cardinality: "one",
     parts: {
-      primaryClassSelector: "",
+      source: { primaryClassName: "Schema.A", only: false, primaryClassAlias: "this" },
       joins: "",
-      primaryClassAlias: "this",
       calculatedFieldAliases,
       relatedClassAliases: includeRelatedPath
         ? new Map([[relatedPathKey, { target: targetAlias, relationship: relationshipAlias }]])
@@ -245,9 +244,8 @@ describe("buildSelectProjection", () => {
       paths: [],
       cardinality: "one",
       parts: {
-        primaryClassSelector: "",
+        source: { primaryClassName: "Schema.A", only: false, primaryClassAlias: "this" },
         joins: "",
-        primaryClassAlias: "this",
         calculatedFieldAliases: new Map(),
         relatedClassAliases: new Map([
           [

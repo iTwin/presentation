@@ -123,7 +123,7 @@ export async function buildDistinctValuesQuery(props: {
 
   const navigationTargetClassName = field.type.kind === "navigation" ? field.type.targetClassName : undefined;
   const innerSelector = navigationTargetClassName ? `${resolved.selector}.[Id] AS [id]` : resolved.selector;
-  const innerEcsql = `SELECT DISTINCT ${innerSelector} ${createTargetFromClause(parts)} ${parts.joins}${parts.where ? ` ${parts.where}` : ""}`;
+  const innerEcsql = `SELECT DISTINCT ${innerSelector} ${createTargetFromClause(parts.source)} ${parts.joins}${parts.where ? ` ${parts.where}` : ""}`;
 
   if (!navigationTargetClassName) {
     return { ecsql: innerEcsql, ...(Object.keys(bindings).length > 0 ? { bindings } : undefined) };

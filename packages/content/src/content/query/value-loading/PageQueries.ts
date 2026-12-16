@@ -56,7 +56,7 @@ export function buildAnchorPageQuery(props: { plan: SourcePlan; cursor?: Cursor 
   mergeBindings(bindings, projection.bindings);
   const inner = selectFragments({
     select: projection.clauses.select,
-    from: createTargetFromClause(baseQuery.parts),
+    from: createTargetFromClause(baseQuery.parts.source),
     joins: [baseQuery.parts.joins],
     where: baseQuery.parts.where,
   });
@@ -96,7 +96,7 @@ export function buildKeyStreamQuery(props: {
     mergeBindings(branchBindings, plan.anchor.keyProjection.bindings);
     const branchSql = selectFragments({
       select: plan.anchor.keyProjection.clauses.select,
-      from: createTargetFromClause(plan.anchor.baseQuery.parts),
+      from: createTargetFromClause(plan.anchor.baseQuery.parts.source),
       joins: [plan.anchor.baseQuery.parts.joins],
       where: plan.anchor.baseQuery.parts.where,
     });
@@ -130,7 +130,7 @@ export function buildValueQuery(props: {
   const { baseQuery, projection, pageIds } = props;
   const { parts } = baseQuery;
   // Explicit-ID targets already start from their own `IdSet`; narrowing it to the page avoids a second one.
-  const idSetBinding = parts.instanceIds?.binding ?? `${ECSQL_PREFIX}page_ids`;
+  const idSetBinding = parts.source.instanceIds?.binding ?? `${ECSQL_PREFIX}page_ids`;
   const bindings: Record<string, ECSqlBinding> = {};
   mergeBindings(bindings, parts.bindings);
   mergeBindings(bindings, projection.bindings);
@@ -138,7 +138,7 @@ export function buildValueQuery(props: {
   return {
     ecsql: selectFragments({
       select: projection.clauses.select,
-      from: createTargetFromClause(parts, idSetBinding),
+      from: createTargetFromClause(parts.source, idSetBinding),
       joins: [parts.joins],
       where: parts.where,
     }),

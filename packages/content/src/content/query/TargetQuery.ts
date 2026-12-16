@@ -23,8 +23,9 @@ interface BuildTargetQueryPartsOptions {
 
 /** Where a target-scoped query reads its primary instances from. Render it with {@link createTargetFromClause}. */
 export interface TargetQuerySource {
-  /** `[ONLY ]<class>` selector of the primary class. */
-  primaryClassSelector: string;
+  primaryClassName: EC.FullClassNameDotNotation;
+  /** Exclude subclasses when selecting the primary class. */
+  only: boolean;
   /** Alias of the primary class. */
   primaryClassAlias: string;
   /** The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs. */
@@ -42,12 +43,15 @@ export interface TargetQuerySource {
 export function buildTargetQueryParts(
   target: ContentTarget,
   options: BuildTargetQueryPartsOptions = {},
-): TargetQuerySource & { where?: string; bindings?: Record<string, ECSqlBinding> } {
+): { source: TargetQuerySource; where?: string; bindings?: Record<string, ECSqlBinding> } {
   const primaryClassAlias = options.primaryAlias ?? PRIMARY_CLASS_ALIAS;
-  const primaryClassSelector = `${options.polymorphic === false ? "ONLY " : ""}${ECSql.createClassSelector(options.primaryClassName ?? target.primaryClass)}`;
+  const source: TargetQuerySource = {
+    primaryClassName: options.primaryClassName ?? target.primaryClass,
+    only: options.polymorphic === false,
+    primaryClassAlias,
+  };
 
   const bindings: Record<string, ECSqlBinding> = {};
-  let instanceIds: TargetQuerySource["instanceIds"];
   let where: string | undefined;
 
   if (target.instanceIds) {
@@ -55,7 +59,7 @@ export function buildTargetQueryParts(
       primaryClassAlias === PRIMARY_CLASS_ALIAS
         ? TARGET_FILTER_JOIN_ALIAS
         : `${TARGET_FILTER_JOIN_ALIAS}_${primaryClassAlias}`;
-    instanceIds = { binding, ids: new Set(target.instanceIds) };
+    source.instanceIds = { binding, ids: new Set(target.instanceIds) };
     mergeBindings(bindings, { [binding]: { type: "idset", value: target.instanceIds } });
   }
 
@@ -70,9 +74,7 @@ export function buildTargetQueryParts(
   }
 
   return {
-    primaryClassSelector,
-    primaryClassAlias,
-    ...(instanceIds ? { instanceIds } : undefined),
+    source,
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
   };
@@ -86,7 +88,7 @@ export function createTargetFromClause(
   source: TargetQuerySource,
   idSetBinding: string | undefined = source.instanceIds?.binding,
 ): string {
-  const primary = `${source.primaryClassSelector} [${source.primaryClassAlias}]`;
+  const primary = `${source.only ? "ONLY " : ""}${ECSql.createClassSelector(source.primaryClassName)} [${source.primaryClassAlias}]`;
   if (!idSetBinding) {
     return `FROM ${primary}`;
   }
