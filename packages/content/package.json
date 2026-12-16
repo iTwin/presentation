@@ -1,7 +1,6 @@
 {
   "name": "@itwin/presentation-content",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.0.1",
   "description": "A package for loading property content from iTwin.js iModels.",
   "license": "MIT",
   "author": {
