@@ -1,0 +1,189 @@
+/*---------------------------------------------------------------------------------------------
+ * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+ * See LICENSE.md in the project root for license terms and full copyright notice.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Variant 15 — StrataKit Native (Per-iModel)
+ * Strict per-iModel separation: properties from different iModels are never merged.
+ * Uses StrataKit-themed MUI List + ListItemButton for the iModel Context Switcher
+ * and StrataKit Tree inside the elements selector popover. Pure --stratakit-* tokens only.
+ */
+
+.pi7-switcher {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi7-switcher--compact {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-400);
+}
+
+.pi7-switcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) var(--stratakit-space-300) var(--stratakit-space-50) var(--stratakit-space-400);
+}
+
+.pi7-switcher-list {
+  padding-inline: 0;
+  padding-bottom: var(--stratakit-space-50);
+}
+
+.pi7-switcher-item {
+  width: 100%;
+  padding: var(--stratakit-space-100) var(--stratakit-space-400);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.pi7-switcher-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.pi7-switcher-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.pi7-switcher-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pi7-switcher-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex-shrink: 0;
+}
+
+.pi7-role-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.pi7-switcher-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Header Bar & Provenance Strip */
+.pi7-return-btn {
+  min-width: 0;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+
+.pi7-active-imodel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  min-width: 0;
+}
+
+.pi7-roster-trigger-btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+}
+
+.pi7-imodel-provenance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+/* StrataKit Tree Elements Dropdown Popover */
+.pi7-roster-popover {
+  display: flex;
+  flex-direction: column;
+  width: min(320px, 85vw);
+  max-height: 360px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+}
+
+.pi7-roster-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  min-width: 0;
+}
+
+.pi7-roster-head-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+  flex: 1 1 0;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi7-roster-tree-wrap {
+  padding: var(--stratakit-space-50) 0;
+  min-width: 0;
+}
+
+.pi7-roster-tree {
+  background: transparent;
+  overflow: visible;
+  min-width: 0;
+}
+
+.pi7-roster-tree-item {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.pi7-roster-class-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: var(--stratakit-space-150);
+  box-sizing: border-box;
+}
+
+.pi7-roster-element-label {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: var(--stratakit-space-150);
+  box-sizing: border-box;
+}

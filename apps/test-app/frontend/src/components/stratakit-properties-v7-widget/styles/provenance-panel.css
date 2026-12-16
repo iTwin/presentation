@@ -1,0 +1,191 @@
+/*---------------------------------------------------------------------------------------------
+ * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+ * See LICENSE.md in the project root for license terms and full copyright notice.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Variant 14 — StrataKit Native + Provenance (built on top of Variant 13)
+ * Pure --stratakit-* tokens; adds:
+ * 1. Named interactive iModel scope Chips (no 3+ iModel name collapse)
+ * 2. Named text+icon provenance Badges on distinct-value rows (replaces ambiguous dots)
+ * 3. Single-iModel attribution on partial uniform properties & Accordion headers
+ * 4. 1-click Element Roster Popover + subtly visible Select Matching affordance
+ */
+
+/* Interactive iModel Scope Chips (Strata Rule 1: Chips filter, Badges show status) */
+.pi6-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+}
+
+.pi6-scope-chip {
+  max-width: 100%;
+}
+
+.pi6-scope-chip--linked {
+  border-color: var(--stratakit-color-border-info-muted) !important;
+}
+
+/* Element Roster Trigger Button on "N elements" */
+.pi6-roster-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  margin-inline-start: calc(var(--stratakit-space-100) * -1);
+  border-radius: var(--stratakit-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-primary);
+  cursor: pointer;
+}
+
+.pi6-roster-trigger:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi6-roster-trigger:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: -1px;
+}
+
+/* Element Roster Popover Content */
+.pi6-roster-popover {
+  width: 280px;
+  max-width: calc(100vw - var(--stratakit-space-400));
+  max-height: 320px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-150);
+  background: var(--stratakit-color-bg-elevation-base);
+}
+
+.pi6-roster-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+}
+
+.pi6-roster-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.pi6-roster-group-head .pi5-badge-content {
+  max-width: 175px;
+}
+
+.pi6-roster-group-scope {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  color: var(--stratakit-color-text-accent-strong);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pi6-roster-group-scope:hover {
+  text-decoration: underline;
+}
+
+.pi6-roster-item {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  width: 100%;
+  min-width: 0;
+}
+
+.pi6-roster-item > :last-child {
+  flex-shrink: 0;
+}
+
+.pi6-roster-item-btn {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  border-radius: var(--stratakit-radius-sm);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi6-roster-item-btn > * {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+}
+
+.pi6-roster-item-btn:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+/* Accordion Summary with optional Single-iModel Provenance Badge */
+.pi6-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  width: 100%;
+  min-width: 0;
+  padding-inline-end: var(--stratakit-space-100);
+}
+
+/* Distinct-Value Row with Named Provenance Badge + Discoverable Select Matching */
+.pi6-dist-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.pi6-source-badge-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  max-width: 120px;
+}
+
+.pi6-source-badge-inner > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Keep Rhino "Select matching" subtly visible at rest (H6 / STRIDE R) */
+.pi6-dist-select {
+  opacity: 0.55;
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-secondary);
+  transition:
+    opacity 120ms ease,
+    color 120ms ease;
+}
+
+.pi5-dist-row:hover .pi6-dist-select,
+.pi5-dist-row:focus-within .pi6-dist-select,
+.pi6-dist-select:hover,
+.pi6-dist-select:focus-visible {
+  opacity: 1;
+  color: var(--stratakit-color-icon-accent-base);
+}

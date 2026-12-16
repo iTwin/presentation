@@ -117,8 +117,13 @@ export function App() {
         return;
       }
 
-      if (args.source === "Tool") {
-        // selection originated from the viewport - don't change what it's displaying by zooming in
+      if (
+        args.source === "Tool" ||
+        args.source === "StrataKitPropertiesV7Widget" ||
+        args.source === "StrataKitPropertiesV10Widget" ||
+        args.level !== 0
+      ) {
+        // selection originated from the viewport or a sub-level drill-in - don't change what the viewport displays
         return;
       }
 
@@ -182,7 +187,9 @@ export function App() {
               onChange={onPersistSettingsValueChange}
             />
           </div>
-          {state.imodel ? <IModelComponents imodel={state.imodel} rulesetId={state.rulesetId} /> : null}
+          {state.imodel ? (
+            <IModelComponents imodel={state.imodel} imodelPath={state.imodelPath} rulesetId={state.rulesetId} />
+          ) : null}
         </div>
       </UnifiedSelectionContextProvider>
     </ThemeProvider>
@@ -239,11 +246,12 @@ function useAppState(): [State, (produceState: (prev: State) => State) => void] 
 
 interface IModelComponentsProps {
   imodel: IModelConnection;
+  imodelPath?: string;
   rulesetId?: string;
 }
 
 function IModelComponents(props: IModelComponentsProps) {
-  const { imodel, rulesetId } = props;
+  const { imodel, imodelPath, rulesetId } = props;
 
   const activeSelectionScope = useRef<SelectionScope>("element");
 
@@ -263,6 +271,7 @@ function IModelComponents(props: IModelComponentsProps) {
             content: (
               <ViewportContentControl
                 imodel={imodel}
+                imodelPath={imodelPath}
                 onSelectionScopeChanged={(scope) => (activeSelectionScope.current = scope)}
               />
             ),
@@ -343,7 +352,7 @@ function IModelComponents(props: IModelComponentsProps) {
     return () => {
       UiFramework.frontstages.clearFrontstages();
     };
-  }, [imodel, rulesetId]);
+  }, [imodel, imodelPath, rulesetId]);
 
   useEffect(
     () =>

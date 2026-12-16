@@ -1,0 +1,709 @@
+/*---------------------------------------------------------------------------------------------
+ * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+ * See LICENSE.md in the project root for license terms and full copyright notice.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Variant 13 — StrataKit Native PropertiesPanel
+ * Follows StrataKit guidelines/structures/properties-panel.md & Strata-UX-Rules.md:
+ * - Tokens only (--stratakit-*), no hardcoded font-sizes or colors
+ * - Flat 2-column aligned <label | value> rows with var(--stratakit-space-400) inset
+ * - Equal body-sm visual rhythm (muted secondary labels, primary values, zero value boxes)
+ * - Native StrataKit Accordion groups with right-edge chevron marker
+ */
+
+.pi5-root {
+  container-type: inline-size;
+  container-name: pi5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: var(--stratakit-color-bg-elevation-base);
+  color: var(--stratakit-color-text-neutral-primary);
+  overflow: hidden;
+  position: relative;
+}
+
+.pi5-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Return Bar (Ancestor / Nav Link / Subset Drill-In) ───────────────── */
+
+.pi5-return-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-400);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi5-return-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  margin-inline-start: calc(var(--stratakit-space-100) * -1);
+  border-radius: var(--stratakit-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-accent-strong);
+  cursor: pointer;
+  min-width: 0;
+}
+
+.pi5-return-btn:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi5-return-btn:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: -1px;
+}
+
+.pi5-return-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex-shrink: 0;
+}
+
+.pi5-muted {
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi5-tertiary {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi5-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* ── Header (Identity + Provenance + Scope + Hierarchy) ───────────────── */
+
+.pi5-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-150);
+  padding: var(--stratakit-space-200) var(--stratakit-space-400);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-base);
+}
+
+.pi5-identity-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-200);
+  min-width: 0;
+}
+
+.pi5-identity-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pi5-title {
+  margin: 0;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-identity-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pi5-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.pi5-badge-content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  max-width: 220px;
+}
+
+.pi5-badge-content > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi5-badge-role {
+  opacity: 0.78;
+  padding-inline-start: var(--stratakit-space-50);
+  border-inline-start: 1px solid currentColor;
+}
+
+.pi5-scope-row {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-150);
+}
+
+.pi5-scope-select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Inline Hierarchy Toggle & Indented List */
+.pi5-hierarchy-trigger {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  margin-inline-start: calc(var(--stratakit-space-100) * -1);
+  border-radius: var(--stratakit-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-secondary);
+  cursor: pointer;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.pi5-hierarchy-trigger:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-hierarchy-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--stratakit-space-100) 0 0;
+  border-top: 1px solid var(--stratakit-color-border-neutral-muted);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.pi5-hierarchy-item {
+  --pi5-depth: 0;
+  padding-inline-start: calc(min(var(--pi5-depth), 5) * var(--stratakit-space-200));
+}
+
+.pi5-hierarchy-btn {
+  appearance: none;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: var(--stratakit-radius-sm);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-hierarchy-btn:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi5-hierarchy-current {
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  border-radius: var(--stratakit-radius-sm);
+  background: var(--stratakit-color-bg-accent-muted);
+  color: var(--stratakit-color-text-accent-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+}
+
+/* ── Utility Bar (Search + Hide Empty + More Menu) ────────────────────── */
+
+.pi5-utility-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-150) var(--stratakit-space-400);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-base);
+}
+
+.pi5-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pi5-search-count {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+  padding-inline-end: var(--stratakit-space-50);
+}
+
+/* ── Scrollable Accordion Body (StrataKit PropertiesPanel Rhythm) ─────── */
+
+.pi5-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pi5-accordion {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  margin: 0 !important;
+}
+
+.pi5-accordion::before {
+  display: none !important;
+}
+
+.pi5-accordion-summary {
+  padding-inline: var(--stratakit-space-400) !important;
+  padding-block: var(--stratakit-space-50) !important;
+  min-height: 0 !important;
+}
+
+.pi5-accordion-title {
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-accordion-details {
+  padding: var(--stratakit-space-100) 0 var(--stratakit-space-300) !important;
+}
+
+/* Subcategory inside an Accordion Group */
+.pi5-subcategory {
+  margin-top: var(--stratakit-space-200);
+  padding-top: var(--stratakit-space-150);
+  border-top: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi5-subcategory-title {
+  padding: 0 var(--stratakit-space-400) var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+/* ── Textbook StrataKit 2-Column Aligned Property Rows ────────────────── */
+
+.pi5-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.pi5-row {
+  --pi5-row-depth: 0;
+  display: grid;
+  grid-template-columns: minmax(112px, 38%) minmax(0, 1fr);
+  column-gap: var(--stratakit-space-300);
+  align-items: baseline;
+  padding-block: var(--stratakit-space-100);
+  padding-inline-start: calc(var(--stratakit-space-400) + var(--pi5-row-depth) * var(--stratakit-space-300));
+  padding-inline-end: var(--stratakit-space-400);
+  transition: background-color 120ms ease;
+}
+
+/* Field-by-field Struct Group (avoids grouping whole struct blobs by value) */
+.pi5-struct-group {
+  --pi5-struct-depth: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pi5-struct-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  padding-block: var(--stratakit-space-100);
+  padding-inline-start: calc(var(--stratakit-space-400) + var(--pi5-struct-depth) * var(--stratakit-space-300));
+  padding-inline-end: var(--stratakit-space-400);
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi5-struct-toggle:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-struct-toggle-label {
+  color: var(--stratakit-color-text-neutral-primary);
+  font-weight: 500;
+}
+
+.pi5-struct-children {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.pi5-struct-children::before {
+  content: "";
+  position: absolute;
+  top: var(--stratakit-space-50);
+  bottom: var(--stratakit-space-100);
+  inset-inline-start: calc(
+    var(--stratakit-space-400) + var(--pi5-struct-depth) * var(--stratakit-space-300) + var(--stratakit-space-100)
+  );
+  width: 1px;
+  background: var(--stratakit-color-border-neutral-muted);
+  pointer-events: none;
+}
+
+.pi5-row:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+@container pi5 (max-width: 300px) {
+  .pi5-row {
+    grid-template-columns: minmax(92px, 40%) minmax(0, 1fr);
+    column-gap: var(--stratakit-space-200);
+  }
+}
+
+.pi5-label-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+}
+
+.pi5-label {
+  color: var(--stratakit-color-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi5-origin-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  color: var(--stratakit-color-text-neutral-tertiary);
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+}
+
+.pi5-origin-link--linked {
+  color: var(--stratakit-color-text-info-base);
+}
+
+.pi5-origin-link:hover {
+  text-decoration: underline;
+}
+
+.pi5-value-col {
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+}
+
+.pi5-value-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pi5-row:hover .pi3-copy-btn,
+.pi5-row:focus-within .pi3-copy-btn {
+  opacity: 1;
+}
+
+/* ── Flat Box-Free Value Renderers ────────────────────────────────────── */
+
+.pi5-val-text {
+  color: var(--stratakit-color-text-neutral-primary);
+  word-break: break-word;
+}
+
+.pi5-val-text--multiline {
+  white-space: pre-line;
+  display: block;
+}
+
+.pi5-val-mono {
+  color: var(--stratakit-color-text-neutral-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.pi5-val-empty {
+  color: var(--stratakit-color-text-neutral-disabled);
+}
+
+.pi5-val-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-primary);
+  max-width: 100%;
+}
+
+.pi5-val-coords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--stratakit-space-50) var(--stratakit-space-200);
+}
+
+.pi5-coord-pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--stratakit-space-50);
+}
+
+.pi5-nav-link {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-accent-strong);
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+}
+
+.pi5-nav-link:hover {
+  text-decoration: underline;
+}
+
+.pi5-nav-link:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 2px;
+  border-radius: var(--stratakit-radius-sm);
+}
+
+.pi5-nav-link-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-accent-base);
+}
+
+.pi5-nav-link--linked .pi5-nav-link-icon {
+  color: var(--stratakit-color-icon-info-base);
+}
+
+.pi5-struct {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  padding-inline-start: var(--stratakit-space-200);
+  border-inline-start: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi5-struct-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+}
+
+.pi5-array-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+}
+
+.pi5-array-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+/* ── Flat Distinct-Value Breakdown (Multi-Select, No Heavy Boxes) ─────── */
+
+.pi5-dist-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+}
+
+.pi5-dist-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.pi5-dist-row {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.pi5-dist-trigger {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+  border-radius: var(--stratakit-radius-sm);
+}
+
+.pi5-dist-trigger:hover {
+  color: var(--stratakit-color-text-accent-strong);
+}
+
+.pi5-dist-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi5-dist-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-shrink: 0;
+}
+
+.pi5-dot {
+  width: var(--stratakit-space-100);
+  height: var(--stratakit-space-100);
+  border-radius: var(--stratakit-radius-round);
+  background: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.pi5-dot--linked {
+  background: var(--stratakit-color-icon-info-base);
+}
+
+.pi5-dist-select {
+  opacity: 0;
+  flex-shrink: 0;
+  transition: opacity 120ms ease;
+}
+
+.pi5-dist-row:hover .pi5-dist-select,
+.pi5-dist-row:focus-within .pi5-dist-select {
+  opacity: 1;
+}
+
+.pi5-dist-members {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-50) 0 var(--stratakit-space-100) var(--stratakit-space-300);
+  border-inline-start: 1px solid var(--stratakit-color-border-neutral-muted);
+  margin-inline-start: var(--stratakit-space-100);
+}
+
+.pi5-dist-member {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  border-radius: var(--stratakit-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi5-dist-member:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi5-dist-member-imodel--linked {
+  color: var(--stratakit-color-text-info-base);
+}
+
+/* Progressive Empty Disclosure */
+.pi5-empty-disclosure {
+  padding-top: var(--stratakit-space-100);
+}
+
+.pi5-empty-toggle {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: var(--stratakit-space-50) var(--stratakit-space-400);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-secondary);
+  cursor: pointer;
+}
+
+.pi5-struct-children > .pi5-empty-disclosure > .pi5-empty-toggle {
+  padding-inline-start: calc(var(--stratakit-space-400) + (var(--pi5-struct-depth) + 1) * var(--stratakit-space-300));
+}
+
+.pi5-empty-toggle:hover {
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+/* ── Empty / Error / Loading States ───────────────────────────────────── */
+
+.pi5-state {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--stratakit-space-200);
+  padding: var(--stratakit-space-400);
+}
+
+.pi5-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-200);
+  padding: var(--stratakit-space-400);
+}

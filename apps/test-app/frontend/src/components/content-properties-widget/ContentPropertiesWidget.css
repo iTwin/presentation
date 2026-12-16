@@ -4,15 +4,46 @@
 *--------------------------------------------------------------------------------------------*/
 
 .ContentPropertiesWidget {
-  padding: 5px;
+  padding: var(--stratakit-space-100);
   display: flex;
   flex-direction: column;
+  gap: var(--stratakit-space-100);
   width: 100%;
   height: 100%;
   box-sizing: border-box;
+  background: var(--stratakit-color-bg-page-base);
 }
 
-.ContentPropertiesWidget > .ContentContainer {
+.ContentPropertiesWidget-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-150);
+  padding-bottom: var(--stratakit-space-100);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  flex-shrink: 0;
+}
+
+.ContentPropertiesWidget-title {
+  font-weight: 600;
+  color: var(--stratakit-color-text-neutral-primary);
+  white-space: nowrap;
+}
+
+.ContentPropertiesWidget-modeSelect {
+  min-width: 0;
+  max-width: 300px;
+}
+
+.MultiIModelView {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--stratakit-space-100);
+}
+
+.ContentContainer {
   flex: 1;
   min-height: 0;
 }
@@ -20,6 +51,128 @@
 .ContentPropertiesWidget-message {
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--stratakit-space-150);
   height: 100%;
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+/* Source provenance header */
+
+.IModelSourceHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-150);
+  border-radius: var(--stratakit-radius-sm);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-base);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.IModelSourceHeader--compact {
+  padding: var(--stratakit-space-50) var(--stratakit-space-150);
+}
+
+.IModelSourceHeader-icon {
+  flex-shrink: 0;
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.IModelSourceHeader-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+/* 5. Overview → Drill-down */
+
+.OverviewHeader {
+  padding: var(--stratakit-space-100) var(--stratakit-space-150);
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.OverviewCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-150);
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.OverviewCard {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  background: var(--stratakit-color-bg-elevation-base);
+  padding-right: var(--stratakit-space-100);
+  overflow: hidden;
+}
+
+.OverviewCard:hover {
+  border-color: var(--stratakit-color-border-neutral-base);
+}
+
+.OverviewCard-main {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: var(--stratakit-space-150) var(--stratakit-space-200);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+}
+
+.OverviewCard-main:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.OverviewCard-top {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  min-width: 0;
+}
+
+.OverviewCard-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.OverviewCard-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+}
+
+.OverviewCard-subtitle {
+  color: var(--stratakit-color-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.OverviewCard-chevron {
+  flex-shrink: 0;
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.DrilldownBar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }

@@ -11,7 +11,7 @@ import { createRoot } from "react-dom/client";
 import { UiFramework } from "@itwin/appui-react";
 import { Logger, LogLevel, ProcessDetector } from "@itwin/core-bentley";
 import { BentleyCloudRpcManager } from "@itwin/core-common";
-import { IModelApp, IModelConnection } from "@itwin/core-frontend";
+import { IModelApp, IModelConnection, MultiIModelSelectionTool } from "@itwin/core-frontend";
 import { ITwinLocalization } from "@itwin/core-i18n";
 // __PUBLISH_EXTRACT_START__ Presentation.Frontend.Imports
 import {
@@ -59,6 +59,8 @@ async function initializeApp() {
     UiFramework.initialize(),
     IModelApp.quantityFormatter.setActiveUnitSystem("metric"),
   ]);
+  // allow selecting elements in both, primary and linked, iModels
+  IModelApp.toolAdmin.defaultToolId = MultiIModelSelectionTool.toolId;
 }
 
 /**

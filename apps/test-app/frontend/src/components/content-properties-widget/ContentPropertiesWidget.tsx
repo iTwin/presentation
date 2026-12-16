@@ -5,161 +5,206 @@
 
 import "./ContentPropertiesWidget.css";
 
-import { useEffect, useMemo, useState } from "react";
-import { useResizeDetector } from "react-resize-detector";
-import { Orientation, PropertyDataChangeEvent, VirtualizedPropertyGridWithDataProvider } from "@itwin/components-react";
-import { BeEvent } from "@itwin/core-bentley";
-import { IModelApp } from "@itwin/core-frontend";
-import { useUnifiedSelectionContent } from "@itwin/presentation-content-react";
-import {
-  createECSchemaProvider,
-  createECSqlQueryExecutor,
-  createIModelKey,
-  registerTxnListeners,
-} from "@itwin/presentation-core-interop";
+import { useEffect, useState } from "react";
+import { IModelApp, IModelConnection } from "@itwin/core-frontend";
+import { createIModelKey } from "@itwin/presentation-core-interop";
+import { Selectables } from "@itwin/unified-selection";
 import { useUnifiedSelectionContext } from "@itwin/unified-selection-react";
-import { Button, CircularProgress, Stack, Typography } from "@mui/material";
-import { createPropertyData } from "./TransformToPropertyRecord";
+import { NativeSelect, Typography } from "@mui/material";
+import { StrataKitPropertiesV7Widget } from "../stratakit-properties-v7-widget/StrataKitPropertiesV7Widget";
+import { StrataKitPropertiesV10Widget } from "../stratakit-properties-v10-widget/StrataKitPropertiesV10Widget";
+import { Message } from "./MultiIModelPropertiesShared";
+import { OverviewDrilldownProperties } from "./MultiIModelPropertyViews";
 
-import type { IPropertyDataProvider, PropertyData } from "@itwin/components-react";
-import type { IModelConnection } from "@itwin/core-frontend";
-import type { Content } from "@itwin/presentation-content-react";
+import type { SelectionStorage } from "@itwin/unified-selection";
+import type { SelectedIModelInfo } from "./MultiIModelPropertiesShared";
+
+type MultiIModelLayoutMode = "overview-drilldown" | "stratakit-v7" | "stratakit-v10";
+
+const LAYOUT_MODES: Array<{ id: MultiIModelLayoutMode; label: string }> = [
+  { id: "overview-drilldown", label: "5. Overview → Drill-down (VPG)" },
+  { id: "stratakit-v7", label: "15. StrataKit Native (Per-iModel)" },
+  { id: "stratakit-v10", label: "18. Blank-Canvas v2 (Per-iModel + Class Groups)" },
+];
 
 /**
- * Properties widget backed by `useUnifiedSelectionContent` from `@itwin/presentation-content-react`. Loads content
- * of the selected instances and renders it with the `PropertyGrid` component.
+ * Properties widget backed by `useUnifiedSelectionContent` from `@itwin/presentation-content-react`.
+ * Includes a live layout switcher to compare multiple multi-iModel UX approaches against the same selection.
  */
-export function ContentPropertiesWidget({ imodel }: { imodel: IModelConnection }) {
+export function ContentPropertiesWidget({ imodel: primaryIModel }: { imodel: IModelConnection }) {
   const unifiedSelectionContext = useUnifiedSelectionContext();
   if (!unifiedSelectionContext) {
     throw new Error("Unified selection context is not available");
   }
 
-  const imodelAccess = useMemo(
-    () => ({
-      ...createECSqlQueryExecutor(imodel),
-      ...createECSchemaProvider(imodel),
-      imodelKey: createIModelKey(imodel),
-    }),
-    [imodel],
-  );
-  const [imodelChanged] = useState(() => new BeEvent<() => void>());
-  useEffect(() => {
-    if (imodel.isBriefcaseConnection()) {
-      return registerTxnListeners(imodel.txns, () => imodelChanged.raiseEvent());
-    }
-    return undefined;
-  }, [imodel, imodelChanged]);
-
-  const { content, error, reload, isOverLimit, selectedInstancesCount } = useUnifiedSelectionContent({
-    imodelAccess,
-    imodelChanged,
-    selectionStorage: unifiedSelectionContext.storage,
-  });
-  const propertyData = usePropertyData(content);
-  const loadingError = error ?? propertyData.error;
-
-  const [dataProvider] = useState(() => new ContentPropertyDataProvider());
-  useEffect(() => {
-    if (propertyData.data) {
-      dataProvider.setData(propertyData.data);
-    }
-  }, [dataProvider, propertyData.data]);
-
-  const { width, height, ref } = useResizeDetector();
+  const [mode, setMode] = useState<MultiIModelLayoutMode>("stratakit-v10");
+  const { selectedIModels, lastChangedKey } = useSelectedIModels(unifiedSelectionContext.storage, primaryIModel);
 
   return (
     <div className="ContentPropertiesWidget">
-      <Typography>Properties (presentation-content)</Typography>
-      <div ref={ref} className="ContentContainer">
-        {(() => {
-          if (isOverLimit) {
-            return (
-              <Message>
-                {IModelApp.localization.getLocalizedString("Sample:property-grid.too-many-elements-selected")}
-              </Message>
-            );
-          }
-          if (loadingError !== undefined) {
-            return (
-              <Message>
-                <Typography color="error">{getErrorMessage(loadingError)}</Typography>
-                <Button onClick={reload}>Reload</Button>
-              </Message>
-            );
-          }
-          if (selectedInstancesCount === 0) {
-            return (
-              <Message>
-                {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
-              </Message>
-            );
-          }
-          if (!propertyData.data || !width || !height) {
-            return (
-              <Message>
-                <CircularProgress size={24} />
-              </Message>
-            );
-          }
-          return (
-            <VirtualizedPropertyGridWithDataProvider
-              width={width}
-              height={height}
-              dataProvider={dataProvider}
-              orientation={Orientation.Horizontal}
-              horizontalOrientationMinWidth={500}
-              editorSystem="new"
-            />
-          );
-        })()}
+      <div className="ContentPropertiesWidget-header">
+        <Typography variant="body-sm" className="ContentPropertiesWidget-title">
+          Properties
+        </Typography>
+        <NativeSelect
+          size="small"
+          value={mode}
+          onChange={(e) => setMode(e.target.value as MultiIModelLayoutMode)}
+          className="ContentPropertiesWidget-modeSelect"
+          inputProps={{ "aria-label": "Multi-iModel UI approach" }}
+        >
+          {LAYOUT_MODES.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}
+            </option>
+          ))}
+        </NativeSelect>
       </div>
+
+      {mode === "stratakit-v7" ? (
+        <div className="ContentContainer">
+          <StrataKitPropertiesV7Widget imodel={primaryIModel} />
+        </div>
+      ) : mode === "stratakit-v10" ? (
+        <div className="ContentContainer">
+          <StrataKitPropertiesV10Widget imodel={primaryIModel} />
+        </div>
+      ) : selectedIModels.length === 0 ? (
+        <div className="ContentContainer">
+          <Message>
+            <Typography variant="body-sm">
+              {IModelApp.localization.getLocalizedString("Sample:property-grid.no-elements-selected")}
+            </Typography>
+          </Message>
+        </div>
+      ) : (
+        <OverviewDrilldownProperties
+          selectedIModels={selectedIModels}
+          lastChangedKey={lastChangedKey}
+          selectionStorage={unifiedSelectionContext.storage}
+        />
+      )}
     </div>
   );
 }
 
-function Message({ children }: { children: React.ReactNode }) {
-  return <Stack className="ContentPropertiesWidget-message">{children}</Stack>;
-}
+/**
+ * Tracks every open iModel in the selected viewport that currently has selected instances, along with
+ * the key of the most recently modified iModel selection.
+ */
+export function useSelectedIModels(selectionStorage: SelectionStorage, primaryIModel: IModelConnection) {
+  const [state, setState] = useState<{ selectedIModels: SelectedIModelInfo[]; lastChangedKey?: string }>(() => ({
+    selectedIModels: collectSelectedIModels(selectionStorage, primaryIModel),
+  }));
 
-/** Maps loaded content to `PropertyData`, keeping the previous data while mapping new content of the same targets. */
-function usePropertyData(content: Content | undefined) {
-  const [state, setState] = useState<{ data?: PropertyData; error?: unknown }>({});
   useEffect(() => {
-    if (!content) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setState({});
-      return undefined;
-    }
-    let cancelled = false;
-    createPropertyData(content).then(
-      (data) => !cancelled && setState({ data }),
-      (error: unknown) => !cancelled && setState({ error }),
-    );
-    return () => {
-      cancelled = true;
+    const refresh = (changedKey?: string) => {
+      const next = collectSelectedIModels(selectionStorage, primaryIModel);
+      setState((prev) => ({
+        selectedIModels: next,
+        lastChangedKey:
+          changedKey && next.some((x) => x.key === changedKey)
+            ? changedKey
+            : prev.lastChangedKey && next.some((x) => x.key === prev.lastChangedKey)
+              ? prev.lastChangedKey
+              : next[0]?.key,
+      }));
     };
-  }, [content]);
-  return content ? state : {};
+
+    refresh();
+
+    let disposeViewportListeners: (() => void) | undefined;
+    const bindViewport = () => {
+      disposeViewportListeners?.();
+      const vp = IModelApp.viewManager.selectedView;
+      if (!vp) {
+        disposeViewportListeners = undefined;
+        return;
+      }
+      const cleanups: Array<() => void> = [];
+      const bindRefs = () => {
+        const refs = vp.view.iModelRefs;
+        if (refs.isSpatial) {
+          cleanups.push(
+            refs.onLinked.addListener(() => refresh()),
+            refs.onUnlinked.addListener(() => refresh()),
+          );
+        }
+      };
+      bindRefs();
+      cleanups.push(
+        vp.onChangeView.addListener(() => {
+          bindViewport();
+          refresh();
+        }),
+      );
+      disposeViewportListeners = () => cleanups.forEach((fn) => fn());
+    };
+
+    bindViewport();
+    const removeSelectionListener = selectionStorage.selectionChangeEvent.addListener((args) => {
+      // When top-level (level 0) selection changes on one iModel, clear any stale sub-level drill-in on other iModels.
+      if (args.level === 0) {
+        const view = IModelApp.viewManager.selectedView?.view;
+        const viewIModels = view ? Array.from(view.iModelRefs.iModels) : [primaryIModel];
+        for (const imodel of viewIModels) {
+          if (imodel.isClosed) {
+            continue;
+          }
+          const key = createIModelKey(imodel);
+          if (key !== args.imodelKey && selectionStorage.getSelectionLevels({ imodelKey: key }).some((l) => l > 0)) {
+            selectionStorage.clearSelection({ imodelKey: key, level: 1, source: "ContentPropertiesWidget" });
+          }
+        }
+      }
+      refresh(args.imodelKey);
+    });
+    const removeViewportListener = IModelApp.viewManager.onSelectedViewportChanged.addListener(() => {
+      bindViewport();
+      refresh();
+    });
+    const removeCloseListener = IModelConnection.onClose.addListener(() => refresh());
+
+    return () => {
+      disposeViewportListeners?.();
+      removeSelectionListener();
+      removeViewportListener();
+      removeCloseListener();
+    };
+  }, [selectionStorage, primaryIModel]);
+
+  return state;
 }
 
-class ContentPropertyDataProvider implements IPropertyDataProvider {
-  public onDataChanged = new PropertyDataChangeEvent();
-  #data?: PropertyData;
+function collectSelectedIModels(
+  selectionStorage: SelectionStorage,
+  primaryIModel: IModelConnection,
+): SelectedIModelInfo[] {
+  const view = IModelApp.viewManager.selectedView?.view;
+  const viewIModels = view ? Array.from(view.iModelRefs.iModels) : [primaryIModel];
+  const primary = view ? view.iModelRefs.primary.iModel : primaryIModel;
 
-  public setData(data: PropertyData) {
-    this.#data = data;
-    this.onDataChanged.raiseEvent();
-  }
-
-  public async getData(): Promise<PropertyData> {
-    if (!this.#data) {
-      throw new Error("Property data is not set");
+  const result: SelectedIModelInfo[] = [];
+  for (const imodel of viewIModels) {
+    if (imodel.isClosed) {
+      continue;
     }
-    return this.#data;
+    const key = createIModelKey(imodel);
+    const activeLevel = selectionStorage.getSelectionLevels({ imodelKey: key }).at(-1) ?? 0;
+    const selectedCount = Selectables.size(selectionStorage.getSelection({ imodelKey: key, level: activeLevel }));
+    const baseSelectedCount =
+      activeLevel === 0 ? selectedCount : Selectables.size(selectionStorage.getSelection({ imodelKey: key, level: 0 }));
+    if (selectedCount > 0 || baseSelectedCount > 0) {
+      result.push({
+        imodel,
+        key,
+        name: imodel.name || key,
+        isPrimary: imodel === primary,
+        selectedCount,
+        activeLevel,
+        baseSelectedCount,
+      });
+    }
   }
-}
-
-function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
+  return result;
 }

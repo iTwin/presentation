@@ -1,0 +1,1304 @@
+/*---------------------------------------------------------------------------------------------
+ * Copyright (c) Bentley Systems, Incorporated. All rights reserved.
+ * See LICENSE.md in the project root for license terms and full copyright notice.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Property Inspector v3 — Scoped Engineering Dossier
+ * All classes prefixed with .pi3- for collision-free integration.
+ * Uses only --stratakit-* design tokens for Light & Dark theme fidelity.
+ */
+
+.pi3-root {
+  container-type: inline-size;
+  container-name: pi3;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  background: var(--stratakit-color-bg-elevation-base);
+  color: var(--stratakit-color-text-neutral-primary);
+  overflow: hidden;
+  position: relative;
+}
+
+.pi3-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Header / Context Deck ────────────────────────────────────────────── */
+
+.pi3-header {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--stratakit-color-bg-elevation-base);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+/* Tactile Stacked-Card Return Bar (drilled-in state) */
+.pi3-stack-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi3-stack-back {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  margin-inline-start: calc(var(--stratakit-space-100) * -1);
+  border-radius: var(--stratakit-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  color: var(--stratakit-color-text-neutral-primary);
+  cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
+  transition: background-color 120ms ease;
+}
+
+.pi3-stack-back:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi3-stack-back:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: -1px;
+}
+
+.pi3-stack-back-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pi3-stack-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  flex-shrink: 0;
+}
+
+.pi3-stack-reason {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  white-space: nowrap;
+}
+
+.pi3-stack-reset {
+  min-width: auto !important;
+  padding: 2px var(--stratakit-space-100) !important;
+  line-height: 1.2 !important;
+}
+
+/* Identity Block */
+.pi3-identity {
+  padding: var(--stratakit-space-200) var(--stratakit-space-200) var(--stratakit-space-150);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+}
+
+.pi3-identity-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  flex-wrap: wrap;
+}
+
+.pi3-class-name {
+  color: var(--stratakit-color-text-neutral-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.pi3-imodel-badge-row {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-wrap: wrap;
+}
+
+.pi3-imodel-badge-content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  max-width: 230px;
+}
+
+.pi3-imodel-badge-content > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-imodel-role-tag {
+  opacity: 0.78;
+  padding-inline-start: var(--stratakit-space-50);
+  border-inline-start: 1px solid currentColor;
+}
+
+.pi3-identity-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  flex-wrap: wrap;
+}
+
+.pi3-element-title {
+  margin: 0;
+  color: var(--stratakit-color-text-neutral-primary);
+  min-width: 0;
+  word-break: break-word;
+}
+
+.pi3-element-code-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi3-element-code {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pi3-multi-subtitle {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  flex-shrink: 0;
+}
+
+/* ── Containment Anchor Strip & Vertical Ladder ───────────────────────── */
+
+.pi3-containment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  margin-top: 2px;
+}
+
+.pi3-containment-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  padding: 2px var(--stratakit-space-50) 2px var(--stratakit-space-100);
+}
+
+.pi3-containment-toggle {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) 0;
+  color: var(--stratakit-color-text-neutral-secondary);
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--stratakit-radius-sm);
+}
+
+.pi3-containment-toggle:hover {
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-containment-toggle:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 1px;
+}
+
+.pi3-containment-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-containment-prefix,
+.pi3-containment-depth {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi3-parent-up-btn {
+  flex-shrink: 0;
+}
+
+/* Expandable Vertical Containment Ladder */
+.pi3-ladder {
+  list-style: none;
+  margin: 0;
+  padding: var(--stratakit-space-100);
+  background: var(--stratakit-color-bg-page-base);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.pi3-ladder-item {
+  --pi3-depth: 0;
+  padding-inline-start: calc(min(var(--pi3-depth), 5) * var(--stratakit-space-150));
+}
+
+.pi3-ladder-btn {
+  appearance: none;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: var(--stratakit-radius-sm);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  text-align: left;
+  cursor: pointer;
+  color: var(--stratakit-color-text-neutral-primary);
+  transition: background-color 120ms ease;
+}
+
+.pi3-ladder-btn:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+}
+
+.pi3-ladder-btn:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: -1px;
+}
+
+.pi3-ladder-elbow {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-inline-start: 1px solid var(--stratakit-color-border-neutral-base);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-base);
+  border-bottom-left-radius: 2px;
+  transform: translateY(-2px);
+}
+
+.pi3-ladder-item:first-child .pi3-ladder-elbow {
+  width: 6px;
+  height: 6px;
+  border: 0;
+  border-radius: var(--stratakit-radius-round);
+  background: var(--stratakit-color-icon-neutral-secondary);
+  transform: none;
+}
+
+.pi3-ladder-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pi3-ladder-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-ladder-class {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-ladder-current {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  border-radius: var(--stratakit-radius-sm);
+  background: var(--stratakit-color-bg-accent-muted);
+  color: var(--stratakit-color-text-accent-strong);
+}
+
+.pi3-ladder-here {
+  margin-inline-start: auto;
+  color: var(--stratakit-color-text-accent-base);
+  flex-shrink: 0;
+}
+
+/* ── Multi-Select Element Filmstrip ───────────────────────────────────── */
+
+.pi3-filmstrip {
+  padding: 0 var(--stratakit-space-200) var(--stratakit-space-150);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.pi3-filmstrip-track {
+  display: flex;
+  align-items: stretch;
+  gap: var(--stratakit-space-100);
+  width: max-content;
+  min-width: 100%;
+}
+
+.pi3-film-card {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) var(--stratakit-space-150);
+  border-radius: var(--stratakit-radius-md);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  color: var(--stratakit-color-text-neutral-primary);
+  cursor: pointer;
+  text-align: left;
+  max-width: 168px;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.pi3-film-card--primary {
+  border-inline-start: 3px solid var(--stratakit-color-border-neutral-base);
+}
+
+.pi3-film-card--linked {
+  border-inline-start: 3px solid var(--stratakit-color-border-info-base);
+}
+
+.pi3-film-card:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  border-color: var(--stratakit-color-border-neutral-base);
+}
+
+.pi3-film-card--active {
+  background: var(--stratakit-color-bg-accent-muted);
+  border-color: var(--stratakit-color-border-accent-base);
+}
+
+.pi3-film-card--active.pi3-film-card--primary,
+.pi3-film-card--active.pi3-film-card--linked {
+  border-inline-start-color: var(--stratakit-color-border-accent-strong);
+}
+
+.pi3-film-card:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 1px;
+}
+
+.pi3-film-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pi3-film-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pi3-film-sub {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Utility Bar (Search + Hide Empty) ────────────────────────────────── */
+
+.pi3-utility-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-150) var(--stratakit-space-200);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-base);
+}
+
+.pi3-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pi3-search-count {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+  padding-inline-end: var(--stratakit-space-50);
+}
+
+.pi3-search-clear {
+  margin-inline-end: calc(var(--stratakit-space-50) * -1);
+}
+
+.pi3-hide-empty-btn {
+  flex-shrink: 0;
+}
+
+/* ── Responsive Workspace: Category Index + Spec Sheet ────────────────── */
+
+.pi3-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Default (<480px): Sticky horizontal Segmented Category Strip */
+.pi3-cat-index {
+  flex: 0 0 auto;
+  background: var(--stratakit-color-bg-page-base);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pi3-cat-index::-webkit-scrollbar {
+  display: none;
+}
+
+.pi3-cat-list {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  width: max-content;
+  min-width: 100%;
+}
+
+.pi3-cat-item {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-50) var(--stratakit-space-150);
+  border-radius: var(--stratakit-radius-round);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--stratakit-color-text-neutral-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.pi3-cat-item:hover:not(:disabled) {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-cat-item--active {
+  background: var(--stratakit-color-bg-elevation-base);
+  border-color: var(--stratakit-color-border-accent-base);
+  color: var(--stratakit-color-text-accent-strong);
+  box-shadow: var(--stratakit-shadow-surface-xs);
+}
+
+.pi3-cat-item--dimmed {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pi3-cat-item:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 1px;
+}
+
+.pi3-cat-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pi3-cat-count {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pi3-cat-item--active .pi3-cat-count {
+  color: var(--stratakit-color-text-accent-base);
+}
+
+/* Scrollable Specification Sheet */
+.pi3-sheet-scroll {
+  container-type: inline-size;
+  container-name: pi3-sheet;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Wide Mode (>= 480px): Left Category Index Rail beside Spec Sheet */
+@container pi3 (min-width: 480px) {
+  .pi3-workspace--with-index {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+  }
+
+  .pi3-cat-index {
+    border-bottom: 0;
+    border-inline-end: 1px solid var(--stratakit-color-border-neutral-muted);
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .pi3-cat-list {
+    flex-direction: column;
+    align-items: stretch;
+    width: auto;
+    padding: var(--stratakit-space-150) var(--stratakit-space-100);
+    gap: 2px;
+  }
+
+  .pi3-cat-item {
+    width: 100%;
+    min-width: 0;
+    border-radius: var(--stratakit-radius-md);
+    padding: var(--stratakit-space-100) var(--stratakit-space-150);
+    justify-content: flex-start;
+    position: relative;
+  }
+
+  .pi3-cat-item > svg,
+  .pi3-cat-item > [data-stratakit-icon] {
+    flex-shrink: 0;
+  }
+
+  .pi3-cat-label {
+    min-width: 0;
+    white-space: nowrap;
+  }
+
+  .pi3-cat-item--active {
+    background: var(--stratakit-color-bg-accent-muted);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .pi3-cat-item--active::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: var(--stratakit-radius-round);
+    background: var(--stratakit-color-border-accent-strong);
+  }
+
+  .pi3-cat-count {
+    margin-inline-start: auto;
+  }
+}
+
+/* ── Specification Sheet (Flat Non-Accordion Typographic Spec) ────────── */
+
+.pi3-sheet {
+  padding: var(--stratakit-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-300);
+}
+
+.pi3-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-150);
+}
+
+.pi3-section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding-bottom: var(--stratakit-space-100);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi3-section-title {
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi3-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  padding-top: var(--stratakit-space-50);
+}
+
+.pi3-subsection-head {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+}
+
+.pi3-subsection-head::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--stratakit-color-border-neutral-muted);
+  opacity: 0.6;
+}
+
+.pi3-subsection-title {
+  margin: 0;
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-weight: 600;
+}
+
+.pi3-cluster-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-150);
+}
+
+/* 2-Column Adaptive Metric Tile Grid (scales to 3 columns when sheet pane >= 460px) */
+.pi3-tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--stratakit-space-100);
+}
+
+@container pi3-sheet (min-width: 460px) {
+  .pi3-tile-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container pi3-sheet (max-width: 250px) {
+  .pi3-tile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Individual Property Field (Tile vs Full-Width Spec Block) */
+.pi3-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-50);
+  min-width: 0;
+  position: relative;
+}
+
+.pi3-field--tile {
+  padding: var(--stratakit-space-100) var(--stratakit-space-150);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  transition: border-color 120ms ease;
+}
+
+.pi3-field--tile:hover {
+  border-color: var(--stratakit-color-border-neutral-base);
+}
+
+.pi3-field--block {
+  padding: var(--stratakit-space-100) 0;
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi3-cluster-stack > .pi3-field--block:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.pi3-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--stratakit-space-100);
+  min-height: 18px;
+}
+
+.pi3-field-label-group {
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.pi3-field-label {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pi3-field-hint {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subset Origin Tag (when a property exists on only 1 element in multi-select) */
+.pi3-subset-origin {
+  appearance: none;
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  color: var(--stratakit-color-text-neutral-secondary);
+  border-radius: var(--stratakit-radius-round);
+  padding: 1px var(--stratakit-space-100);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  max-width: 100%;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pi3-subset-origin--linked {
+  background: var(--stratakit-color-bg-info-transparent);
+  border-color: var(--stratakit-color-border-info-muted);
+  color: var(--stratakit-color-text-info-base);
+}
+
+.pi3-subset-origin:hover {
+  border-color: var(--stratakit-color-border-accent-base);
+}
+
+.pi3-field-value {
+  min-width: 0;
+}
+
+/* Copy Button — Quiet until hover/focus-within */
+.pi3-copy-btn {
+  opacity: 0;
+  flex-shrink: 0;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
+  padding: 2px !important;
+  transition: opacity 120ms ease;
+}
+
+.pi3-field:hover > .pi3-field-head .pi3-copy-btn,
+.pi3-field:focus-within > .pi3-field-head .pi3-copy-btn,
+.pi3-ledger-row:hover .pi3-copy-btn,
+.pi3-ledger-row:focus-within .pi3-copy-btn,
+.pi3-copy-btn--copied,
+.pi3-copy-btn--always-subtle {
+  opacity: 1;
+}
+
+.pi3-copy-btn--always-subtle {
+  opacity: 0.65;
+}
+
+.pi3-copy-btn--always-subtle:hover,
+.pi3-copy-btn--always-subtle:focus-visible {
+  opacity: 1;
+}
+
+.pi3-copy-btn--copied {
+  color: var(--stratakit-color-icon-positive-base) !important;
+}
+
+/* ── Type-Adaptive Value Renderers ────────────────────────────────────── */
+
+.pi3-val-text {
+  color: var(--stratakit-color-text-neutral-primary);
+  word-break: break-word;
+}
+
+.pi3-val-text--multiline {
+  white-space: pre-line;
+  display: block;
+}
+
+.pi3-val-numeric {
+  color: var(--stratakit-color-text-neutral-primary);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.pi3-val-empty {
+  color: var(--stratakit-color-text-neutral-disabled);
+}
+
+.pi3-val-bool {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+}
+
+.pi3-val-bool--true {
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-val-bool--false {
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi3-val-date {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-val-url {
+  display: inline-flex !important;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  max-width: 100%;
+  word-break: break-all;
+}
+
+.pi3-val-url-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 3D Coordinates Axis Strip */
+.pi3-coord-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--stratakit-space-50);
+  align-items: stretch;
+}
+
+.pi3-coord-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-sm);
+  min-width: 0;
+}
+
+.pi3-coord-axis {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-weight: 600;
+}
+
+.pi3-coord-num {
+  color: var(--stratakit-color-text-neutral-primary);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-coord-unit {
+  align-self: center;
+  color: var(--stratakit-color-text-neutral-tertiary);
+  padding-inline-start: 2px;
+}
+
+/* Tactile Navigation Target Row */
+.pi3-nav-target {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-150);
+  border-radius: var(--stratakit-radius-md);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  color: var(--stratakit-color-text-neutral-primary);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.pi3-nav-target:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-accent-hover);
+  border-color: var(--stratakit-color-border-accent-base);
+}
+
+.pi3-nav-target:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 1px;
+}
+
+.pi3-nav-target--dense {
+  width: auto;
+  max-width: 100%;
+  padding: 2px var(--stratakit-space-100);
+  gap: var(--stratakit-space-50);
+}
+
+.pi3-nav-target-icon {
+  display: inline-flex;
+  color: var(--stratakit-color-icon-accent-base);
+  flex-shrink: 0;
+}
+
+.pi3-nav-target-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pi3-nav-target-label {
+  color: var(--stratakit-color-text-accent-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.pi3-nav-target-meta {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pi3-nav-target-arrow {
+  display: inline-flex;
+  color: var(--stratakit-color-icon-neutral-secondary);
+  flex-shrink: 0;
+  transition: transform 120ms ease;
+}
+
+.pi3-nav-target:hover .pi3-nav-target-arrow {
+  transform: translateX(2px);
+  color: var(--stratakit-color-icon-accent-base);
+}
+
+/* Inset Nested Struct Block */
+.pi3-struct {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) 0 var(--stratakit-space-100) var(--stratakit-space-150);
+  border-inline-start: 2px solid var(--stratakit-color-border-neutral-base);
+  margin-top: 2px;
+}
+
+.pi3-struct--dense {
+  gap: var(--stratakit-space-50);
+  padding: var(--stratakit-space-50) 0 var(--stratakit-space-50) var(--stratakit-space-100);
+}
+
+.pi3-struct-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pi3-struct-key {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi3-struct-val {
+  min-width: 0;
+}
+
+/* Arrays & Lists */
+.pi3-array-chips {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--stratakit-space-50);
+}
+
+.pi3-array-chip {
+  padding: 2px var(--stratakit-space-100);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-sm);
+}
+
+.pi3-array-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  margin-top: 2px;
+}
+
+.pi3-array-item {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: var(--stratakit-space-100);
+  align-items: start;
+  padding: var(--stratakit-space-100);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+}
+
+.pi3-array-index {
+  color: var(--stratakit-color-text-neutral-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.pi3-array-item-val {
+  min-width: 0;
+}
+
+.pi3-array-toggle {
+  align-self: flex-start;
+  padding: 2px var(--stratakit-space-100) !important;
+}
+
+/* ── Direct Inline Per-Element Value Ledger (Multi-Select Differing) ──── */
+
+.pi3-ledger {
+  display: flex;
+  flex-direction: column;
+  margin-top: 2px;
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-radius: var(--stratakit-radius-md);
+  overflow: hidden;
+}
+
+.pi3-ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-50) var(--stratakit-space-100);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+  border-inline-start: 3px solid var(--stratakit-color-border-neutral-base);
+}
+
+.pi3-ledger-row:last-child {
+  border-bottom: 0;
+}
+
+.pi3-ledger-row--primary {
+  border-inline-start-color: var(--stratakit-color-border-neutral-base);
+}
+
+.pi3-ledger-row--linked {
+  border-inline-start-color: var(--stratakit-color-border-info-base);
+}
+
+.pi3-ledger-owner {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 2px 4px;
+  margin-inline-start: -4px;
+  border-radius: var(--stratakit-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  color: var(--stratakit-color-text-neutral-secondary);
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.pi3-ledger-owner:hover {
+  background: var(--stratakit-color-bg-glow-on-surface-neutral-hover);
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-ledger-owner:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: -1px;
+}
+
+.pi3-ledger-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--stratakit-radius-round);
+  background: var(--stratakit-color-icon-neutral-secondary);
+  flex-shrink: 0;
+}
+
+.pi3-ledger-dot--linked {
+  background: var(--stratakit-color-icon-info-base);
+}
+
+.pi3-ledger-owner-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pi3-ledger-el {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.pi3-ledger-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--stratakit-color-text-info-base);
+}
+
+.pi3-ledger-row--primary .pi3-ledger-model {
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi3-ledger-value {
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.pi3-ledger-copy-spacer {
+  width: 24px;
+  height: 24px;
+}
+
+.pi3-ledger-more {
+  align-self: flex-start;
+  padding: 2px var(--stratakit-space-100) !important;
+}
+
+/* Search Highlight */
+.pi3-highlight {
+  background: var(--stratakit-color-bg-attention-muted);
+  color: var(--stratakit-color-text-neutral-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+/* ── Empty, No-Results & Loading States ───────────────────────────────── */
+
+.pi3-empty-state,
+.pi3-no-results {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--stratakit-space-150);
+  padding: var(--stratakit-space-500) var(--stratakit-space-300);
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.pi3-empty-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--stratakit-radius-round);
+  background: var(--stratakit-color-bg-elevation-level-1);
+  border: 1px solid var(--stratakit-color-border-neutral-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--stratakit-color-icon-neutral-secondary);
+}
+
+.pi3-empty-desc,
+.pi3-no-results-sub {
+  max-width: 260px;
+  color: var(--stratakit-color-text-neutral-tertiary);
+}
+
+.pi3-no-results-title {
+  color: var(--stratakit-color-text-neutral-primary);
+  font-weight: 500;
+}
+
+.pi3-no-results-actions {
+  display: flex;
+  gap: var(--stratakit-space-100);
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* Loading Skeleton */
+.pi3-loading {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.pi3-loading-header {
+  padding: var(--stratakit-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-100);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi3-loading-search {
+  padding: var(--stratakit-space-150) var(--stratakit-space-200);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi3-loading-strip {
+  display: flex;
+  gap: var(--stratakit-space-100);
+  padding: var(--stratakit-space-100) var(--stratakit-space-200);
+  background: var(--stratakit-color-bg-page-base);
+  border-bottom: 1px solid var(--stratakit-color-border-neutral-muted);
+}
+
+.pi3-loading-body {
+  padding: var(--stratakit-space-200);
+  display: flex;
+  flex-direction: column;
+  gap: var(--stratakit-space-150);
+}
+
+.pi3-loading-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--stratakit-space-100);
+}
+
+/* Narrow (< 330px) polish for coordinates & ledgers */
+@container pi3 (max-width: 330px) {
+  .pi3-ledger-row {
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr) 24px;
+    gap: var(--stratakit-space-50);
+  }
+
+  .pi3-sheet {
+    padding: var(--stratakit-space-150);
+  }
+}
