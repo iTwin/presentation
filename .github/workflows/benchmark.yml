@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: benchmark-${{ github.event.pull_request.number || github.ref }}
+  # PR runs get unique groups, so a push doesn't cancel benchmarks on its own. `select-suites` cancels earlier runs
+  # only when the push changes something benchmarks depend on.
+  group: benchmark-${{ github.event_name == 'pull_request' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -21,6 +23,10 @@ jobs:
     name: Select benchmark suites
     if: '!github.event.pull_request.draft'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Cancels outdated runs of the same PR.
+      actions: write
     outputs:
       # [{ id, name, packageName, packageDir, needsBrowser, needsDatasets, shards: [{ index, files }] }]; files is a
       # space-separated list of paths relative to `packageDir`.
@@ -47,7 +53,40 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Set only for pushes to a PR branch.
+          PREVIOUS_HEAD_SHA: ${{ github.event.action == 'synchronize' && github.event.before || '' }}
           EVENT_NAME: ${{ github.event_name }}
+
+      - name: Cancel outdated PR runs
+        if: github.event_name == 'pull_request' && steps.changes.outputs.rerun == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            try {
+              const { data: current } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: context.runId });
+              const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+                ...context.repo,
+                workflow_id: current.workflow_id,
+                event: 'pull_request',
+                branch: pr.head.ref,
+                per_page: 100,
+              });
+              const outdated = runs.filter(
+                (run) =>
+                  run.status !== 'completed' &&
+                  run.run_number < context.runNumber &&
+                  run.head_repository?.full_name === pr.head.repo.full_name &&
+                  run.pull_requests?.some(({ number }) => number === pr.number),
+              );
+              for (const run of outdated) {
+                core.info(`Cancelling outdated run ${run.html_url}`);
+                await github.rest.actions.cancelWorkflowRun({ ...context.repo, run_id: run.id });
+              }
+            } catch (error) {
+              // Fork PR tokens are read-only.
+              core.warning(`Could not cancel outdated runs: ${error.message}`);
+            }
 
       - name: Create shard matrix
         id: shards

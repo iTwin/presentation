@@ -7,6 +7,8 @@
  * Writes the benchmark suites affected by changes between `BASE_SHA` and `HEAD_SHA`, and whether any of them needs the
  * datasets, to GitHub Actions outputs.
  * All suites are selected when `BASE_SHA` is not set (e.g. manual runs).
+ * On PR pushes, `PREVIOUS_HEAD_SHA` is the PR head before the push. When the push changes nothing benchmarks depend on,
+ * no suites are selected and `rerun` is `false`, so results of the previous run stay current.
  * Each suite contains its shard assignments, shared between base and head for PR comparisons.
  */
 
@@ -73,7 +75,49 @@ const SUITES = [
   },
 ];
 
-const { BASE_SHA: base, HEAD_SHA: head, EVENT_NAME: eventName, GITHUB_OUTPUT: output } = process.env;
+const {
+  BASE_SHA: base,
+  HEAD_SHA: head,
+  PREVIOUS_HEAD_SHA: previousHead,
+  EVENT_NAME: eventName,
+  GITHUB_OUTPUT: output,
+} = process.env;
+
+// Files changed by a push to a PR branch, or `undefined` when they can't be determined, e.g. when the previous head
+// was force-pushed away and can't be fetched.
+function getPushedFiles() {
+  try {
+    execFileSync("git", ["cat-file", "-e", `${previousHead}^{commit}`], { stdio: "ignore" });
+  } catch {
+    try {
+      execFileSync("git", ["fetch", "--no-tags", "origin", previousHead], { stdio: "ignore" });
+    } catch (error) {
+      console.warn(`Could not fetch previous PR head ${previousHead}: ${error.message}`);
+      return undefined;
+    }
+  }
+  return execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", previousHead, head], { encoding: "utf8" })
+    .split("\0")
+    .filter(Boolean);
+}
+
+// Results of a previous run stay valid when a PR push doesn't touch anything benchmarks depend on. Such pushes
+// neither start benchmarks nor cancel the ones in progress. Updating the PR with its base branch (rebase or merge)
+// brings base changes into the push diff, so relevant base changes still trigger a rerun.
+if (eventName === "pull_request" && previousHead && !/^0+$/.test(previousHead)) {
+  const pushedFiles = getPushedFiles();
+  if (
+    pushedFiles &&
+    !pushedFiles.some((file) =>
+      SUITES.some(({ paths }) => [...COMMON_PATHS, ...paths].some((glob) => matchesGlob(file, glob))),
+    )
+  ) {
+    console.log("The push doesn't change anything benchmarks depend on; keeping results of the previous run.");
+    appendFileSync(output, "suites=[]\nneeds-datasets=false\nrerun=false\n");
+    process.exit(0);
+  }
+}
+
 // A zero SHA means there's no previous commit, e.g. when a branch is created.
 let changedFiles;
 if (base && !/^0+$/.test(base)) {
@@ -127,3 +171,4 @@ const suites = SUITES.filter(
 console.log(`Changed benchmark suites: ${suites.map(({ name }) => name).join(", ") || "none"}`);
 appendFileSync(output, `suites=${JSON.stringify(suites)}\n`);
 appendFileSync(output, `needs-datasets=${suites.some(({ needsDatasets }) => needsDatasets)}\n`);
+appendFileSync(output, "rerun=true\n");
