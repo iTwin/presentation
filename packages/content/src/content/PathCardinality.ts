@@ -108,7 +108,7 @@ export function resolveCardinality(cardinalities: Iterable<CardinalityHint>): Ca
  * Derives per-path cardinality hints from a descriptor's property fields and, since an
  * external-input-only path has no field to consult, from prepared external inputs,
  * keyed by `serializeRelationshipPath(pathFromTarget)`. Pass the result to
- * `buildBaseQuery` as `cardinalityHints`.
+ * `buildValueBaseQuery` as `cardinalityHints`.
  *
  * The shared query uses `"many"` if any consumer needs it. Each field and external input keeps its
  * own value shape, and loading fails for a `"one"` consumer only when it reaches multiple instances.

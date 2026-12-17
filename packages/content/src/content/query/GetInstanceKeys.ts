@@ -5,7 +5,7 @@
 
 import { finalize, from, map, mergeMap } from "rxjs";
 import { eachValueFrom } from "@itwin/presentation-shared";
-import { buildBaseQuery } from "./BaseQuery.js";
+import { buildKeyBaseQuery } from "./BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./QueryConcurrency.js";
 import { createTargetFromClause } from "./TargetQuery.js";
 
@@ -26,9 +26,9 @@ export function getInstanceKeys(props: {
   return eachValueFrom(
     from(props.sources).pipe(
       mergeMap(async (source) =>
-        buildBaseQuery({ schemaProvider: props.imodelAccess, source, filters: props.filters }),
+        buildKeyBaseQuery({ schemaProvider: props.imodelAccess, source, filters: props.filters }),
       ),
-      mergeMap(({ anchor: { parts } }) => {
+      mergeMap((parts) => {
         const reader = props.imodelAccess.createQueryReader(
           {
             ecsql: [
