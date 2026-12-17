@@ -18,6 +18,7 @@ import {
   buildDescriptor,
   createContentIModelAccess,
   getPropertyFieldByName,
+  getRelatedPropertyFieldByName,
   getPropertyFields,
   getPropertyFieldsByPath,
 } from "./Utils.js";
@@ -430,15 +431,15 @@ describe("Content", () => {
         config,
       });
       const provider = createContentProvider({ imodelAccess, sources, config });
-      const field = getPropertyFieldByName(await provider.getContentDescriptor(), "PropB");
+      const field = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "PropB");
 
       const items = await collect(provider.getItems());
       const byPrimary = new Map(items.map((item) => [item.primaryKey.id, item]));
       const mixedItem = byPrimary.get(setup.mixed.id)!;
       const hiddenOnlyItem = byPrimary.get(setup.hiddenOnly.id)!;
-      expect(mixedItem.getValue(field)).toEqual(["visible"]);
-      expect(mixedItem.getRelatedInstances(field).map(({ key }) => key)).toEqual([setup.visibleB]);
-      expect(hiddenOnlyItem.getValue(field)).toEqual([]);
+      expect(mixedItem.getRelatedInstances(field).map((entry) => [entry.key, entry.getValue(field)])).toEqual([
+        [setup.visibleB, "visible"],
+      ]);
       expect(hiddenOnlyItem.getRelatedInstances(field)).toEqual([]);
     });
 

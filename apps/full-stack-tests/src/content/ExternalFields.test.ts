@@ -22,7 +22,7 @@ import {
   getFieldById,
   getFieldCategory,
   getPropertyFieldByName,
-  getPropertyFieldsByName,
+  getRelatedPropertyFieldByName,
   getRelatedPropertyFields,
 } from "./Utils.js";
 
@@ -309,10 +309,8 @@ describe("Content", () => {
         expect(items[relatedIndex].getValue(joinedField)).toBe("first,second");
         expect(items[unrelatedIndex].getValue(joinedField)).toBe("");
         if (includePropertyFields) {
-          const relatedField = getPropertyFieldByName(descriptor, "PropC");
-          expect(relatedField.related?.pathCardinality).toBe("many");
-          expect(items[relatedIndex].getValue(relatedField)).toEqual(expect.arrayContaining(["first", "second"]));
-          expect(items[unrelatedIndex].getValue(relatedField)).toEqual([]);
+          const relatedField = getRelatedPropertyFieldByName(descriptor, "PropC");
+          expect(relatedField.related.pathCardinality).toBe("many");
           const relatedInstances = items[relatedIndex].getRelatedInstances(relatedField);
           expect(relatedInstances).toHaveLength(2);
           expect(relatedInstances.map((entry) => [entry.key, entry.getValue(relatedField)])).toEqual(
@@ -583,10 +581,10 @@ describe("Content", () => {
             }),
           ],
         });
-        const nameField = getPropertyFieldByName(descriptor, "Name");
-        const tagsField = getPropertyFieldByName(descriptor, "Tags");
-        expect(nameField.related?.pathCardinality).toBe("one");
-        expect(tagsField.related?.pathCardinality).toBe("one");
+        const nameField = getRelatedPropertyFieldByName(descriptor, "Name");
+        const tagsField = getRelatedPropertyFieldByName(descriptor, "Tags");
+        expect(nameField.related.pathCardinality).toBe("one");
+        expect(tagsField.related.pathCardinality).toBe("one");
         expect(nameField.type.kind).toBe("primitive");
         expect(tagsField.type.kind).toBe("array");
 
@@ -597,8 +595,6 @@ describe("Content", () => {
           { code: "first", name: ["first"], tags: [["x", "y"]], mark: ["r-first-b1"], filteredName: "first" },
           { code: "null", name: [undefined], tags: [undefined], mark: [undefined], filteredName: undefined },
         ]);
-        expect(items.map((item) => item.getValue(nameField))).toEqual([undefined, "first", undefined]);
-        expect(items.map((item) => item.getValue(tagsField))).toEqual([undefined, ["x", "y"], undefined]);
         expect(
           items.map((item) =>
             item.getRelatedInstances(nameField).map((entry) => [entry.key, entry.getValue(nameField)]),
@@ -629,13 +625,15 @@ describe("Content", () => {
             }),
           ],
         });
-        const nameField = getPropertyFieldByName(descriptor, "Name");
-        expect(nameField.related?.pathCardinality).toBe("one");
+        const nameField = getRelatedPropertyFieldByName(descriptor, "Name");
+        expect(nameField.related.pathCardinality).toBe("one");
 
         const items = await getItems([{ field: nameField, direction: "desc" }]);
 
         expect(items.map((item) => item.primaryKey)).toEqual([setup.first, setup.empty]);
-        expect(items.map((item) => item.getValue(nameField))).toEqual(["first", undefined]);
+        expect(
+          items.map((item) => item.getRelatedInstances(nameField).map((entry) => entry.getValue(nameField))),
+        ).toEqual([["first"], []]);
         expect(getInputs().map((input) => input.name)).toEqual([["first"], []]);
       });
 
@@ -653,10 +651,10 @@ describe("Content", () => {
             }),
           ],
         });
-        const nameField = getPropertyFieldByName(descriptor, "Name");
-        const tagsField = getPropertyFieldByName(descriptor, "Tags");
-        expect(nameField.related?.pathCardinality).toBe("many");
-        expect(tagsField.related?.pathCardinality).toBe("many");
+        const nameField = getRelatedPropertyFieldByName(descriptor, "Name");
+        const tagsField = getRelatedPropertyFieldByName(descriptor, "Tags");
+        expect(nameField.related.pathCardinality).toBe("many");
+        expect(tagsField.related.pathCardinality).toBe("many");
         expect(nameField.type.kind).toBe("primitive");
         expect(tagsField.type.kind).toBe("array");
 
@@ -667,8 +665,6 @@ describe("Content", () => {
           { code: "first", name: "first", tags: ["x", "y"], mark: "r-first-b1", filteredName: "first" },
           { code: "null", name: undefined, tags: undefined, mark: undefined, filteredName: undefined },
         ]);
-        expect(items.map((item) => item.getValue(nameField))).toEqual([[], ["first"], [undefined]]);
-        expect(items.map((item) => item.getValue(tagsField))).toEqual([[], [["x", "y"]], [undefined]]);
         expect(
           items.map((item) =>
             item.getRelatedInstances(nameField).map((entry) => [entry.key, entry.getValue(nameField)]),
@@ -721,17 +717,17 @@ describe("Content", () => {
             }),
           ],
         });
-        const nameField = getPropertyFieldByName(descriptor, "Name");
-        const tagsField = getPropertyFieldByName(descriptor, "Tags");
-        expect(nameField.related?.pathCardinality).toBe("one");
-        expect(tagsField.related?.pathCardinality).toBe("many");
+        const nameField = getRelatedPropertyFieldByName(descriptor, "Name");
+        const tagsField = getRelatedPropertyFieldByName(descriptor, "Tags");
+        expect(nameField.related.pathCardinality).toBe("one");
+        expect(tagsField.related.pathCardinality).toBe("many");
         expect(nameField.type.kind).toBe("primitive");
         expect(tagsField.type.kind).toBe("array");
 
         const [item] = await getItems();
         expect(item.primaryKey).toEqual(setup.first);
-        expect(item.getValue(nameField)).toBe("first");
-        expect(item.getValue(tagsField)).toEqual([["x", "y"]]);
+        expect(item.values[nameField.id]).toBe("first");
+        expect(item.values[tagsField.id]).toEqual([["x", "y"]]);
         expect(item.getRelatedInstances(nameField).map((entry) => [entry.key, entry.getValue(nameField)])).toEqual([
           [setup.b1, "first"],
         ]);
@@ -757,11 +753,11 @@ describe("Content", () => {
             }),
           ],
         });
-        const nameFields = getPropertyFieldsByName(descriptor, "Name");
-        const tagsFields = getPropertyFieldsByName(descriptor, "Tags");
+        const nameFields = getRelatedPropertyFields(descriptor).filter((field) => field.propertyName === "Name");
+        const tagsFields = getRelatedPropertyFields(descriptor).filter((field) => field.propertyName === "Tags");
         expect(nameFields).toHaveLength(2);
         expect(tagsFields).toHaveLength(2);
-        expect([...nameFields, ...tagsFields].map((field) => field.related?.pathCardinality)).toEqual([
+        expect([...nameFields, ...tagsFields].map((field) => field.related.pathCardinality)).toEqual([
           "one",
           "one",
           "one",
@@ -779,8 +775,6 @@ describe("Content", () => {
             filteredName: "first",
           },
         ]);
-        expect(nameFields.map((field) => item.getValue(field))).toEqual(expect.arrayContaining(["first", "second"]));
-        expect(tagsFields.map((field) => item.getValue(field))).toEqual(expect.arrayContaining([["x", "y"], ["z"]]));
         expect(
           nameFields.flatMap((field) =>
             item.getRelatedInstances(field).map((entry) => [entry.key, entry.getValue(field)]),

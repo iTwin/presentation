@@ -32,20 +32,27 @@ import type {
 } from "../../../../content/definition-building/BuildContentDefinition.js";
 import type { ExternalFieldsProvider } from "../../../../content/extensions/ExternalFieldsProvider.js";
 import type { ContentDescriptor } from "../../../../content/model/ContentDescriptor.js";
+import type { ExternalField } from "../../../../content/model/Field.js";
 import type { ContentQuerySort } from "../../../../content/query/SelectBuilder.js";
-import type { PropertyValueReader } from "../../../../content/query/value-loading/RowDecoder.js";
+import type { PropertyValueDecoder } from "../../../../content/query/value-loading/RowDecoder.js";
 
 /** Gives each fixture class a distinct `ECClassId`, which paging uses in its keyset cursor. */
 const CLASS_IDS: Record<string, Id64String> = { ["Schema.A"]: "0xa", ["Schema.B"]: "0xb" };
 
-const readProperty: PropertyValueReader = (_className, value) => value ?? undefined;
+const readProperty: PropertyValueDecoder = (value) => value ?? undefined;
 
 /** Builds a property selector definition, defaulting to the pass-through reader and a string type. */
 function propertySelector(
   props: Pick<PropertySelectorDefinition, "id" | "propertyClassName" | "propertyName"> &
-    Partial<Pick<PropertySelectorDefinition, "pathFromTarget" | "type" | "read">>,
+    Partial<Pick<PropertySelectorDefinition, "pathFromTarget" | "type" | "read" | "applicableClassNames">>,
 ): PropertySelectorDefinition {
-  return { kind: "property", type: { kind: "primitive", type: "String" }, read: readProperty, ...props };
+  return {
+    kind: "property",
+    type: { kind: "primitive", type: "String" },
+    applicableClassNames: new Set([props.propertyClassName]),
+    read: readProperty,
+    ...props,
+  };
 }
 
 /**
@@ -64,10 +71,20 @@ function createTestDefinition(
   contentDescriptor: ContentDescriptor,
   overrides: Partial<Omit<ContentDefinition, "descriptor">> = {},
 ): ContentDefinition {
+  const codeSelector = propertySelector({ id: "Schema.A.Code", propertyClassName: "Schema.A", propertyName: "Code" });
+  const descriptorCodeField = Object.hasOwn(contentDescriptor.fields, "Schema.A.Code")
+    ? contentDescriptor.fields["Schema.A.Code"]
+    : undefined;
   return {
     descriptor: contentDescriptor,
     selectors: {
-      "Schema.A.Code": propertySelector({ id: "Schema.A.Code", propertyClassName: "Schema.A", propertyName: "Code" }),
+      "Schema.A.Code": {
+        ...codeSelector,
+        applicableClassNames:
+          descriptorCodeField?.kind === "property"
+            ? new Set(descriptorCodeField.valueClassNames)
+            : codeSelector.applicableClassNames,
+      },
     },
     fieldSelectorIds: { "Schema.A.Code": "Schema.A.Code" },
     externalInputs: [],
@@ -94,19 +111,19 @@ const descriptor = {
   fields: { "Schema.A.Code": codeField },
 } as unknown as ContentDescriptor;
 
+const externalStatusField = {
+  kind: "external",
+  id: "ext_v1:status",
+  label: "Status",
+  type: { kind: "primitive", type: "String" },
+  category: { type: "target" },
+  providerId: "ext_v1",
+} satisfies ExternalField;
+
 const externalDescriptor = {
   sources: [],
   categories: {},
-  fields: {
-    "Schema.A.Code": codeField,
-    "ext_v1:status": {
-      kind: "external",
-      id: "ext_v1:status",
-      label: "Status",
-      type: { kind: "primitive", type: "String" },
-      providerId: "ext_v1",
-    },
-  },
+  fields: { "Schema.A.Code": codeField, "ext_v1:status": externalStatusField },
 } as unknown as ContentDescriptor;
 
 function createExternalStatusDefinition(getValues: ExternalFieldsProvider["getValues"]): ContentDefinition {
@@ -973,8 +990,8 @@ describe("getItems", () => {
       }),
     );
     expect(items).to.have.lengthOf(1);
-    expect(items[0].getValue(relCodeField)).to.equal("code-1");
-    expect(items[0].getValue(relNameField)).to.deep.equal(["name-1"]);
+    expect(items[0].values[relCodeField.id]).to.equal("code-1");
+    expect(items[0].values[relNameField.id]).to.deep.equal(["name-1"]);
   });
 
   it("loads the same related property separately through differently filtered paths", async () => {
@@ -1084,8 +1101,8 @@ describe("getItems", () => {
 
     expect(filteredNameFieldA.id).to.not.equal(filteredNameFieldB.id);
     expect(items).to.have.lengthOf(1);
-    expect(items[0].getValue(filteredNameFieldA)).to.deep.equal(["first"]);
-    expect(items[0].getValue(filteredNameFieldB)).to.deep.equal(["second"]);
+    expect(items[0].values[filteredNameFieldA.id]).to.deep.equal(["first"]);
+    expect(items[0].values[filteredNameFieldB.id]).to.deep.equal(["second"]);
     expect(queries.filter((query) => query.ecsql.includes("Kind"))).to.have.lengthOf(2);
   });
 
@@ -1124,7 +1141,7 @@ describe("getItems", () => {
       }),
     );
     expect(items).to.have.lengthOf(1);
-    expect(items[0].getValue(relNameField)).to.deep.equal(["name-1", undefined]);
+    expect(items[0].values[relNameField.id]).to.deep.equal(["name-1", undefined]);
 
     const relatedInstances = items[0].getRelatedInstances({ pathFromTarget: manyPath });
     expect(relatedInstances.map((entry) => entry.key.id)).to.deep.equal(["0x2", "0x3"]);
@@ -1214,7 +1231,7 @@ describe("getItems", () => {
     );
 
     expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "code-1", name: ["name-1"] } }] });
-    expect(items[0].getValue(relExternalDescriptor.fields["ext_v1:combined"])).to.equal("code-1+name-1");
+    expect(items[0].values["ext_v1:combined"]).to.equal("code-1+name-1");
   });
 
   it("merges anchor and additional group values for a sorted key without querying unmatched ID targets", async () => {
@@ -1268,8 +1285,8 @@ describe("getItems", () => {
       }),
     );
     expect(items).to.have.lengthOf(1);
-    expect(items[0].getValue(relCodeField)).to.equal("code-1");
-    expect(items[0].getValue(relNameField)).to.deep.equal(["name-1"]);
+    expect(items[0].values[relCodeField.id]).to.equal("code-1");
+    expect(items[0].values[relNameField.id]).to.deep.equal(["name-1"]);
 
     const valueQueries = queries.filter((query) => !isMultiSourceKeyQuery(query));
     expect(valueQueries).toHaveLength(2);
@@ -1332,8 +1349,8 @@ describe("getItems", () => {
       }),
     );
     expect(items).to.have.lengthOf(1);
-    expect(items[0].getValue(relCodeField)).to.equal("code-1");
-    expect(items[0].getValue(relNameField)).to.deep.equal(["name-1"]);
+    expect(items[0].values[relCodeField.id]).to.equal("code-1");
+    expect(items[0].values[relNameField.id]).to.deep.equal(["name-1"]);
   });
 
   it("populates external field values from the page's decoded input selectors", async () => {
@@ -1353,10 +1370,7 @@ describe("getItems", () => {
     );
 
     expect(getValues).toHaveBeenCalledTimes(1);
-    expect(items.map((item) => item.getValue(externalDescriptor.fields["ext_v1:status"]))).to.deep.equal([
-      "A1!",
-      "A2!",
-    ]);
+    expect(items.map((item) => item.getValue(externalStatusField))).to.deep.equal(["A1!", "A2!"]);
   });
 
   it("projects and decodes private prepared selectors absent from the public descriptor", async () => {
@@ -1388,9 +1402,9 @@ describe("getItems", () => {
     );
 
     expect(queries[0].ecsql).to.contain("[this].$ AS [this]");
-    expect(readCode).toHaveBeenCalledWith("Schema.A", "A1");
+    expect(readCode).toHaveBeenCalledWith("A1");
     expect(getValues).toHaveBeenCalledWith({ items: [{ inputValues: { code: "A1" } }] });
-    expect(items[0].getValue(publicDescriptor.fields["ext_v1:status"])).to.equal("A1!");
+    expect(items[0].getValue(externalStatusField)).to.equal("A1!");
   });
 
   it("calls an external fields provider once per loaded page", async () => {

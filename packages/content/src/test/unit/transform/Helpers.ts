@@ -17,7 +17,7 @@ import type {
   PropertyField,
   RelatedPropertyFieldAttributes,
 } from "../../../content/model/Field.js";
-import type { FieldValues, RelatedInstancesValues } from "../../../content/transform/PropertyGrid.js";
+import type { PropertyGridEntry } from "../../../content/transform/PropertyGrid.js";
 
 export function createPropertyField(id: string, overrides?: Partial<PropertyField>): PropertyField {
   return {
@@ -124,16 +124,8 @@ export const aspectProp2 = createRelatedPropertyField("aspectProp2", {
   category: { type: "category", id: "aspects" },
 });
 
-/** Creates a related instance, as returned by `ContentItem.getRelatedInstances`, with values keyed by field ID. */
-export function createRelatedInstance(
-  key: InstanceKey,
-  values: Record<string, Value>,
-): RelatedInstancesValues["values"][number][number] {
-  return { key, getValue: (field) => values[field.id] };
-}
-
 /** Converts related instances of the entry into plain objects with values keyed by field ID, for comparison. */
-export function getRelatedInstanceValues(entry: FieldValues | RelatedInstancesValues) {
+export function getRelatedInstanceValues(entry: PropertyGridEntry) {
   if (entry.kind !== "related-instances") {
     throw new Error("Expected a related instances entry");
   }
@@ -143,21 +135,4 @@ export function getRelatedInstanceValues(entry: FieldValues | RelatedInstancesVa
       values: Object.fromEntries(entry.fields.map((field) => [field.id, instance.getValue(field)])),
     })),
   );
-}
-
-export function createRelatedEntry(overrides?: Partial<RelatedInstancesValues>): RelatedInstancesValues {
-  return {
-    kind: "related-instances",
-    fields: [aspectProp1, aspectProp2],
-    values: [
-      [
-        createRelatedInstance(
-          { className: "BisCore.ElementMultiAspect", id: "0x10" },
-          { aspectProp1: "a1", aspectProp2: "" },
-        ),
-        createRelatedInstance({ className: "BisCore.ElementMultiAspect", id: "0x11" }, { aspectProp1: "a2" }),
-      ],
-    ],
-    ...overrides,
-  };
 }

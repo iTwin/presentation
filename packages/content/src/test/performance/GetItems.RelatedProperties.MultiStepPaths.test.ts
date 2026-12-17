@@ -5,9 +5,16 @@
 
 import { assert, describe, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
-import { getPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
+import {
+  getDirectPropertyFields,
+  getRelatedPropertyFields,
+  PAGE_SIZE,
+  runContentTest,
+} from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
+import type { ContentItem } from "../../content/model/ContentItem.js";
+import type { RelatedPropertyField } from "../../content/model/Field.js";
 
 describe("Content items", () => {
   // The 140 aspect paths exceed SQLite's join budget, requiring separately fetched groups to be stitched together.
@@ -27,11 +34,12 @@ describe("Content items", () => {
       });
       const provider = createContentProvider({ imodelAccess, sources, config });
       const descriptor = await provider.getContentDescriptor();
-      const propertyFields = getPropertyFields({ descriptor });
-      const directFields = propertyFields.filter((field) => field.propertyClassName === elementClassName);
+      const directFields = getDirectPropertyFields({ descriptor }).filter(
+        (field) => field.propertyClassName === elementClassName,
+      );
       expect(directFields).toHaveLength(dataset.meta.directPropertyCount);
       const aspectClassNamePrefix = `${schema.name}.${schema.aspectClassNamePrefix}`;
-      const aspectFields = propertyFields
+      const aspectFields = getRelatedPropertyFields({ descriptor })
         .filter(
           (field) =>
             field.propertyName === schema.aspectPropertyName &&
@@ -41,9 +49,9 @@ describe("Content items", () => {
           field,
           aspectClassIndex: Number(field.propertyClassName.slice(aspectClassNamePrefix.length)),
         }));
-      expect(aspectFields.every(({ field }) => field.related?.pathCardinality === "one")).toBe(true);
-      const ownedAspectFields = aspectFields.filter(({ field }) => field.related?.pathFromTarget.length === 1);
-      const typeAspectFields = aspectFields.filter(({ field }) => field.related?.pathFromTarget.length === 2);
+      expect(aspectFields.every(({ field }) => field.related.pathCardinality === "one")).toBe(true);
+      const ownedAspectFields = aspectFields.filter(({ field }) => field.related.pathFromTarget.length === 1);
+      const typeAspectFields = aspectFields.filter(({ field }) => field.related.pathFromTarget.length === 2);
       expect(ownedAspectFields).toHaveLength(dataset.meta.aspectClassCount);
       expect(typeAspectFields).toHaveLength(dataset.meta.aspectClassCount);
       return { provider, directFields, ownedAspectFields, typeAspectFields, dataset };
@@ -58,12 +66,12 @@ describe("Content items", () => {
         }
 
         for (const { field, aspectClassIndex } of typeAspectFields) {
-          expect(item.getValue(field)).toBe(aspectClassIndex + aspectClassCount);
+          expect(getAspectValue(item, field)).toBe(aspectClassIndex + aspectClassCount);
         }
 
-        const ownedAspects = ownedAspectFields.filter(({ field }) => item.getValue(field) !== undefined);
+        const ownedAspects = ownedAspectFields.filter(({ field }) => getAspectValue(item, field) !== undefined);
         for (const { field, aspectClassIndex } of ownedAspects) {
-          expect(item.getValue(field)).toBe(aspectClassIndex);
+          expect(getAspectValue(item, field)).toBe(aspectClassIndex);
         }
         const typeIndex = ownedAspects[0].aspectClassIndex % typeCount;
         expect(ownedAspects.map(({ aspectClassIndex }) => aspectClassIndex).sort((a, b) => a - b)).toEqual(
@@ -79,3 +87,8 @@ describe("Content items", () => {
     },
   });
 });
+
+/** Aspect fields reach at most one aspect, so their value is the one of that aspect. */
+function getAspectValue(item: ContentItem, field: RelatedPropertyField) {
+  return item.getRelatedInstances(field)[0]?.getValue(field);
+}

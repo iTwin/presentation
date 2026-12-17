@@ -25,7 +25,10 @@ import type { ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-s
 export interface Content {
   /** Describes the loaded fields and their categories. */
   descriptor: ReadonlyContentDescriptor;
-  /** One item per loaded instance. Use `item.getValue(field)` to read raw values of descriptor fields. */
+  /**
+   * One item per loaded instance. Use `item.getValue(field)` for non-related fields. For related property fields, use
+   * `item.getRelatedInstances(field)` and each instance's `getValue(field)`.
+   */
   items: ContentItem[];
 }
 

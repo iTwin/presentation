@@ -16,9 +16,11 @@ import type { PropertyField } from "../../model/Field.js";
 import type { SelectProjection } from "../SelectBuilder.js";
 
 /**
- * One primary instance's stitched SQL-backed values. Every selector stores one value per contributing
- * instance, regardless of query cardinality. Direct and calculated values have one entry; related
- * values align with their path's related-instance entries. EC array properties remain nested values.
+ * One primary instance's stitched SQL-backed values. Values are sparse: a selector with no value on any
+ * contributing instance has no map entry. Direct and calculated values are stored as a one-element
+ * array. Related values are indexed like their path's related-instance entries, but may have holes and
+ * end early where instances have no value; read them with {@link getRelatedSelectorValues} for an
+ * aligned array. EC array properties remain nested values.
  */
 export interface GroupValues {
   selectorValues: Map<string, Value[]>;
@@ -52,21 +54,52 @@ export type RowDecoder = (row: ECSqlQueryRow) => {
   relatedInstances: Map<string, RelatedInstanceEntry>;
 };
 
-export type PropertyValueReader = (className: string, value: Value | null) => Value;
+/** Property readers of one `$` blob column, keyed by the blob's property name. */
+interface BlobReaders {
+  column: string;
+  classColumn: string;
+  byPropertyName: Map<
+    string,
+    Array<{
+      selectorId: string;
+      read: PropertyValueDecoder;
+      applicableClassNames: ReadonlySet<EC.FullClassNameDotNotation>;
+    }>
+  >;
+  byClassName: Map<EC.FullClassNameDotNotation, Map<string, Array<{ selectorId: string; read: PropertyValueDecoder }>>>;
+}
 
 export function createRowDecoder(props: {
   columnNames: SelectProjection["columnNames"];
   selectors: ContentDefinition["selectors"];
 }): RowDecoder {
   const { columnNames, selectors } = props;
-  const propertyReads = Object.entries(columnNames.propertyBlobs).map(([selectorId, column]) => {
+  // Wide descriptors project thousands of selectors while a row's blobs hold only its own class's
+  // properties, so index readers by blob key and let each row's blob drive decoding.
+  const blobReaders = new Map<string, BlobReaders>();
+  for (const [selectorId, column] of Object.entries(columnNames.propertyBlobs)) {
     assert(Object.hasOwn(selectors, selectorId), `Missing selector "${selectorId}".`);
     const selector = selectors[selectorId];
     assert(selector.kind === "property", `Selector "${selectorId}" is not a property selector.`);
-    return { selectorId, column, propertyName: selector.propertyName, read: selector.read };
-  });
+    let readers = blobReaders.get(column);
+    if (!readers) {
+      const classColumn =
+        column in columnNames.relatedBlobs
+          ? columnNames.relatedBlobs[column].className
+          : columnNames.primaryKey.className;
+      readers = { column, classColumn, byPropertyName: new Map(), byClassName: new Map() };
+      blobReaders.set(column, readers);
+    }
+    let propertyReaders = readers.byPropertyName.get(selector.propertyName);
+    if (!propertyReaders) {
+      propertyReaders = [];
+      readers.byPropertyName.set(selector.propertyName, propertyReaders);
+    }
+    propertyReaders.push({ selectorId, read: selector.read, applicableClassNames: selector.applicableClassNames });
+  }
 
-  return (row) => decodeRow({ row, columnNames, propertyReads });
+  const readersList = [...blobReaders.values()];
+  return (row) => decodeRow({ row, columnNames, blobReaders: readersList });
 }
 
 /**
@@ -76,9 +109,9 @@ export function createRowDecoder(props: {
 function decodeRow(props: {
   row: ECSqlQueryRow;
   columnNames: SelectProjection["columnNames"];
-  propertyReads: Array<{ selectorId: string; column: string; propertyName: string; read: PropertyValueReader }>;
+  blobReaders: BlobReaders[];
 }): { selectorValues: Map<string, Value>; relatedInstances: Map<string, RelatedInstanceEntry> } {
-  const { row, columnNames, propertyReads } = props;
+  const { row, columnNames, blobReaders } = props;
 
   // Property selectors sharing a table alias read from the same `$` blob column, so each blob is parsed
   // once here and reused both for those selectors' values and for the related-instance identity below. A
@@ -107,20 +140,35 @@ function decodeRow(props: {
   };
 
   const selectorValues = new Map<string, Value>();
-  for (const { selectorId, column, propertyName, read } of propertyReads) {
+  for (const { column, classColumn, byPropertyName, byClassName } of blobReaders) {
     const blob = parseBlob(column);
     if (!blob) {
       continue;
     }
-    const classColumn =
-      column in columnNames.relatedBlobs
-        ? columnNames.relatedBlobs[column].className
-        : columnNames.primaryKey.className;
-    const className: unknown = row[classColumn];
-    assert(typeof className === "string", `Expected string class name in column "${classColumn}".`);
-    const value = read(className, blob[propertyName]);
-    if (value !== undefined) {
-      selectorValues.set(selectorId, value);
+    const className = readBlobClassName(row, classColumn);
+    let classReaders = byClassName.get(className);
+    if (!classReaders) {
+      classReaders = new Map();
+      for (const [propertyName, propertyReaders] of byPropertyName) {
+        const applicableReaders = propertyReaders.filter((reader) => reader.applicableClassNames.has(className));
+        if (applicableReaders.length > 0) {
+          classReaders.set(propertyName, applicableReaders);
+        }
+      }
+      byClassName.set(className, classReaders);
+    }
+    // A property absent from the blob decodes to `undefined`, so only the blob's own keys need reading.
+    for (const propertyName in blob) {
+      const readers = classReaders.get(propertyName);
+      if (!readers) {
+        continue;
+      }
+      for (const { selectorId, read } of readers) {
+        const value = read(blob[propertyName]);
+        if (value !== undefined) {
+          selectorValues.set(selectorId, value);
+        }
+      }
     }
   }
   // Calculated selectors read directly from their scalar column, no blob involved.
@@ -140,9 +188,7 @@ function decodeRow(props: {
     }
     const id = blob.ECInstanceId;
     assert(typeof id === "string", `Expected string "ECInstanceId" in blob column "${column}".`);
-    const className: unknown = row[classNameColumn];
-    assert(typeof className === "string", `Expected string class name in column "${classNameColumn}".`);
-    const key: InstanceKey = { className: className as EC.FullClassNameDotNotation, id };
+    const key: InstanceKey = { className: readBlobClassName(row, classNameColumn), id };
     if (role === "target") {
       relatedInstances.set(pathKey, { key });
     } else {
@@ -159,6 +205,13 @@ function decodeRow(props: {
   }
 
   return { selectorValues, relatedInstances };
+}
+
+function readBlobClassName(row: ECSqlQueryRow, column: string): EC.FullClassNameDotNotation {
+  const className: unknown = row[column];
+  assert(typeof className === "string", `Expected string class name in column "${column}".`);
+  // The projection uses ec_classname(..., 's.c'), so names already match the schema's spelling.
+  return className as EC.FullClassNameDotNotation;
 }
 
 function isPropertyObject(value: unknown): value is Record<string, Value> {
@@ -225,10 +278,10 @@ function createNonNullPropertyValueDecoder(type: ValueDescriptor): (value: NonNu
 }
 
 /**
- * Decodes one query group's rows into `instance key -> values` (keyed by {@link toInstanceKeyString}),
- * storing each selector's values in an instance-aligned array. A `"one"` group accepts at most one
- * row per primary; a `"many"` group appends one entry per row. A missing property contributes
- * `undefined`, while a missing related instance contributes no entry.
+ * Decodes one query group's rows into `instance key -> values` (keyed by {@link toInstanceKeyString}).
+ * Only selectors with a value get an entry (see {@link GroupValues}). A `"one"` group accepts at most
+ * one row per primary; a `"many"` group stores row `i`'s values at index `i`, matching its related-instance
+ * entries. A primary without rows in a `"many"` group gets no entry at all.
  */
 export function decodeGroupRows(props: {
   rows: ECSqlQueryRow[];
@@ -249,7 +302,6 @@ export function decodeGroupRows(props: {
   const keyOf = (row: ECSqlQueryRow) => toInstanceKeyString(decodePrimaryKey({ row, columnNames }));
   const allowedKeys = keys && new Set(keys.map(toInstanceKeyString));
   const ownRows = allowedKeys ? rows.filter((row) => allowedKeys.has(keyOf(row))) : rows;
-  const selectorIds = [...Object.keys(columnNames.propertyBlobs), ...Object.keys(columnNames.calculatedValues)];
 
   if (cardinality === "one") {
     // One row per primary — a second row means a `"one"` cardinality hint was wrong for this path.
@@ -264,14 +316,7 @@ export function decodeGroupRows(props: {
       }
       const { selectorValues, relatedInstances } = rowDecoder(row);
       byKey.set(key, {
-        selectorValues: new Map(
-          selectorIds.map((selectorId) => {
-            const column = columnNames.propertyBlobs[selectorId];
-            const hasInstance =
-              !(column in columnNames.relatedBlobs) || relatedInstances.has(columnNames.relatedBlobs[column].pathKey);
-            return [selectorId, hasInstance ? [selectorValues.get(selectorId)] : []];
-          }),
-        ),
+        selectorValues: new Map(Array.from(selectorValues, ([selectorId, value]) => [selectorId, [value]])),
         relatedInstances: new Map(Array.from(relatedInstances, ([pathKey, entry]) => [pathKey, [entry]])),
       });
     }
@@ -279,25 +324,24 @@ export function decodeGroupRows(props: {
   }
 
   const pathKeys = [...new Set(Object.values(columnNames.relatedBlobs).map((blob) => blob.pathKey))];
-  // Every key in `keys` starts from empty arrays, so a primary that reached no related instance ends
-  // with `[]` rather than an absent map entry.
-  const emptyValues = (): GroupValues => ({
-    selectorValues: new Map(selectorIds.map((selectorId) => [selectorId, []])),
-    relatedInstances: new Map(pathKeys.map((pathKey) => [pathKey, []])),
-  });
-  for (const key of keys ?? []) {
-    byKey.set(toInstanceKeyString(key), emptyValues());
-  }
+  const rowCounts = new Map<string, number>();
   for (const row of ownRows) {
     const key = keyOf(row);
     let target = byKey.get(key);
     if (!target) {
-      target = emptyValues();
+      target = { selectorValues: new Map(), relatedInstances: new Map(pathKeys.map((pathKey) => [pathKey, []])) };
       byKey.set(key, target);
     }
+    const index = rowCounts.get(key) ?? 0;
+    rowCounts.set(key, index + 1);
     const { selectorValues, relatedInstances } = rowDecoder(row);
-    for (const selectorId of selectorIds) {
-      target.selectorValues.get(selectorId)!.push(selectorValues.get(selectorId));
+    for (const [selectorId, value] of selectorValues) {
+      let values = target.selectorValues.get(selectorId);
+      if (!values) {
+        values = [];
+        target.selectorValues.set(selectorId, values);
+      }
+      values[index] = value;
     }
     for (const pathKey of pathKeys) {
       const entry = relatedInstances.get(pathKey);
@@ -329,59 +373,87 @@ export function mergeGroupValues(target: GroupValues, source: GroupValues): void
   }
 }
 
-/** Returns one value per related instance without flattening EC array properties or dropping missing values. */
+/**
+ * Returns one value per related instance reached over `pathKey`, with `undefined` where an instance has no
+ * value, without flattening EC array properties.
+ */
 export function getRelatedSelectorValues(props: { values: GroupValues; selectorId: string; pathKey: string }): Value[] {
   const { values, selectorId, pathKey } = props;
   const count = values.relatedInstances.get(pathKey)?.length ?? 0;
-  const selectorValues = values.selectorValues.get(selectorId) ?? [];
-  assert(selectorValues.length === count, `Expected aligned values for selector "${selectorId}".`);
-  return selectorValues;
+  const selectorValues = values.selectorValues.get(selectorId);
+  assert(
+    (selectorValues?.length ?? 0) <= count,
+    `Expected selector "${selectorId}" values to align with related instances of "${pathKey}".`,
+  );
+  return Array.from({ length: count }, (_, index) => selectorValues?.[index]);
 }
 
 export type ContentValuesProjector = (props: { primaryKey: InstanceKey; values: GroupValues }) => ContentValues;
+
+type FieldProjector = (props: Parameters<ContentValuesProjector>[0]) => Value;
 
 /**
  * Creates a projector of decoded selector values onto descriptor fields through private field bindings,
  * producing the `ContentValues` for one instance. External fields have no binding and are left `undefined`.
  * Property fields apply their own cardinality and value-class scope without changing shared selector values.
- * Field bindings and value-class lookups are prepared once and reused for every projected instance.
+ * A field gets no `values` entry when it has no value, including a `"many"` field with no related instance
+ * or no related instance value. Field bindings, path keys and value-class lookups are prepared once, and
+ * each instance only visits the selectors it has values for.
  */
 export function createContentValuesProjector(props: {
   descriptor: ContentDescriptor;
   fieldSelectorIds: Partial<Record<string, string>>;
 }): ContentValuesProjector {
   const { descriptor, fieldSelectorIds } = props;
-  const fieldProjectors = Object.values(descriptor.fields).flatMap((field) => {
+  const projectorsBySelector = new Map<string, Array<{ fieldId: string; project: FieldProjector }>>();
+  // A `"one"` field must reject multiple related instances even when none of them has a value, so the check
+  // runs over reached paths rather than over the instance's selector values.
+  const oneFieldIdsByPath = new Map<string, string>();
+  for (const field of Object.values(descriptor.fields)) {
     const selectorId = fieldSelectorIds[field.id];
     if (selectorId === undefined) {
-      return [];
+      continue;
     }
+    let project: FieldProjector;
     if (field.kind !== "property") {
-      return [
-        {
-          fieldId: field.id,
-          project: ({ values }: Parameters<ContentValuesProjector>[0]) =>
-            convertDateTimeValues(values.selectorValues.get(selectorId)?.[0], field.type),
-        },
-      ];
+      project = ({ values }) => convertDateTimeValues(values.selectorValues.get(selectorId)?.[0], field.type);
+    } else {
+      const valueClassNames = new Set(field.valueClassNames);
+      const hasValueClass = (className: EC.FullClassNameDotNotation) => valueClassNames.has(className);
+      let pathKey: string | undefined;
+      if (field.related) {
+        pathKey = serializeRelationshipPath({ path: field.related.pathFromTarget, includeInstanceFilters: true });
+        if (field.related.pathCardinality === "one" && !oneFieldIdsByPath.has(pathKey)) {
+          oneFieldIdsByPath.set(pathKey, field.id);
+        }
+      }
+      project = ({ primaryKey, values }) =>
+        projectPropertyFieldValue({ field, pathKey, primaryKey, selectorId, groupValues: values, hasValueClass });
     }
-    const valueClassNames = new Set(field.valueClassNames);
-    const hasValueClass = (className: EC.FullClassNameDotNotation) => valueClassNames.has(className);
-    return [
-      {
-        fieldId: field.id,
-        project: ({ primaryKey, values }: Parameters<ContentValuesProjector>[0]) =>
-          projectPropertyFieldValue({ field, primaryKey, selectorId, groupValues: values, hasValueClass }),
-      },
-    ];
-  });
+    let projectors = projectorsBySelector.get(selectorId);
+    if (!projectors) {
+      projectors = [];
+      projectorsBySelector.set(selectorId, projectors);
+    }
+    projectors.push({ fieldId: field.id, project });
+  }
 
   return ({ primaryKey, values: groupValues }) => {
+    for (const [pathKey, entries] of groupValues.relatedInstances) {
+      const oneFieldId = entries.length > 1 ? oneFieldIdsByPath.get(pathKey) : undefined;
+      if (oneFieldId !== undefined) {
+        throw new Error(
+          `Field "${oneFieldId}" has more than one related instance for primary "${toInstanceKeyString(primaryKey)}" despite "one" path cardinality.`,
+        );
+      }
+    }
     const values: Record<string, Value> = {};
-    for (const { fieldId, project } of fieldProjectors) {
-      const value = project({ primaryKey, values: groupValues });
-      if (value !== undefined) {
-        values[fieldId] = value;
+    for (const selectorId of groupValues.selectorValues.keys()) {
+      for (const { fieldId, project } of projectorsBySelector.get(selectorId) ?? []) {
+        const value = project({ primaryKey, values: groupValues });
+        if (value !== undefined) {
+          values[fieldId] = value;
+        }
       }
     }
     return { primaryKey, values, relatedInstances: Object.fromEntries(groupValues.relatedInstances) };
@@ -390,27 +462,21 @@ export function createContentValuesProjector(props: {
 
 function projectPropertyFieldValue(props: {
   field: PropertyField;
+  /** Filter-aware key of the field's related path; `undefined` for a direct field. */
+  pathKey: string | undefined;
   primaryKey: InstanceKey;
   selectorId: string;
   groupValues: GroupValues;
   hasValueClass: (className: EC.FullClassNameDotNotation) => boolean;
 }): Value {
-  const { field, primaryKey, selectorId, groupValues, hasValueClass } = props;
+  const { field, pathKey, primaryKey, selectorId, groupValues, hasValueClass } = props;
   const { related } = field;
   if (!related) {
     return hasValueClass(primaryKey.className) ? groupValues.selectorValues.get(selectorId)?.[0] : undefined;
   }
+  assert(pathKey !== undefined, `Missing related path key for field "${field.id}".`);
 
-  const pathKey = serializeRelationshipPath({ path: related.pathFromTarget, includeInstanceFilters: true });
   const entries = groupValues.relatedInstances.get(pathKey) ?? [];
-  if (related.pathCardinality === "one" && entries.length > 1) {
-    throw new Error(
-      `Field "${field.id}" has more than one related instance for primary "${toInstanceKeyString(primaryKey)}" despite "one" path cardinality.`,
-    );
-  }
-  if (!groupValues.selectorValues.has(selectorId)) {
-    return undefined;
-  }
   const values = getRelatedSelectorValues({ values: groupValues, selectorId, pathKey });
   const appliesToEntry = (entry: RelatedInstanceEntry | undefined): boolean => {
     const key = related.propertyClassKind === "relationship" ? entry?.relationshipKey : entry?.key;
@@ -418,7 +484,8 @@ function projectPropertyFieldValue(props: {
   };
   if (related.pathCardinality === "many") {
     // Mask rather than filter so values stay aligned with the path's related-instance entries.
-    return values.map((element, index) => (appliesToEntry(entries[index]) ? element : undefined));
+    const masked = values.map((element, index) => (appliesToEntry(entries[index]) ? element : undefined));
+    return masked.some((element) => element !== undefined) ? masked : undefined;
   }
   return appliesToEntry(entries[0]) ? values[0] : undefined;
 }

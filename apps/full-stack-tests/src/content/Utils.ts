@@ -16,9 +16,11 @@ import type {
   CalculatedField,
   ContentConfiguration,
   ContentTarget,
+  DirectPropertyField,
   ExternalField,
   Field,
   NonEmptyRelationshipPath,
+  RelatedPropertyField,
 } from "@itwin/presentation-content";
 
 /**
@@ -86,12 +88,37 @@ export function getPropertyFieldByName(descriptor: Descriptor, propertyName: str
   return matches[0];
 }
 
+/** Returns all direct property fields matching the given property name (may span classes). */
+export function getDirectPropertyFieldsByName(descriptor: Descriptor, propertyName: string): DirectPropertyField[] {
+  return getDirectPropertyFields(descriptor).filter((field) => field.propertyName === propertyName);
+}
+
+/** Finds a single direct property field by property name (throws when ambiguous or missing). */
+export function getDirectPropertyFieldByName(descriptor: Descriptor, propertyName: string): DirectPropertyField {
+  const matches = getDirectPropertyFieldsByName(descriptor, propertyName);
+  if (matches.length !== 1) {
+    throw new Error(`Expected exactly one direct property field named "${propertyName}", found ${matches.length}.`);
+  }
+  return matches[0];
+}
+
+/** Finds a single related property field by property name (throws when ambiguous, missing or not related). */
+export function getRelatedPropertyFieldByName(descriptor: Descriptor, propertyName: string): RelatedPropertyField {
+  const field = getPropertyFieldByName(descriptor, propertyName);
+  if (!field.related) {
+    throw new Error(`Expected property field "${propertyName}" to be related.`);
+  }
+  return field;
+}
+
 /**
  * Returns the property fields whose resolved `pathFromTarget` matches the given path (an empty path,
  * the default, means the direct/target-class fields). Paths are compared by their canonical
  * serialization through `PropertyField.computeId`, including instance filters. Recomputing both
  * identities without a fork key allows forked fields to match their source path.
  */
+export function getPropertyFieldsByPath(descriptor: Descriptor, path: NonEmptyRelationshipPath): RelatedPropertyField[];
+export function getPropertyFieldsByPath(descriptor: Descriptor, path?: NonEmptyRelationshipPath): PropertyField[];
 export function getPropertyFieldsByPath(descriptor: Descriptor, path?: NonEmptyRelationshipPath): PropertyField[] {
   return getPropertyFields(descriptor).filter(
     (f) =>
@@ -123,12 +150,9 @@ export function getVisiblePropertyFieldsByPath(
 }
 
 /** Returns the direct (non-related) property fields — those without `related` attributes. */
-export function getDirectPropertyFields(descriptor: Descriptor): PropertyField[] {
-  return getPropertyFieldsByPath(descriptor);
+export function getDirectPropertyFields(descriptor: Descriptor): DirectPropertyField[] {
+  return getPropertyFields(descriptor).filter((f): f is DirectPropertyField => f.related === undefined);
 }
-
-/** A property field that has `related` attributes. */
-export type RelatedPropertyField = PropertyField & Required<Pick<PropertyField, "related">>;
 
 /** Returns the related property fields — those with `related` attributes. */
 export function getRelatedPropertyFields(descriptor: Descriptor): RelatedPropertyField[] {

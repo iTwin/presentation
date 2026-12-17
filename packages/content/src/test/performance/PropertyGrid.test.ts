@@ -6,7 +6,12 @@
 import { collect } from "presentation-test-utilities";
 import { assert, describe, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
-import { getPropertyFields, runContentTest, SCHEMA_PROVIDER_SCENARIOS } from "./ContentTestUtilities.js";
+import {
+  getDirectPropertyFields,
+  getRelatedPropertyFields,
+  runContentTest,
+  SCHEMA_PROVIDER_SCENARIOS,
+} from "./ContentTestUtilities.js";
 
 import type { Dataset } from "presentation-performance-test-utilities/datasets";
 import type { Id64String } from "@itwin/core-bentley";
@@ -27,8 +32,8 @@ describe("Content property grid", () => {
     imodelName: "50k single-class elements",
     validate: ({ descriptor, item, dataset: { meta } }) => {
       const fields = [
-        ...getPropertyFields({ descriptor, propertyName: meta.schema.ordinalPropertyName }),
-        ...getPropertyFields({ descriptor, propertyName: meta.schema.bucketPropertyName }),
+        ...getDirectPropertyFields({ descriptor, propertyName: meta.schema.ordinalPropertyName }),
+        ...getDirectPropertyFields({ descriptor, propertyName: meta.schema.bucketPropertyName }),
       ];
       expect(fields).toHaveLength(2);
       for (const field of fields) {
@@ -42,9 +47,9 @@ describe("Content property grid", () => {
     imodelName: "50k elements with properties, types and aspects",
     validate: ({ descriptor, item, dataset: { meta } }) => {
       const { schema } = meta;
-      const fields = getPropertyFields({ descriptor });
-
-      const directFields = fields.filter((field) => field.propertyClassName === `${schema.name}.${schema.className}`);
+      const directFields = getDirectPropertyFields({ descriptor }).filter(
+        (field) => field.propertyClassName === `${schema.name}.${schema.className}`,
+      );
       expect(directFields).toHaveLength(meta.directPropertyCount);
       for (const field of directFields) {
         expect(item.getValue(field)).toBe(
@@ -55,7 +60,7 @@ describe("Content property grid", () => {
       }
 
       const aspectClassNamePrefix = `${schema.name}.${schema.aspectClassNamePrefix}`;
-      const aspectFields = fields
+      const aspectFields = getRelatedPropertyFields({ descriptor })
         .filter(
           (field) =>
             field.propertyName === schema.aspectPropertyName &&
@@ -65,18 +70,18 @@ describe("Content property grid", () => {
           field,
           aspectClassIndex: Number(field.propertyClassName.slice(aspectClassNamePrefix.length)),
         }));
-      expect(aspectFields.every(({ field }) => field.related?.pathCardinality === "one")).toBe(true);
+      expect(aspectFields.every(({ field }) => field.related.pathCardinality === "one")).toBe(true);
       // The element owns aspects of every `typeCount`-th class, valued `aspectClassIndex`.
-      const ownedAspectFields = aspectFields.filter(({ field }) => field.related?.pathFromTarget.length === 1);
+      const ownedAspectFields = aspectFields.filter(({ field }) => field.related.pathFromTarget.length === 1);
       expect(ownedAspectFields).toHaveLength(meta.aspectClassCount / meta.typeCount);
       for (const { field, aspectClassIndex } of ownedAspectFields) {
-        expect(item.getValue(field)).toBe(aspectClassIndex);
+        expect(item.getRelatedInstances(field)[0]?.getValue(field)).toBe(aspectClassIndex);
       }
       // The element's type owns an aspect of every class, valued `aspectClassIndex + aspectClassCount`.
-      const typeAspectFields = aspectFields.filter(({ field }) => field.related?.pathFromTarget.length === 2);
+      const typeAspectFields = aspectFields.filter(({ field }) => field.related.pathFromTarget.length === 2);
       expect(typeAspectFields).toHaveLength(meta.aspectClassCount);
       for (const { field, aspectClassIndex } of typeAspectFields) {
-        expect(item.getValue(field)).toBe(aspectClassIndex + meta.aspectClassCount);
+        expect(item.getRelatedInstances(field)[0]?.getValue(field)).toBe(aspectClassIndex + meta.aspectClassCount);
       }
     },
   });
@@ -123,7 +128,7 @@ function runPropertyGridTests<
         const { descriptor, items } = await load(selectedIds[0]);
         expect(items).toHaveLength(1);
         const labelField = descriptor.fields["BisCore.Element.UserLabel"];
-        assert(labelField);
+        assert(labelField.kind === "property" && !labelField.related);
         expect(items[0].getValue(labelField)).toMatch(new RegExp(`^${context.dataset.meta.userLabelPrefix}_\\d+$`));
         scenario.validate({ descriptor, item: items[0], dataset: context.dataset });
 
