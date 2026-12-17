@@ -57,7 +57,7 @@ The [benchmark workflow](../../.github/workflows/benchmark.yml) runs on pull req
 
 Draft pull requests are skipped.
 
-Pushes to a pull request don't cancel benchmarks on their own. When the pushed changes (compared to the previous PR head) don't touch anything that selects a suite, e.g. only docs changed, the run skips benchmarks and runs in progress continue, so the existing comparison stays current. Otherwise the new run cancels earlier unfinished runs of the same pull request. Fork pull requests can't cancel runs, so their earlier runs finish.
+Pushes to a pull request don't cancel benchmarks on their own. When the pushed changes (compared to the previous PR head) don't touch anything that selects a suite, e.g. only docs changed, the run skips benchmarks and runs in progress continue, so the existing comparison stays current. Rebasing on or merging the base branch puts base changes into the pushed changes, so relevant base updates still rerun benchmarks. Otherwise the new run cancels earlier unfinished runs of the same pull request. Fork pull requests can't cancel runs, so their earlier runs finish.
 
 ### Publishing
 

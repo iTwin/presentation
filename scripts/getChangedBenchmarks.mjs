@@ -102,7 +102,8 @@ function getPushedFiles() {
 }
 
 // Results of a previous run stay valid when a PR push doesn't touch anything benchmarks depend on. Such pushes
-// neither start benchmarks nor cancel the ones in progress.
+// neither start benchmarks nor cancel the ones in progress. Updating the PR with its base branch (rebase or merge)
+// brings base changes into the push diff, so relevant base changes still trigger a rerun.
 if (eventName === "pull_request" && previousHead && !/^0+$/.test(previousHead)) {
   const pushedFiles = getPushedFiles();
   if (
