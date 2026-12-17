@@ -1,5 +1,12 @@
 # @itwin/presentation-content-react
 
+## 0.1.1
+
+### Patch Changes
+
+- Updated dependencies:
+  - @itwin/presentation-content@0.2.0
+
 ## 0.1.0
 
 ### Minor Changes
