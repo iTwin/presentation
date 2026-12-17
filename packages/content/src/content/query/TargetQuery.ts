@@ -6,6 +6,7 @@
 import { ECSql } from "@itwin/presentation-shared";
 import { ECSQL_PREFIX, mergeBindings, PRIMARY_CLASS_ALIAS, substituteExpressionAlias } from "../InternalUtils.js";
 
+import type { Id64String } from "@itwin/core-bentley";
 import type { EC, ECSqlBinding } from "@itwin/presentation-shared";
 import type { ContentTarget } from "../ContentTarget.js";
 
@@ -20,8 +21,19 @@ interface BuildTargetQueryPartsOptions {
   primaryAlias?: string;
 }
 
+/** Where a target-scoped query reads its primary instances from. Render it with {@link createTargetFromClause}. */
+export interface TargetQuerySource {
+  primaryClassName: EC.FullClassNameDotNotation;
+  /** Exclude subclasses when selecting the primary class. */
+  only: boolean;
+  /** Alias of the primary class. */
+  primaryClassAlias: string;
+  /** The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs. */
+  instanceIds?: { binding: string; ids: ReadonlySet<Id64String> };
+}
+
 /**
- * Builds separate FROM, JOIN and filter fragments for a target-scoped query.
+ * Builds the source, filter and bindings of a target-scoped query.
  *
  * `primaryAlias` defaults to {@link PRIMARY_CLASS_ALIAS} — the alias used everywhere else in
  * generated queries. Pass a different alias when the target is scoped to a different alias in the
@@ -31,40 +43,55 @@ interface BuildTargetQueryPartsOptions {
 export function buildTargetQueryParts(
   target: ContentTarget,
   options: BuildTargetQueryPartsOptions = {},
-): { from: string; joins: string[]; where?: string; bindings?: Record<string, ECSqlBinding> } {
-  const primaryAlias = options.primaryAlias ?? PRIMARY_CLASS_ALIAS;
-  const classSelector = ECSql.createClassSelector(options.primaryClassName ?? target.primaryClass);
-  const primaryClassSelectClause = `${options.polymorphic === false ? "ONLY " : ""}${classSelector} [${primaryAlias}]`;
+): { source: TargetQuerySource; where?: string; bindings?: Record<string, ECSqlBinding> } {
+  const primaryClassAlias = options.primaryAlias ?? PRIMARY_CLASS_ALIAS;
+  const source: TargetQuerySource = {
+    primaryClassName: options.primaryClassName ?? target.primaryClass,
+    only: options.polymorphic === false,
+    primaryClassAlias,
+  };
 
   const bindings: Record<string, ECSqlBinding> = {};
-  let from = `FROM ${primaryClassSelectClause}`;
-  const joins: string[] = [];
   let where: string | undefined;
-  const joinAlias =
-    primaryAlias === PRIMARY_CLASS_ALIAS ? TARGET_FILTER_JOIN_ALIAS : `${TARGET_FILTER_JOIN_ALIAS}_${primaryAlias}`;
 
   if (target.instanceIds) {
-    from = `FROM IdSet(:${joinAlias}) [${joinAlias}]`;
-    // CROSS JOIN keeps IdSet first so SQLite looks up selected IDs instead of scanning the class.
-    joins.push(`CROSS JOIN ${primaryClassSelectClause} ON [${primaryAlias}].[ECInstanceId] = [${joinAlias}].[id]`);
-    mergeBindings(bindings, { [joinAlias]: { type: "idset", value: target.instanceIds } });
+    const binding =
+      primaryClassAlias === PRIMARY_CLASS_ALIAS
+        ? TARGET_FILTER_JOIN_ALIAS
+        : `${TARGET_FILTER_JOIN_ALIAS}_${primaryClassAlias}`;
+    source.instanceIds = { binding, ids: new Set(target.instanceIds) };
+    mergeBindings(bindings, { [binding]: { type: "idset", value: target.instanceIds } });
   }
 
   if (target.instanceFilter) {
     const alias = target.instanceFilter.primaryClassAlias ?? PRIMARY_CLASS_ALIAS;
-    const expression = substituteExpressionAlias({
+    where = substituteExpressionAlias({
       expression: target.instanceFilter.expression,
       fromAlias: alias,
-      toAlias: primaryAlias,
+      toAlias: primaryClassAlias,
     });
-    where = expression;
     mergeBindings(bindings, target.instanceFilter.bindings);
   }
 
   return {
-    from,
-    joins,
+    source,
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
   };
+}
+
+/**
+ * Renders the `FROM` clause of a target-scoped query. With an `idSetBinding` (by default, the target's own)
+ * the query starts from that `IdSet` and looks up the primary instances by ID.
+ */
+export function createTargetFromClause(
+  source: TargetQuerySource,
+  idSetBinding: string | undefined = source.instanceIds?.binding,
+): string {
+  const primary = `${source.only ? "ONLY " : ""}${ECSql.createClassSelector(source.primaryClassName)} [${source.primaryClassAlias}]`;
+  if (!idSetBinding) {
+    return `FROM ${primary}`;
+  }
+  // CROSS JOIN keeps IdSet first so SQLite looks up selected IDs instead of scanning the class.
+  return `FROM IdSet(:${idSetBinding}) [${idSetBinding}] CROSS JOIN ${primary} ON [${source.primaryClassAlias}].[ECInstanceId] = [${idSetBinding}].[id]`;
 }

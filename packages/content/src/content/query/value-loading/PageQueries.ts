@@ -6,6 +6,7 @@
 import { ECSQL_PREFIX, mergeBindings } from "../../InternalUtils.js";
 import { namespaceBindings } from "../NamespaceBindings.js";
 import { PAGE_SIZE, SQLITE_MAX_COMPOUND_SELECT_TERMS } from "../QueryLimits.js";
+import { createTargetFromClause } from "../TargetQuery.js";
 import { buildKeysetPredicate } from "./Keyset.js";
 
 import type { Id64String } from "@itwin/core-bentley";
@@ -55,7 +56,7 @@ export function buildAnchorPageQuery(props: { plan: SourcePlan; cursor?: Cursor 
   mergeBindings(bindings, projection.bindings);
   const inner = selectFragments({
     select: projection.clauses.select,
-    from: baseQuery.parts.from,
+    from: createTargetFromClause(baseQuery.parts.source),
     joins: [baseQuery.parts.joins],
     where: baseQuery.parts.where,
   });
@@ -95,7 +96,7 @@ export function buildKeyStreamQuery(props: {
     mergeBindings(branchBindings, plan.anchor.keyProjection.bindings);
     const branchSql = selectFragments({
       select: plan.anchor.keyProjection.clauses.select,
-      from: plan.anchor.baseQuery.parts.from,
+      from: createTargetFromClause(plan.anchor.baseQuery.parts.source),
       joins: [plan.anchor.baseQuery.parts.joins],
       where: plan.anchor.baseQuery.parts.where,
     });
@@ -118,8 +119,8 @@ export function buildKeyStreamQuery(props: {
 }
 
 /**
- * Builds a group's value query restricted to a page of primary keys via a single `IdSet` join.
- * The supplied page IDs must already be scoped to the group's target.
+ * Builds a group's value query that starts from an `IdSet` of a page of primary keys. The supplied page IDs
+ * must already be scoped to the group's target.
  */
 export function buildValueQuery(props: {
   baseQuery: BaseQueryGroup;
@@ -127,27 +128,24 @@ export function buildValueQuery(props: {
   pageIds: Id64String[];
 }): ECSqlQueryDef {
   const { baseQuery, projection, pageIds } = props;
-  const idsetBinding = "pres_page_ids";
+  const { parts } = baseQuery;
+  const idSetBinding = parts.source.instanceIds?.binding ?? `${ECSQL_PREFIX}page_ids`;
   const bindings: Record<string, ECSqlBinding> = {};
-  mergeBindings(bindings, baseQuery.parts.bindings);
+  mergeBindings(bindings, parts.bindings);
   mergeBindings(bindings, projection.bindings);
-  const joins = [baseQuery.parts.joins];
-  const { instanceIds } = baseQuery.parts;
-  if (instanceIds) {
-    // The query already starts from the target's `IdSet`; narrowing it to the page avoids a second one.
-    bindings[instanceIds.binding] = { type: "idset", value: pageIds };
+  const pageBinding: ECSqlBinding = { type: "idset", value: pageIds };
+  if (parts.source.instanceIds) {
+    // Narrow the target's existing IdSet to the page instead of adding a second one.
+    bindings[idSetBinding] = pageBinding;
   } else {
-    mergeBindings(bindings, { [idsetBinding]: { type: "idset", value: pageIds } });
-    joins.push(
-      `JOIN IdSet(:${idsetBinding}) [pres_page] ON [pres_page].[id] = [${baseQuery.parts.primaryClassAlias}].[ECInstanceId]`,
-    );
+    mergeBindings(bindings, { [idSetBinding]: pageBinding });
   }
   return {
     ecsql: selectFragments({
       select: projection.clauses.select,
-      from: baseQuery.parts.from,
-      joins,
-      where: baseQuery.parts.where,
+      from: createTargetFromClause(parts.source, idSetBinding),
+      joins: [parts.joins],
+      where: parts.where,
     }),
     bindings,
   };

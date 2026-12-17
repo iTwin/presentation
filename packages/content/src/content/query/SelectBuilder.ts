@@ -92,10 +92,10 @@ export async function buildSelectProjection(props: {
     id: `${ECSQL_PREFIX}primary_instance_id`,
   };
   const select = [
-    `ec_classname([${group.parts.primaryClassAlias}].[ECClassId], 's.c') AS [${primaryKey.className}]`,
+    `ec_classname([${group.parts.source.primaryClassAlias}].[ECClassId], 's.c') AS [${primaryKey.className}]`,
     // Ordering and paging by the numeric class id lets SQLite use an index, unlike the computed class name.
-    `[${group.parts.primaryClassAlias}].[ECClassId] AS [${primaryKey.classId}]`,
-    `[${group.parts.primaryClassAlias}].[ECInstanceId] AS [${primaryKey.id}]`,
+    `[${group.parts.source.primaryClassAlias}].[ECClassId] AS [${primaryKey.classId}]`,
+    `[${group.parts.source.primaryClassAlias}].[ECInstanceId] AS [${primaryKey.id}]`,
   ];
 
   const propertyBlobs: Record<string, string> = {};
@@ -173,7 +173,7 @@ export async function buildSelectProjection(props: {
     const expression = renderCalculatedExpression({
       field: selector,
       alias: calculatedFieldAliases.get(selector.id)!,
-      primaryAlias: group.parts.primaryClassAlias,
+      primaryAlias: group.parts.source.primaryClassAlias,
     });
     select.push(`${expression} AS [${column}]`);
     calculatedValues[selector.id] = column;
@@ -212,7 +212,7 @@ function resolvePropertyAlias(props: {
 }): string | undefined {
   const { pathFromTarget, isRelationshipProperty, group } = props;
   if (!pathFromTarget?.length) {
-    return group.parts.primaryClassAlias;
+    return group.parts.source.primaryClassAlias;
   }
   // Keys in `relatedClassAliases` include per-step `instanceFilter`, so the lookup must serialize the path
   // the same way; otherwise a filtered path fails to match its alias.
@@ -260,7 +260,7 @@ function resolveSortSelector(props: { field: PropertyField | CalculatedField; gr
   const expression = renderCalculatedExpression({
     field: props.field,
     alias: props.group.parts.calculatedFieldAliases.get(props.field.id)!,
-    primaryAlias: props.group.parts.primaryClassAlias,
+    primaryAlias: props.group.parts.source.primaryClassAlias,
   });
   return { selector: expression, bindings: props.field.bindings };
 }
