@@ -24,6 +24,8 @@ The [tools](./tools) folder has scripts that are run directly: dataset preparati
 
 Build this package from the repository root (`pnpm lage build --to presentation-performance-test-utilities`), then run `pnpm test:performance` in the tested package's directory. Set `BENCHMARK_OUTPUT_PATH` to also write the results in the GitHub benchmark action's JSON format. The hierarchies React tests need Chromium: `pnpm install-browsers`.
 
+The Node test setup gives iModelHost its own temporary cache directory and removes it after shutdown, so concurrent runs don't share a locked profile. Prepare missing datasets before running concurrently in the same checkout.
+
 To add performance tests to a package:
 
 1. Add a `presentation-performance-test-utilities` dev dependency and put the tests in `src/test/performance`, next to the unit tests in `src/test/unit`.
