@@ -20,10 +20,9 @@ import {
   partitionPathsByJoinBudget,
   resolveClassTableCounts,
 } from "./QueryLimits.js";
-import { buildTargetQueryParts, TARGET_FILTER_JOIN_ALIAS } from "./TargetQuery.js";
+import { buildTargetQueryParts } from "./TargetQuery.js";
 import { buildValueFilterClause, buildValueFilterClauses } from "./ValueFilters.js";
 
-import type { Id64String } from "@itwin/core-bentley";
 import type {
   DeepReadonly,
   EC,
@@ -47,8 +46,9 @@ import type { JoinBudget, RelationshipPathJoinInfo } from "./QueryLimits.js";
 
 /**
  * Tables reserved for the `IdSet` join `buildValueQuery` (PageQueries.ts) appends when paging a group's
- * values by primary key when there is no target ID set to reuse. Additional groups and sorted anchor
- * value queries use this join; primaries-only readers do not. Keep in sync with `buildValueQuery`.
+ * values by primary key and there is no target ID set to reuse. Every additional group's value query needs it,
+ * and so does the anchor's whenever `getItems` loads values for a batch of keys; key queries do not.
+ * Keep in sync with `buildValueQuery`.
  */
 const PAGE_ID_SET_JOIN_TABLES = 1;
 
@@ -67,11 +67,8 @@ export interface BaseQueryParts {
   /** Complete WHERE clause with ANDed conditions, or undefined. */
   where?: string;
   bindings?: Record<string, ECSqlBinding>;
-  /**
-   * The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs.
-   * Paged value queries rebind it to the page's IDs instead of joining another `IdSet`.
-   */
-  instanceIds?: { binding: string; ids: ReadonlySet<Id64String> };
+  /** Paged value queries rebind the target's existing `IdSet` instead of joining another one. */
+  instanceIdsBinding?: string;
   /** Alias of the primary class. Always `"this"`. */
   primaryClassAlias: string;
   /**
@@ -111,144 +108,60 @@ export interface BaseQueryGroup {
 }
 
 /**
- * Props shared by both `buildBaseQuery` overloads.
+ * Props of `buildKeyBaseQuery`.
  */
-interface BuildBaseQueryProps {
+interface KeyBaseQueryProps {
   schemaProvider: ECSchemaProvider;
   source: ContentSource;
   /** Value filters to translate into WHERE (default: none). */
   filters?: ContentValueFilter[];
-  /** Fields whose related paths must be joined by the anchor to support sorting. */
+  /** Fields whose related paths must be joined to support sorting. */
   sortFields?: (PropertyField | CalculatedField)[];
-  /**
-   * Calculated fields whose values the caller projects. Together with the filtered and sorted calculated
-   * fields, they determine the source-class joins the anchor carries.
-   */
-  calculatedFields?: CalculatedField[];
 }
 
 /**
- * The output of `buildBaseQuery`: an always-present `anchor` group plus, when related joins split, the
- * `additional` groups to stitch onto it.
+ * Builds the key query for `getSize`, `getInstanceKeys` and `getItems`. Only sort paths and 1:1 filter
+ * paths that fit the JOIN budget are joined. Overflow 1:1 and all 1:many filters use correlated subqueries.
  */
-export interface BaseQuery {
-  /**
-   * The **anchor** group — always present (even for a direct-only source). Owns the primary-key +
-   * direct + calculated columns plus its share of 1:1 related columns, and drives ORDER BY + paging.
-   * Also carries the primary-restricting value filters, so it additionally
-   * joins budget-fitting 1:1 paths referenced by value filters or sorting — a selected path that is also
-   * filtered/sorted is always owned by the anchor and never split into an `additional` group. Overflow
-   * 1:1 paths and all 1:many paths use correlated subqueries for filtering.
-   */
-  anchor: BaseQueryGroup;
-  /**
-   * Additional groups stitched onto the `anchor` by primary key (via IdSet page fan-out). Present only
-   * when related joins split — budget-overflow 1:1 partitions and one group per 1:many path. Each carries
-   * a **disjoint** subset of the source's related paths. Omitted in primaries-only mode.
-   */
-  additional?: BaseQueryGroup[];
-}
-
-/**
- * Related-columns mode (`getItems`): collects, merges, aliases, and JOINs the paths its property
- * selectors read (see `collectGroupPaths`) — not every path the source resolved.
- */
-export async function buildBaseQuery(
-  props: BuildBaseQueryProps & {
-    includeRelatedJoins: true;
-    /**
-     * Provider-supplied cardinality hints per resolved path, keyed by `serializeRelationshipPath(path)`.
-     * A hint wins over schema multiplicity; paths without a hint fall back to schema multiplicity
-     * inspection. Only meaningful when related joins are built, so it lives on this overload only.
-     */
-    cardinalityHints?: Map<string, CardinalityHint>;
-    /**
-     * Every path a descriptor property selector reads from directly (its `pathFromTarget`) — the only
-     * path input to related-columns mode; see `collectGroupPaths`. Pass `[]` when the caller has none.
-     */
-    propertySelectorPaths: NonEmptyRelationshipPath[];
-  },
-): Promise<BaseQuery>;
-
-/**
- * Primaries-only mode (`getSize` / `getInstanceKeys`, the default): does NOT collect/merge/alias/JOIN
- * related paths (only joins required to *evaluate filters* are emitted), never splits → only the
- * `anchor`.
- */
-export async function buildBaseQuery(
-  props: BuildBaseQueryProps & { includeRelatedJoins?: false },
-): Promise<Pick<BaseQuery, "anchor">>;
-
-export async function buildBaseQuery(
-  props: BuildBaseQueryProps &
-    (
-      | { includeRelatedJoins?: false }
-      | {
-          includeRelatedJoins: true;
-          cardinalityHints?: Map<string, CardinalityHint>;
-          propertySelectorPaths: NonEmptyRelationshipPath[];
-        }
-    ),
-): Promise<BaseQuery> {
+export async function buildKeyBaseQuery(props: KeyBaseQueryProps): Promise<BaseQueryParts> {
   const { schemaProvider, source } = props;
   const filters = props.filters ?? [];
-  const includeRelatedJoins = props.includeRelatedJoins === true;
+  const sortFields = props.sortFields ?? [];
 
-  const targetQuery = buildTargetQueryParts(source.target);
-  // Built once here so all of the source's groups share it.
-  const instanceIds = source.target.instanceIds
-    ? { binding: TARGET_FILTER_JOIN_ALIAS, ids: new Set(source.target.instanceIds) }
-    : undefined;
-  // A calculated field not applying to this source has no value, and a field declared on a class narrower
-  // than the primary class is evaluated against one shared, typed join of that class.
-  const calculatedFieldSources = await resolveCalculatedFieldSources({
-    schemaProvider,
-    source,
-    fields: [
-      ...filters.map(({ field }) => field),
-      ...(props.sortFields ?? []),
-      ...(props.calculatedFields ?? []),
-    ].filter((field): field is CalculatedField => field.kind === "calculated"),
-  });
-
-  // Related-columns mode joins every resolved path; primaries-only mode joins only the paths a value
-  // filter references (to evaluate it). Value-filter paths are collected in both modes: primaries-only
-  // joins exactly them, while related-columns force-joins them onto the anchor so a filtered path's
-  // predicate is still evaluable even when its selected columns are owned by an additional group.
   const filterPaths = collectFilterPaths(filters);
-  const filterCardinalityHints = collectFilterPathCardinalities(filters);
-  const sortFields = (props.sortFields ?? []).filter((field): field is PropertyField => field.kind === "property");
-  const sortPaths = collectSortPaths(sortFields);
+  const sortPropertyFields = sortFields.filter((field): field is PropertyField => field.kind === "property");
+  const sortPaths = collectSortPaths(sortPropertyFields);
 
-  // 1:many filter paths must use correlated subqueries to avoid duplicating primary rows. 1:1 filter
-  // paths keep join-and-compare evaluation while they fit the anchor's JOIN budget; overflow paths use
-  // the same correlated-subquery fallback. Classification is cached because a path may be selected too.
-  const cardinalityCache = new Map<string, CardinalityHint>();
-  const classifyCardinality = async (path: RelationshipPath): Promise<CardinalityHint> => {
-    const key = serializeRelationshipPath({ path });
-    let cardinality = cardinalityCache.get(key);
-    if (!cardinality) {
-      cardinality = await classifyPathCardinality({
-        schemaProvider,
-        path,
-        cardinalityHint: includeRelatedJoins ? props.cardinalityHints?.get(key) : filterCardinalityHints.get(key),
-      });
-      cardinalityCache.set(key, cardinality);
-    }
-    return cardinality;
-  };
-
-  const manyValuedSort = sortFields.find((field) => field.related?.pathCardinality === "many");
+  const manyValuedSort = sortPropertyFields.find((field) => field.related?.pathCardinality === "many");
   if (manyValuedSort?.related) {
     throw new Error(
       `Cannot sort by a 1:many related path: ${serializeRelationshipPath({ path: manyValuedSort.related.pathFromTarget })}.`,
     );
   }
 
-  const groupPaths = includeRelatedJoins ? collectGroupPaths(source, props.propertySelectorPaths) : [];
+  const prepared = await prepareBaseQuery({
+    schemaProvider,
+    source,
+    paths: [...filterPaths, ...sortPaths],
+    fields: [...filters.map(({ field }) => field), ...sortFields],
+    // Key queries don't join a page IdSet.
+    pageIdSetJoinTables: 0,
+  });
+  const { resolvePathInfo, budget } = prepared;
 
+  // 1:many filter paths must use correlated subqueries to avoid duplicating primary rows. 1:1 filter
+  // paths keep join-and-compare evaluation while they fit the JOIN budget; overflow paths use the same
+  // correlated-subquery fallback.
+  const cardinalityHints = collectFilterPathCardinalities(filters);
   const classifiedFilterPaths = await Promise.all(
-    filterPaths.map(async (path) => ({ path, cardinality: await classifyCardinality(path) })),
+    filterPaths.map(async (path) => ({
+      path,
+      cardinality: await classifyPathCardinality({
+        schemaProvider,
+        path,
+        cardinalityHint: cardinalityHints.get(serializeRelationshipPath({ path })),
+      }),
+    })),
   );
   const oneToOneFilterPaths = classifiedFilterPaths
     .filter((entry) => entry.cardinality !== "many")
@@ -257,80 +170,10 @@ export async function buildBaseQuery(
     .filter((entry) => entry.cardinality === "many")
     .map((entry) => serializeJoinPath(entry.path));
 
-  // Serialize each path's prefix keys once (memoized by path reference); every alias lookup below reuses
-  // them instead of re-serializing path slices.
-  const getPrefixKeys = createPrefixKeyResolver();
-
-  // Assign deterministic aliases to every unique related prefix up front. Being stable across the whole
-  // query, they let the join info resolved for a path (below) serve both the JOIN-table budget count and
-  // the rendered SQL, so a path's join info is never resolved more than once.
-  const relatedClassAliases = assignPrefixAliases(
-    includeRelatedJoins
-      ? [...groupPaths.map((p) => p.path), ...filterPaths, ...sortPaths]
-      : [...filterPaths, ...sortPaths],
-    getPrefixKeys,
-  );
-
-  // Memoized per-(path, join type) join-info resolver. `createRelationshipPathJoinInfo` reads the schema
-  // once; the result is reused for the budget count and rendered via the sync `createRelationshipPathJoinClause`
-  // overload (which reads no schema).
-  const resolvePathInfo = createPathInfoResolver({
-    schemaProvider,
-    primaryClassName: source.target.primaryClass,
-    relatedClassAliases,
-    getPrefixKeys,
-  });
-  const classNames = new Set([
-    source.target.primaryClass,
-    ...calculatedFieldSources.joins.map(({ className }) => className),
-    ...groupPaths.flatMap(({ path }) => path.map((step) => step.targetClassName)),
-    ...filterPaths.flatMap((path) => path.map((step) => step.targetClassName)),
-    ...sortPaths.flatMap((path) => path.map((step) => step.targetClassName)),
-  ]);
-  const classTableCounts = await resolveClassTableCounts({ schemaProvider, classNames });
-
-  // Assembles one group's parts: every group shares FROM + target filter and renders its own subset of
-  // related paths (merged so a shared prefix is joined once); only the group that owns the primaries (the
-  // anchor, or the primaries-only group) additionally carries the value-filter clauses.
-  const buildGroupParts = async (groupProps: {
-    paths: ReadonlyNonEmptyRelationshipPath[];
-    joinType: "inner" | "outer";
-    includePrimaryFilters: boolean;
-    existentialFilterPathKeys: Set<string>;
-  }): Promise<BaseQueryParts> => {
-    const parts = await buildQueryParts({
-      targetQuery,
-      filters,
-      relatedClassAliases,
-      getPrefixKeys,
-      resolvePathInfo,
-      calculatedFieldSources,
-      ...groupProps,
-    });
-    return { ...parts, ...(instanceIds ? { instanceIds } : undefined) };
-  };
-
-  // The primary class, target IdSet and sort paths cannot spill. Sort paths
-  // must stay on the anchor for ORDER BY, so reserve their complete cost before packing optional 1:1
-  // filter paths. Overflow filters retain query-wide aliases and use correlated subqueries.
-  const targetTablesCount = classTableCounts.get(source.target.primaryClass)! + (source.target.instanceIds ? 1 : 0);
-  const calculatedSourceTablesCount = calculatedFieldSources.joins.reduce(
-    (count, join) => count + classTableCounts.get(join.className)!,
-    0,
-  );
-  const fixedReserves =
-    targetTablesCount +
-    calculatedSourceTablesCount +
-    (includeRelatedJoins && !source.target.instanceIds ? PAGE_ID_SET_JOIN_TABLES : 0);
-  // One shared, running budget for everything the anchor joins — sort paths, then budget-fitting 1:1
-  // filter paths, then (below, related-columns mode only) selected 1:1 paths — so a path sharing a
-  // prefix with one already added costs only its own unshared suffix, not its full cost again.
-  const anchorBudget = createJoinBudget({ reservedTables: fixedReserves, classTableCounts });
-  const sortPathInfos = await Promise.all(
-    sortPaths.map(async (path) => ({ path, joinInfo: await resolvePathInfo(path, "outer") })),
-  );
-  for (const { joinInfo } of sortPathInfos) {
-    if (!anchorBudget.tryAdd(joinInfo)) {
+  // Sort paths must stay joined for ORDER BY, so take their complete cost before packing optional 1:1
+  // filter paths into the same running budget.
+  for (const path of sortPaths) {
+    if (!budget.tryAdd(await resolvePathInfo(path, "outer"))) {
       throw new Error("Related sort paths exceed the SQLite JOIN-table limit.");
     }
   }
@@ -342,72 +185,108 @@ export async function buildBaseQuery(
         joinInfo: await resolvePathInfo(path, "outer"),
       })),
     ),
-    budget: anchorBudget,
+    budget,
   });
-  const joinedFilterPaths = fittingFilterPaths.map((entry) => entry.path);
-  const existentialFilterPathKeys = new Set([
-    ...oneToManyFilterPathKeys,
-    ...overflowFilterPaths.map((entry) => serializeJoinPath(entry.path)),
-  ]);
 
-  // Primaries-only mode: no related columns and never a split — only the joins required to *evaluate*
-  // budget-fitting 1:1 value filters are emitted. Other related filters use existential subqueries.
-  if (!includeRelatedJoins) {
-    const parts = await buildGroupParts({
-      paths: joinedFilterPaths,
-      joinType: "outer",
-      includePrimaryFilters: true,
-      existentialFilterPathKeys,
-    });
-    return { anchor: { paths: [], cardinality: "one", parts } };
-  }
+  return buildQueryParts({
+    ...prepared,
+    paths: unionPaths([...fittingFilterPaths.map((entry) => entry.path), ...sortPaths]),
+    joinType: "outer",
+    filters: {
+      values: filters,
+      existentialPathKeys: new Set([
+        ...oneToManyFilterPathKeys,
+        ...overflowFilterPaths.map((entry) => serializeJoinPath(entry.path)),
+      ]),
+    },
+  });
+}
 
-  // Related-columns mode: split the resolved paths into the anchor (primary-key + direct + calculated +
-  // its share of 1:1 related columns) plus additional groups for budget-overflow 1:1 partitions and each
-  // 1:many path (isolated so the anchor stays one row per primary).
-  //
-  // A selected 1:1 path already joined for filtering or sorting costs nothing further and stays on
-  // the anchor. Sorting a "one" field may still share its path with many-valued consumers; load that
-  // path's values in a separate "many" group, leaving the anchor join only for the sort key.
-  const preJoinedKeys = new Set([...joinedFilterPaths, ...sortPaths].map((path) => serializeJoinPath(path)));
-  const preSeededPaths: ResolvedPath[] = [];
-  const packablePaths: ResolvedPath[] = [];
-  for (const resolved of groupPaths) {
-    (preJoinedKeys.has(serializeJoinPath(resolved.path)) && (await classifyCardinality(resolved.path)) === "one"
-      ? preSeededPaths
-      : packablePaths
-    ).push(resolved);
-  }
-  const { anchorPaths: packedAnchorPaths, additionalGroups } = await splitRelatedPaths({
+/**
+ * Props of `buildValueBaseQuery`. Its keys have already been filtered and sorted by a key query, so it
+ * takes no filters or sort fields.
+ */
+interface ValueBaseQueryProps {
+  schemaProvider: ECSchemaProvider;
+  source: ContentSource;
+  /** Calculated fields whose values the caller projects. They determine the source-class joins the anchor carries. */
+  calculatedFields?: CalculatedField[];
+  /**
+   * Provider-supplied cardinality hints per resolved path, keyed by `serializeRelationshipPath(path)`.
+   * A hint wins over schema multiplicity; paths without a hint fall back to schema multiplicity
+   * inspection.
+   */
+  cardinalityHints?: Map<string, CardinalityHint>;
+  /**
+   * Every path a descriptor property selector reads from directly (its `pathFromTarget`) — the only
+   * path input to the value query; see `collectGroupPaths`. Pass `[]` when the caller has none.
+   */
+  propertySelectorPaths: NonEmptyRelationshipPath[];
+}
+
+/**
+ * The output of `buildValueBaseQuery`: an always-present `anchor` group plus, when related joins split, the
+ * `additional` groups to stitch onto it.
+ */
+interface ValueBaseQuery {
+  /**
+   * The **anchor** group — always present (even for a direct-only source). It owns the primary-key +
+   * direct + calculated columns plus its share of 1:1 related columns.
+   */
+  anchor: BaseQueryGroup;
+  /**
+   * Additional groups stitched onto the `anchor` by primary key (via IdSet page fan-out). Present only
+   * when related joins split — budget-overflow 1:1 partitions and one group per 1:many path. Each carries
+   * a **disjoint** subset of the source's related paths.
+   */
+  additional?: BaseQueryGroup[];
+}
+
+/**
+ * Builds the value query of a source (`getItems` value queries): collects, merges, aliases, and JOINs the
+ * paths its property selectors read (see `collectGroupPaths`) — not every path the source resolved. The
+ * anchor takes its share of 1:1 paths; budget-overflow 1:1 partitions and each 1:many path go into
+ * additional groups.
+ */
+export async function buildValueBaseQuery(props: ValueBaseQueryProps): Promise<ValueBaseQuery> {
+  const { schemaProvider, source } = props;
+  const groupPaths = collectGroupPaths(source, props.propertySelectorPaths);
+  const pageIdSetJoinTables = source.target.instanceIds ? 0 : PAGE_ID_SET_JOIN_TABLES;
+  const prepared = await prepareBaseQuery({
+    schemaProvider,
+    source,
+    paths: groupPaths.map(({ path }) => path),
+    fields: props.calculatedFields ?? [],
+    pageIdSetJoinTables,
+  });
+  const { resolvePathInfo, classTableCounts, budget, targetTablesCount } = prepared;
+
+  const { anchorPaths, additionalGroups } = await splitRelatedPaths({
     resolvePathInfo,
-    classifyCardinality,
-    paths: packablePaths,
-    budget: anchorBudget,
+    classifyCardinality: async (path) =>
+      classifyPathCardinality({
+        schemaProvider,
+        path,
+        cardinalityHint: props.cardinalityHints?.get(serializeRelationshipPath({ path })),
+      }),
+    paths: groupPaths,
+    budget,
     classTableCounts,
-    // An overflow partition is its own outer-joined group sharing only FROM + the target filter — no
-    // sort paths — so it gets a fresh, more modestly reserved budget of its own.
+    // An overflow partition is its own outer-joined group sharing only FROM + the target filter, so it
+    // gets a fresh, more modestly reserved budget of its own.
     // The source-class joins stay on the anchor, so an overflow group doesn't reserve them.
-    overflowReservedTables: targetTablesCount + (source.target.instanceIds ? 0 : PAGE_ID_SET_JOIN_TABLES),
+    overflowReservedTables: targetTablesCount + pageIdSetJoinTables,
   });
-  const anchorPaths = [...preSeededPaths, ...packedAnchorPaths];
 
   // The anchor owns direct/calculated columns, so its related steps are outer-joined (an inner join
-  // would drop a primary missing one related instance and take its direct columns down with it). Its join
-  // set unions the anchor's own value paths with each joined filter path (a shared prefix is
-  // merged by alias, so a path already selected by the anchor is joined only once).
-  const anchorJoinPaths = unionPaths([
-    ...anchorPaths.map((resolved) => resolved.path),
-    ...joinedFilterPaths,
-    ...sortPaths,
-  ]);
+  // would drop a primary missing one related instance and take its direct columns down with it).
   const anchor: BaseQueryGroup = {
     paths: anchorPaths,
     cardinality: "one",
-    parts: await buildGroupParts({
-      paths: anchorJoinPaths,
+    parts: await buildQueryParts({
+      ...prepared,
+      paths: anchorPaths.map((resolved) => resolved.path),
       joinType: "outer",
-      includePrimaryFilters: true,
-      existentialFilterPathKeys,
     }),
   };
   if (additionalGroups.length === 0) {
@@ -417,15 +296,93 @@ export async function buildBaseQuery(
     additionalGroups.map(async (group) => ({
       paths: group.paths,
       cardinality: group.cardinality,
-      parts: await buildGroupParts({
+      parts: await buildQueryParts({
+        ...prepared,
+        // Only the anchor projects calculated fields, so only it joins their source classes.
+        calculatedFieldSources: undefined,
         paths: group.paths.map((resolved) => resolved.path),
         joinType: group.joinType,
-        includePrimaryFilters: false,
-        existentialFilterPathKeys: new Set(),
       }),
     })),
   );
   return { anchor, additional };
+}
+
+/**
+ * Prepares what both the key and the value query of a source share: the target parts, calculated
+ * field sources, query-wide related-class aliases for `paths`, the memoized join-info resolver, class
+ * table counts and the anchor's JOIN-table budget.
+ */
+async function prepareBaseQuery(props: {
+  schemaProvider: ECSchemaProvider;
+  source: ContentSource;
+  /** Every related path the query may join, render as a correlated subquery, or split into groups. */
+  paths: NonEmptyRelationshipPath[];
+  /** Fields the query evaluates; calculated ones determine the source-class joins. */
+  fields: (PropertyField | CalculatedField)[];
+  /** Tables reserved on the anchor budget for the page IdSet join. */
+  pageIdSetJoinTables: number;
+}) {
+  const { schemaProvider, source, paths } = props;
+  const targetQuery = buildTargetQueryParts(source.target);
+  // A calculated field not applying to this source has no value, and a field declared on a class narrower
+  // than the primary class is evaluated against one shared, typed join of that class.
+  const calculatedFieldSources = await resolveCalculatedFieldSources({
+    schemaProvider,
+    source,
+    fields: props.fields.filter((field): field is CalculatedField => field.kind === "calculated"),
+  });
+
+  // Serialize each path's prefix keys once (memoized by path reference); every alias lookup reuses them
+  // instead of re-serializing path slices.
+  const getPrefixKeys = createPrefixKeyResolver();
+
+  // Assign deterministic aliases to every unique related prefix up front. Being stable across the whole
+  // query, they let the join info resolved for a path serve both the JOIN-table budget count and the
+  // rendered SQL, so a path's join info is never resolved more than once.
+  const relatedClassAliases = assignPrefixAliases(paths, getPrefixKeys);
+
+  // Memoized per-(path, join type) join-info resolver. `createRelationshipPathJoinInfo` reads the schema
+  // once; the result is reused for the budget count and rendered via the sync `createRelationshipPathJoinClause`
+  // overload (which reads no schema).
+  const resolvePathInfo = createPathInfoResolver({
+    schemaProvider,
+    primaryClassName: source.target.primaryClass,
+    relatedClassAliases,
+    getPrefixKeys,
+  });
+  const classTableCounts = await resolveClassTableCounts({
+    schemaProvider,
+    classNames: new Set([
+      source.target.primaryClass,
+      ...calculatedFieldSources.joins.map(({ className }) => className),
+      ...paths.flatMap((path) => path.map((step) => step.targetClassName)),
+    ]),
+  });
+
+  // The primary class, target IdSet, calculated-field source joins and page IdSet cannot spill. One
+  // shared, running budget covers everything else the anchor joins, so a path sharing a prefix with one
+  // already added costs only its own unshared suffix, not its full cost again.
+  const targetTablesCount = classTableCounts.get(source.target.primaryClass)! + (source.target.instanceIds ? 1 : 0);
+  const calculatedSourceTablesCount = calculatedFieldSources.joins.reduce(
+    (count, join) => count + classTableCounts.get(join.className)!,
+    0,
+  );
+  const budget = createJoinBudget({
+    reservedTables: targetTablesCount + calculatedSourceTablesCount + props.pageIdSetJoinTables,
+    classTableCounts,
+  });
+
+  return {
+    targetQuery,
+    calculatedFieldSources,
+    getPrefixKeys,
+    relatedClassAliases,
+    resolvePathInfo,
+    classTableCounts,
+    targetTablesCount,
+    budget,
+  };
 }
 
 /**
@@ -437,13 +394,13 @@ export async function buildBaseQuery(
  */
 async function splitRelatedPaths(props: {
   resolvePathInfo: (path: NonEmptyRelationshipPath, joinType: "inner" | "outer") => Promise<RelationshipPathJoinInfo>;
-  /** Shared, cached classifier (see `buildBaseQuery`), so a path already classified for filtering isn't re-read. */
+  /** Classifies a path as 1:1 or 1:many (see `buildValueBaseQuery`). */
   classifyCardinality: (path: RelationshipPath) => Promise<CardinalityHint>;
   classTableCounts: ReadonlyMap<string, number>;
   paths: ResolvedPath[];
-  /** The anchor's shared, running budget (see `buildBaseQuery`) — mutated in place as paths are packed. */
+  /** The anchor's shared, running budget (see `buildValueBaseQuery`) — mutated in place as paths are packed. */
   budget: JoinBudget;
-  /** Reserved tables for each fresh overflow partition's own budget (see `buildBaseQuery`). */
+  /** Reserved tables for each fresh overflow partition's own budget (see `buildValueBaseQuery`). */
   overflowReservedTables: number;
 }): Promise<{
   anchorPaths: ResolvedPath[];
@@ -965,14 +922,11 @@ function restrictJoinInfoToSourceClass(
 
 /**
  * Assembles one query's `FROM`/`JOIN`/`WHERE`/bindings parts: renders the given related paths (merged
- * so a shared prefix is joined once) onto the shared FROM + target filter, and — only when the query
- * owns the primary-restricting clauses (`includePrimaryFilters`) — additionally applies the
- * value-filter clauses, evaluating filters on `existentialFilterPathKeys` paths as
- * correlated subqueries instead of join-and-compare.
+ * so a shared prefix is joined once) onto the shared FROM + target filter, plus the given calculated
+ * field source joins and value-filter clauses.
  */
 async function buildQueryParts(props: {
   targetQuery: ReturnType<typeof buildTargetQueryParts>;
-  filters: ContentValueFilter[];
   relatedClassAliases: Map<string, { target: string; relationship: string }>;
   getPrefixKeys: (path: ReadonlyRelationshipPath) => readonly string[];
   resolvePathInfo: (
@@ -981,16 +935,19 @@ async function buildQueryParts(props: {
   ) => Promise<RelationshipPathJoinInfo>;
   paths: ReadonlyNonEmptyRelationshipPath[];
   joinType: "inner" | "outer";
-  includePrimaryFilters: boolean;
-  existentialFilterPathKeys: Set<string>;
   where?: string[];
   /**
-   * The source's calculated field aliases and the joins they need. The joins are rendered only by the
-   * query owning the primary-restricting clauses, since only it projects, sorts and filters by them.
+   * The calculated field aliases and the source-class joins they need. Pass them only to the query that
+   * projects, sorts or filters by calculated fields.
    */
-  calculatedFieldSources: CalculatedFieldSources;
+  calculatedFieldSources?: CalculatedFieldSources;
+  /**
+   * Value filters to apply. Filters on `existentialPathKeys` paths are evaluated as correlated subqueries
+   * instead of join-and-compare.
+   */
+  filters?: { values: ContentValueFilter[]; existentialPathKeys: Set<string> };
 }): Promise<BaseQueryParts> {
-  const { targetQuery, filters, relatedClassAliases, getPrefixKeys, resolvePathInfo } = props;
+  const { targetQuery, relatedClassAliases, getPrefixKeys, resolvePathInfo, calculatedFieldSources } = props;
   const infos = await Promise.all(props.paths.map(async (path) => resolvePathInfo(path, props.joinType)));
   const rendered = ECSql.createRelationshipPathJoinClause(mergeJoinInfos(infos));
   const groupAliases = collectPrefixAliases(props.paths, relatedClassAliases, getPrefixKeys);
@@ -999,7 +956,7 @@ async function buildQueryParts(props: {
   const whereConditions: string[] = [...(props.where ?? [])];
   const bindings: Record<string, ECSqlBinding> = {};
 
-  const calculatedFieldSources = props.includePrimaryFilters ? props.calculatedFieldSources : undefined;
+  const calculatedFieldAliases = calculatedFieldSources?.aliases ?? new Map();
   if (calculatedFieldSources) {
     joinFragments.push(...calculatedFieldSources.joins.map((join) => renderSourceClassJoin(join)));
   }
@@ -1012,31 +969,21 @@ async function buildQueryParts(props: {
   mergeBindings(bindings, targetQuery.bindings);
   mergeBindings(bindings, rendered.bindings);
 
-  if (props.includePrimaryFilters) {
+  if (props.filters) {
     const resolveFilterSelector = (field: PropertyField | CalculatedField, member?: string) =>
-      resolveSelector({
-        field,
-        member,
-        relatedClassAliases: groupAliases,
-        calculatedFieldAliases: props.calculatedFieldSources.aliases,
-      });
+      resolveSelector({ field, member, relatedClassAliases: groupAliases, calculatedFieldAliases });
     // An existential filter's path isn't part of this group's join set, so resolve its selector
     // against the query-wide alias map.
     const resolveExistentialFilterSelector = (field: PropertyField | CalculatedField, member?: string) =>
-      resolveSelector({
-        field,
-        member,
-        relatedClassAliases,
-        calculatedFieldAliases: props.calculatedFieldSources.aliases,
-      });
+      resolveSelector({ field, member, relatedClassAliases, calculatedFieldAliases });
 
     // Direct/calculated and budget-fitting 1:1 filters use join-and-compare evaluation. The
     // precomputed existential set (1:many plus overflow 1:1) uses independent subqueries.
     const oneToOneFilters: ContentValueFilter[] = [];
     const existentialFilters: { filter: ContentValueFilter; path: NonEmptyRelationshipPath }[] = [];
-    for (const filter of filters) {
+    for (const filter of props.filters.values) {
       const path = filter.field.kind === "property" ? filter.field.related?.pathFromTarget : undefined;
-      if (path && props.existentialFilterPathKeys.has(serializeJoinPath(path))) {
+      if (path && props.filters.existentialPathKeys.has(serializeJoinPath(path))) {
         existentialFilters.push({ filter, path });
       } else {
         oneToOneFilters.push(filter);
@@ -1074,9 +1021,10 @@ async function buildQueryParts(props: {
     joins: joinFragments.join("\n"),
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
+    instanceIdsBinding: targetQuery.instanceIdsBinding,
     primaryClassAlias: PRIMARY_CLASS_ALIAS,
     relatedClassAliases: groupAliases,
-    calculatedFieldAliases: calculatedFieldSources?.aliases ?? new Map(),
+    calculatedFieldAliases,
   };
 }
 
@@ -1106,7 +1054,7 @@ export type PrimaryClassScope =
  * excluded, say — must never contribute rows. Defaults to an ordinary polymorphic `FROM`.
  *
  * Used by the distinct-values query builder to reuse the existing target-filter
- * building blocks without the source-oriented anchor/additional grouping performed by `buildBaseQuery`.
+ * building blocks without the source-oriented anchor/additional grouping performed by `buildValueBaseQuery`.
  */
 export async function buildTargetScopedQuery(props: {
   schemaProvider: ECSchemaProvider;
@@ -1118,7 +1066,7 @@ export async function buildTargetScopedQuery(props: {
 }): Promise<BaseQueryParts> {
   const { schemaProvider, target, field, primaryClassScope } = props;
   // Not using JOIN-table budget, as a single field's path rarely nears SQLite's 64-table limit; budget
-  // like `buildBaseQuery` if this ever joins more than one field.
+  // like `buildKeyBaseQuery` if this ever joins more than one field.
   const paths = field.kind === "property" && field.related ? [field.related.pathFromTarget] : [];
   const getPrefixKeys = createPrefixKeyResolver();
   const relatedClassAliases = assignPrefixAliases(paths, getPrefixKeys);
@@ -1140,7 +1088,6 @@ export async function buildTargetScopedQuery(props: {
       : undefined;
   return buildQueryParts({
     targetQuery: buildTargetQueryParts(target, { polymorphic: primaryClassScope?.kind !== "exact" }),
-    filters: [],
     relatedClassAliases,
     getPrefixKeys,
     calculatedFieldSources,
@@ -1153,8 +1100,6 @@ export async function buildTargetScopedQuery(props: {
     // Join all paths with outer joins — no grouping or existential subqueries.
     paths,
     joinType: "outer",
-    includePrimaryFilters: true,
-    existentialFilterPathKeys: new Set(),
     ...(classRestriction ? { where: classRestriction } : undefined),
   });
 }

@@ -16,7 +16,7 @@ import {
 import type { PropertyField } from "../../../../content/model/Field.js";
 import type { BaseQueryGroup } from "../../../../content/query/BaseQuery.js";
 import type { ContentQuerySort, SelectProjection } from "../../../../content/query/SelectBuilder.js";
-import type { Cursor, SourcePlan } from "../../../../content/query/value-loading/PageQueries.js";
+import type { Cursor, KeyQuery, ValuePlan } from "../../../../content/query/value-loading/PageQueries.js";
 
 const codeField: PropertyField = {
   category: { type: "target" },
@@ -95,18 +95,21 @@ function maxCompoundTerms(ecsql: string): number {
   return max;
 }
 
-function createPlan(overrides?: {
-  anchor?: { baseQuery?: BaseQueryGroup; projection?: SelectProjection; keyProjection?: SelectProjection };
-  additional?: SourcePlan["additional"];
-}): SourcePlan {
+function createPlan(anchor?: { baseQuery?: BaseQueryGroup; projection?: SelectProjection }): ValuePlan {
   return {
     anchor: {
-      baseQuery: overrides?.anchor?.baseQuery ?? createBaseQueryGroup(),
-      projection: overrides?.anchor?.projection ?? createProjection(),
+      baseQuery: anchor?.baseQuery ?? createBaseQueryGroup(),
+      projection: anchor?.projection ?? createProjection(),
       rowDecoder: () => ({ selectorValues: new Map(), relatedInstances: new Map() }),
-      keyProjection: overrides?.anchor?.keyProjection ?? createProjection({ propertyBlobs: {} }),
     },
-    additional: overrides?.additional ?? [],
+    additional: [],
+  };
+}
+
+function createKeys(overrides?: Partial<KeyQuery>): KeyQuery {
+  return {
+    baseQuery: overrides?.baseQuery ?? createBaseQueryGroup(),
+    projection: overrides?.projection ?? createProjection({ propertyBlobs: {} }),
   };
 }
 
@@ -133,7 +136,7 @@ describe("buildAnchorPageQuery", () => {
   it("merges group and projection bindings", () => {
     const baseQuery = createBaseQueryGroup({ bindings: { a: { type: "int", value: 1 } } });
     const projection = createProjection({ bindings: { b: { type: "int", value: 2 } } });
-    const query = buildAnchorPageQuery({ plan: createPlan({ anchor: { baseQuery, projection } }) });
+    const query = buildAnchorPageQuery({ plan: createPlan({ baseQuery, projection }) });
     expect(query.bindings).to.deep.equal({ a: { type: "int", value: 1 }, b: { type: "int", value: 2 } });
   });
 
@@ -166,19 +169,19 @@ describe("buildAnchorPageQuery", () => {
 });
 
 describe("buildKeyStreamQuery", () => {
-  it("rejects an empty plan list", () => {
-    expect(() => buildKeyStreamQuery({ plans: [], sorting })).to.throw(
-      "Cannot build a key stream query without source plans.",
+  it("rejects an empty key query list", () => {
+    expect(() => buildKeyStreamQuery({ keys: [], sorting })).to.throw(
+      "Cannot build a key stream query without key queries.",
     );
   });
 
   it("unions the sources' key streams under a single ordering without a page limit", () => {
-    const query = buildKeyStreamQuery({ plans: [createPlan(), createPlan()], sorting });
+    const query = buildKeyStreamQuery({ keys: [createKeys(), createKeys()], sorting });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
-          SELECT * FROM (
+          SELECT *, 0 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -186,7 +189,7 @@ describe("buildKeyStreamQuery", () => {
             FROM [Schema].[A] [this]
           )
           UNION ALL
-          SELECT * FROM (
+          SELECT *, 1 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -200,21 +203,19 @@ describe("buildKeyStreamQuery", () => {
   });
 
   it("namespaces each source's bindings by source index so shared names cannot collide", () => {
-    const makeFilteredPlan = () =>
-      createPlan({
-        anchor: {
-          baseQuery: createBaseQueryGroup({
-            where: "WHERE [this].Code > :minCode",
-            bindings: { minCode: { type: "string", value: "A" } },
-          }),
-        },
+    const makeFilteredKeys = () =>
+      createKeys({
+        baseQuery: createBaseQueryGroup({
+          where: "WHERE [this].Code > :minCode",
+          bindings: { minCode: { type: "string", value: "A" } },
+        }),
       });
-    const query = buildKeyStreamQuery({ plans: [makeFilteredPlan(), makeFilteredPlan()], sorting });
+    const query = buildKeyStreamQuery({ keys: [makeFilteredKeys(), makeFilteredKeys()], sorting });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
-          SELECT * FROM (
+          SELECT *, 0 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -223,7 +224,7 @@ describe("buildKeyStreamQuery", () => {
             WHERE [this].Code > :s0_minCode
           )
           UNION ALL
-          SELECT * FROM (
+          SELECT *, 1 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -244,16 +245,14 @@ describe("buildKeyStreamQuery", () => {
       const bindings = Object.fromEntries(
         (reverse ? ["s0_x", "x"] : ["x", "s0_x"]).map((name) => [name, { type: "string" as const, value: name }]),
       );
-      const plan = createPlan({
-        anchor: {
-          baseQuery: createBaseQueryGroup({
-            where: "WHERE [this].Code = :x OR [this].Code = :s0_x OR [this].Code = :x_suffix OR [this].Note = ':x'",
-            bindings,
-          }),
-        },
+      const keys = createKeys({
+        baseQuery: createBaseQueryGroup({
+          where: "WHERE [this].Code = :x OR [this].Code = :s0_x OR [this].Code = :x_suffix OR [this].Note = ':x'",
+          bindings,
+        }),
       });
 
-      const query = buildKeyStreamQuery({ plans: [plan], sorting: [] });
+      const query = buildKeyStreamQuery({ keys: [keys], sorting: [] });
 
       expect(query.ecsql).toContain(
         "WHERE [this].Code = :s0_x OR [this].Code = :s0_s0_x OR [this].Code = :x_suffix OR [this].Note = ':x'",
@@ -266,14 +265,13 @@ describe("buildKeyStreamQuery", () => {
   );
 
   it("orders the stream by sort values followed by numeric class and instance ids", () => {
-    const makePlan = () =>
-      createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } });
-    const query = buildKeyStreamQuery({ plans: [makePlan(), makePlan()], sorting });
+    const makeKeys = () => createKeys({ projection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) });
+    const query = buildKeyStreamQuery({ keys: [makeKeys(), makeKeys()], sorting });
     expect(trimWhitespace(query.ecsql)).to.equal(
       trimWhitespace(`
         SELECT [${QUERY_ALIAS}].*
         FROM (
-          SELECT * FROM (
+          SELECT *, 0 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -282,7 +280,7 @@ describe("buildKeyStreamQuery", () => {
             FROM [Schema].[A] [this]
           )
           UNION ALL
-          SELECT * FROM (
+          SELECT *, 1 AS [pres_source_index] FROM (
             SELECT
               ec_classname([this].[ECClassId], 's.c') AS [pres_primary_class_name],
               [this].[ECClassId] AS [pres_primary_class_id],
@@ -298,22 +296,20 @@ describe("buildKeyStreamQuery", () => {
   });
 
   it("nests the union into groups when there are more sources than a compound SELECT allows", () => {
-    const plans = Array.from({ length: SQLITE_MAX_COMPOUND_SELECT_TERMS * 2 + 1 }, () => createPlan());
-    const query = buildKeyStreamQuery({ plans, sorting });
+    const keys = Array.from({ length: SQLITE_MAX_COMPOUND_SELECT_TERMS * 2 + 1 }, () => createKeys());
+    const query = buildKeyStreamQuery({ keys, sorting });
 
     // Every source is still a branch of the union...
-    expect(query.ecsql.match(/FROM \[Schema\]\.\[A\] \[this\]/g)).to.have.lengthOf(plans.length);
+    expect(query.ecsql.match(/FROM \[Schema\]\.\[A\] \[this\]/g)).to.have.lengthOf(keys.length);
     // ...but no single compound SELECT has more terms than the limit.
     expect(maxCompoundTerms(query.ecsql)).to.be.at.most(SQLITE_MAX_COMPOUND_SELECT_TERMS);
   });
 
   it("limits the first batch and resumes the remainder after its last key", () => {
-    const plans = [
-      createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } }),
-    ];
-    expect(buildKeyStreamQuery({ plans, sorting, limit: PAGE_SIZE }).ecsql).toContain(`LIMIT ${PAGE_SIZE}`);
+    const keys = [createKeys({ projection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) })];
+    expect(buildKeyStreamQuery({ keys, sorting, limit: PAGE_SIZE }).ecsql).toContain(`LIMIT ${PAGE_SIZE}`);
     const query = buildKeyStreamQuery({
-      plans,
+      keys,
       sorting,
       cursor: { sortValues: ["A"], primaryKey: { classId: "0x10", id: "0x1" } },
     });
@@ -337,7 +333,7 @@ describe("buildKeyStreamQuery", () => {
     ];
     expect(() =>
       buildKeyStreamQuery({
-        plans: [createPlan({ anchor: { keyProjection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) } })],
+        keys: [createKeys({ projection: createProjection({ propertyBlobs: {}, sort: [sortColumn] }) })],
         sorting: structSorting,
         cursor: { sortValues: ["A"], primaryKey: { classId: "0x10", id: "0x1" } },
       }),
@@ -374,7 +370,7 @@ describe("buildValueQuery", () => {
         pres_TargetInstanceIds: { type: "idset", value: ["0x1", "0x2"] },
         code: { type: "string", value: "A" },
       },
-      instanceIds: { binding: "pres_TargetInstanceIds", ids: new Set(["0x1", "0x2"]) },
+      instanceIdsBinding: "pres_TargetInstanceIds",
     });
     const projection = createProjection();
     const query = buildValueQuery({ baseQuery, projection, pageIds: ["0x2"] });

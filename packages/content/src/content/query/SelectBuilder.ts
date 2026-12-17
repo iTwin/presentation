@@ -23,7 +23,7 @@ export interface ContentQuerySort {
 }
 
 /**
- * The columns selected for one `BaseQueryGroup`, together with the information required to locate
+ * The columns selected for a key query or value group, together with the information required to locate
  * descriptor selectors in the returned row.
  */
 export interface SelectProjection {
@@ -69,13 +69,13 @@ export interface SelectProjection {
 }
 
 /**
- * Builds the SELECT projection for one base-query group. Property selectors sharing one table alias
+ * Builds the SELECT projection for a key query or value group. Property selectors sharing one table alias
  * read from a single `$` blob; each calculated selector has its own scalar result column.
  */
 export async function buildSelectProjection(props: {
   schemaProvider: ECSchemaProvider;
   selectors: Record<ValueSelector["id"], ValueSelector>;
-  group: BaseQueryGroup;
+  group: Pick<BaseQueryGroup, "parts">;
   sorting?: ContentQuerySort[];
   /**
    * Join-path keys (`serializeRelationshipPath(path, { includeInstanceFilters: true })`) this group owns
@@ -208,7 +208,7 @@ export async function buildSelectProjection(props: {
 function resolvePropertyAlias(props: {
   pathFromTarget: RelationshipPath | undefined;
   isRelationshipProperty: boolean;
-  group: BaseQueryGroup;
+  group: Pick<BaseQueryGroup, "parts">;
 }): string | undefined {
   const { pathFromTarget, isRelationshipProperty, group } = props;
   if (!pathFromTarget?.length) {
@@ -240,7 +240,7 @@ async function collectRelationshipClassNames(props: {
   return new Set(classes.filter((ecClass) => ecClass.isRelationshipClass()).map((ecClass) => ecClass.fullName));
 }
 
-function resolveSortSelector(props: { field: PropertyField | CalculatedField; group: BaseQueryGroup }): {
+function resolveSortSelector(props: { field: PropertyField | CalculatedField; group: Pick<BaseQueryGroup, "parts"> }): {
   selector: string;
   bindings?: Record<string, ECSqlBinding>;
 } {

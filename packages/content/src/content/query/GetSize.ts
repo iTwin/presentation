@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { defaultIfEmpty, finalize, from, lastValueFrom, map, mergeMap, reduce, take } from "rxjs";
-import { buildBaseQuery } from "./BaseQuery.js";
+import { buildKeyBaseQuery } from "./BaseQuery.js";
 import { QUERY_CONCURRENCY } from "./QueryConcurrency.js";
 
 import type { ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-shared";
@@ -24,9 +24,9 @@ export async function getSize(props: {
   return lastValueFrom(
     from(props.sources).pipe(
       mergeMap(async (source) =>
-        buildBaseQuery({ schemaProvider: props.imodelAccess, source, filters: props.filters }),
+        buildKeyBaseQuery({ schemaProvider: props.imodelAccess, source, filters: props.filters }),
       ),
-      mergeMap(({ anchor: { parts } }) => {
+      mergeMap((parts) => {
         const reader = props.imodelAccess.createQueryReader(
           {
             ecsql: ["SELECT COUNT(*)", parts.from, parts.joins, parts.where].filter((fragment) => fragment).join(" "),

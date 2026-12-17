@@ -26,6 +26,7 @@ describe("buildTargetQueryParts", () => {
       joins: [
         `CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${TARGET_FILTER_JOIN_ALIAS}].[id]`,
       ],
+      instanceIdsBinding: TARGET_FILTER_JOIN_ALIAS,
       bindings: { [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1", "0x2"] } },
     });
   });
@@ -67,6 +68,7 @@ describe("buildTargetQueryParts", () => {
         `CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [other] ON [other].[ECInstanceId] = [${TARGET_FILTER_JOIN_ALIAS}_other].[id]`,
       ],
       where: "[other].Area > :minArea",
+      instanceIdsBinding: `${TARGET_FILTER_JOIN_ALIAS}_other`,
       bindings: {
         [`${TARGET_FILTER_JOIN_ALIAS}_other`]: { type: "idset", value: ["0x1"] },
         minArea: { type: "double", value: 100 },
@@ -86,6 +88,7 @@ describe("buildTargetQueryParts", () => {
         `CROSS JOIN ${ECSql.createClassSelector(primaryClass)} [this] ON [this].[ECInstanceId] = [${TARGET_FILTER_JOIN_ALIAS}].[id]`,
       ],
       where: "[this].Area > :minArea",
+      instanceIdsBinding: TARGET_FILTER_JOIN_ALIAS,
       bindings: {
         [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1"] },
         minArea: { type: "double", value: 100 },
@@ -111,6 +114,7 @@ describe("buildTargetQueryParts", () => {
       joins: [
         `CROSS JOIN ONLY [TestSchema].[DerivedClass] [this] ON [this].[ECInstanceId] = [${TARGET_FILTER_JOIN_ALIAS}].[id]`,
       ],
+      instanceIdsBinding: TARGET_FILTER_JOIN_ALIAS,
       bindings: { [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1"] } },
     });
   });

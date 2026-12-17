@@ -23,10 +23,12 @@ export const SQLITE_MAX_JOIN_TABLES = 64;
 export const SQLITE_MAX_COMPOUND_SELECT_TERMS = 500;
 
 /**
- * Number of items the content loader stitches and enriches per batch. Unsorted queries use a keyset
- * cursor and SQL `LIMIT` to avoid reader OFFSET paging. Sorted queries limit the first key batch for
- * first-page latency, then keep one reader open for the remainder so the backend can retain its sort.
- * Native cursor retention is opportunistic; expiry, eviction or disabled cursors can cause OFFSET fallback.
+ * Number of items the content loader stitches and enriches per batch.
+ *
+ * - Unsorted sources with value filters or more than `PAGE_SIZE` explicit IDs limit the first key batch,
+ *   then stream matches and skip keys already loaded;
+ * - Other unsorted sources page keys and values together using a keyset cursor and SQL `LIMIT`;
+ * - Sorted queries limit the first key batch for first-page latency, then keep one reader open for the remainder.
  */
 export const PAGE_SIZE = 1000;
 

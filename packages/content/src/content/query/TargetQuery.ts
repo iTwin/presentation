@@ -31,7 +31,13 @@ interface BuildTargetQueryPartsOptions {
 export function buildTargetQueryParts(
   target: ContentTarget,
   options: BuildTargetQueryPartsOptions = {},
-): { from: string; joins: string[]; where?: string; bindings?: Record<string, ECSqlBinding> } {
+): {
+  from: string;
+  joins: string[];
+  where?: string;
+  bindings?: Record<string, ECSqlBinding>;
+  instanceIdsBinding?: string;
+} {
   const primaryAlias = options.primaryAlias ?? PRIMARY_CLASS_ALIAS;
   const classSelector = ECSql.createClassSelector(options.primaryClassName ?? target.primaryClass);
   const primaryClassSelectClause = `${options.polymorphic === false ? "ONLY " : ""}${classSelector} [${primaryAlias}]`;
@@ -64,6 +70,7 @@ export function buildTargetQueryParts(
   return {
     from,
     joins,
+    ...(target.instanceIds ? { instanceIdsBinding: joinAlias } : undefined),
     ...(where ? { where } : undefined),
     ...(Object.keys(bindings).length > 0 ? { bindings } : undefined),
   };
