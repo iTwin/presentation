@@ -14,9 +14,15 @@ import {
 import { buildTestECDb } from "../ECDbUtils.js";
 import { initialize, terminate } from "../IntegrationTests.js";
 import { importSchema } from "../SchemaUtils.js";
-import { createContentIModelAccess, getCalculatedFieldByLabel, getPropertyFieldByName } from "./Utils.js";
+import { createContentIModelAccess, getCalculatedFieldByLabel, getRelatedPropertyFieldByName } from "./Utils.js";
 
-import type { ContentConfiguration, ContentTarget, NonEmptyRelationshipPath } from "@itwin/presentation-content";
+import type {
+  ContentConfiguration,
+  ContentItem,
+  ContentTarget,
+  NonEmptyRelationshipPath,
+  RelatedPropertyField,
+} from "@itwin/presentation-content";
 import type { EC } from "@itwin/presentation-shared";
 
 async function createProvider(props: {
@@ -98,6 +104,15 @@ describe("Content", () => {
     });
 
     describe("related properties", () => {
+      function getNoteTextsById(items: ContentItem[], textField: RelatedPropertyField) {
+        return new Map(
+          items.map((item) => [
+            item.primaryKey.id,
+            item.getRelatedInstances(textField).map((note) => note.getValue(textField)),
+          ]),
+        );
+      }
+
       function createNotesProvider(sourceClassName: EC.FullClassNameDotNotation) {
         const path: NonEmptyRelationshipPath = [
           {
@@ -122,7 +137,7 @@ describe("Content", () => {
           config: { imodelFieldsProviders: [createNotesProvider(setup.schema.items.Pump.fullName)] },
         });
 
-        const textField = getPropertyFieldByName(await provider.getContentDescriptor(), "Text");
+        const textField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Text");
         expect(textField.primaryClassNames).toEqual([
           setup.schema.items.BigPump.fullName,
           setup.schema.items.Pump.fullName,
@@ -131,11 +146,14 @@ describe("Content", () => {
         const items = await collect(provider.getItems());
         // The wall has a note too, but the declaration only applies to pumps. Walls are still returned.
         expect(items).toHaveLength(4);
-        const textById = new Map(items.map((item) => [item.primaryKey.id, item.getValue(textField)]));
-        expect(textById.get(setup.pump.id)).toBe("pump note");
-        expect(textById.get(setup.bigPump.id)).toBe("big pump note");
-        expect(textById.get(setup.wall.id)).toBeUndefined();
-        expect(textById.get(setup.bareWall.id)).toBeUndefined();
+        expect(getNoteTextsById(items, textField)).toEqual(
+          new Map([
+            [setup.pump.id, ["pump note"]],
+            [setup.bigPump.id, ["big pump note"]],
+            [setup.wall.id, []],
+            [setup.bareWall.id, []],
+          ]),
+        );
       });
 
       it("loads related values for every instance when the declared source is the base class", async () => {
@@ -146,14 +164,14 @@ describe("Content", () => {
           config: { imodelFieldsProviders: [createNotesProvider(setup.schema.items.Base.fullName)] },
         });
 
-        const textField = getPropertyFieldByName(await provider.getContentDescriptor(), "Text");
+        const textField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Text");
         const items = await collect(provider.getItems());
-        expect(new Map(items.map((item) => [item.primaryKey.id, item.getValue(textField)]))).toEqual(
+        expect(getNoteTextsById(items, textField)).toEqual(
           new Map([
-            [setup.pump.id, "pump note"],
-            [setup.bigPump.id, "big pump note"],
-            [setup.wall.id, "wall note"],
-            [setup.bareWall.id, undefined],
+            [setup.pump.id, ["pump note"]],
+            [setup.bigPump.id, ["big pump note"]],
+            [setup.wall.id, ["wall note"]],
+            [setup.bareWall.id, []],
           ]),
         );
       });
@@ -166,12 +184,12 @@ describe("Content", () => {
           config: { imodelFieldsProviders: [createNotesProvider(setup.schema.items.Pump.fullName)] },
         });
 
-        const textField = getPropertyFieldByName(await provider.getContentDescriptor(), "Text");
+        const textField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Text");
         const items = await collect(provider.getItems());
-        expect(new Map(items.map((item) => [item.primaryKey.id, item.getValue(textField)]))).toEqual(
+        expect(getNoteTextsById(items, textField)).toEqual(
           new Map([
-            [setup.bigPump.id, "big pump note"],
-            [setup.wall.id, undefined],
+            [setup.bigPump.id, ["big pump note"]],
+            [setup.wall.id, []],
           ]),
         );
       });
@@ -183,7 +201,7 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.Base.fullName }],
           config: { imodelFieldsProviders: [createNotesProvider(setup.schema.items.Pump.fullName)] },
         });
-        const textField = getPropertyFieldByName(await provider.getContentDescriptor(), "Text");
+        const textField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Text");
 
         // Only the pump's note matches; the wall's "wall note" is outside the declaration's scope.
         const filters = [{ field: textField, operator: "like" as const, value: "%note" }];

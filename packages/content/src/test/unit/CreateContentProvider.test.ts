@@ -11,7 +11,7 @@ import { createEntityClass, createPrimitiveProperty, createSchemaAccess } from "
 
 import type { EC, ECSqlQueryExecutor } from "@itwin/presentation-shared";
 import type { ContentSource } from "../../content/ContentTarget.js";
-import type { PropertyField } from "../../content/model/Field.js";
+import type { DirectPropertyField, PropertyField } from "../../content/model/Field.js";
 
 const imodelAccess = { ...createSchemaAccess([createEntityClass({ fullName: "Schema.A" })]) } as ReturnType<
   typeof createSchemaAccess
@@ -312,7 +312,7 @@ describe("createContentProvider", () => {
       const descriptor = await provider.getContentDescriptor();
       expect(buildDefinitionSpy).toHaveBeenCalledOnce();
 
-      const codeField = descriptor.fields["Schema.A.Code"] as PropertyField;
+      const codeField = descriptor.fields["Schema.A.Code"] as DirectPropertyField;
       const items = [];
       for await (const item of provider.getItems()) {
         items.push(item);

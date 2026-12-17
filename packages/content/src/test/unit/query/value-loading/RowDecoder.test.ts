@@ -3,7 +3,7 @@
  * See LICENSE.md in the project root for license terms and full copyright notice.
  *--------------------------------------------------------------------------------------------*/
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createTransformableDescriptor } from "../../../../content/extensions/DescriptorTransformer.js";
 import { PropertyField } from "../../../../content/model/Field.js";
 import { serializeRelationshipPath } from "../../../../content/model/Utils.js";
@@ -13,11 +13,13 @@ import {
   createRowDecoder,
   decodeGroupRows as decodePreparedGroupRows,
   decodePrimaryKey,
+  getRelatedSelectorValues,
   mergeGroupValues,
 } from "../../../../content/query/value-loading/RowDecoder.js";
 
-import type { ECSqlQueryRow, InstanceKey, Value, ValueDescriptor } from "@itwin/presentation-shared";
+import type { EC, ECSqlQueryRow, InstanceKey, Value, ValueDescriptor } from "@itwin/presentation-shared";
 import type { CardinalityHint } from "../../../../content/ContentTarget.js";
+import type { PropertySelectorDefinition } from "../../../../content/definition-building/BuildContentDefinition.js";
 import type { ValueSelector } from "../../../../content/definition-building/ValueSelector.js";
 import type { ContentDescriptor } from "../../../../content/model/ContentDescriptor.js";
 import type { RelatedInstanceEntry } from "../../../../content/model/ContentItem.js";
@@ -63,17 +65,33 @@ const descriptor = {
   },
 } as unknown as ContentDescriptor;
 
+function selectorDefinition<TRead extends PropertySelectorDefinition["read"]>(
+  propertyClassName: EC.FullClassNameDotNotation,
+  propertyName: string,
+  read: TRead,
+): PropertySelectorDefinition & { read: TRead } {
+  return {
+    kind: "property",
+    id: `${propertyClassName}.${propertyName}`,
+    propertyClassName,
+    propertyName,
+    type: stringType,
+    applicableClassNames: new Set([propertyClassName]),
+    read,
+  };
+}
+
 function createTestRowDecoder(props: {
   descriptor: ContentDescriptor;
   selectors?: Record<ValueSelector["id"], ValueSelector>;
   columnNames: SelectProjection["columnNames"];
   decoderTypes?: Record<string, ValueDescriptor>;
-  propertyApplicableClasses?: Record<string, Set<string>>;
+  propertyApplicableClasses?: Record<string, ReadonlySet<EC.FullClassNameDotNotation>>;
 }) {
   const defaultApplicableClasses = Object.fromEntries(
     Object.values(props.selectors ?? selectors)
       .filter((selector): selector is Extract<ValueSelector, { kind: "property" }> => selector.kind === "property")
-      .map((selector) => [selector.id, new Set([selector.propertyClassName.toLowerCase()])]),
+      .map((selector) => [selector.id, new Set([selector.propertyClassName])]),
   );
   const applicableClasses = props.propertyApplicableClasses ?? defaultApplicableClasses;
   const decoderTypes = props.decoderTypes ?? defaultDecoderTypes;
@@ -85,14 +103,13 @@ function createTestRowDecoder(props: {
           return [selectorId, selector];
         }
         const type = decoderTypes[selectorId];
-        const decode = createPropertyValueDecoder(type);
         return [
           selectorId,
           {
             ...selector,
             type,
-            read: (className: string, value: Value | null) =>
-              applicableClasses[selectorId].has(className.toLowerCase()) ? decode(value) : undefined,
+            applicableClassNames: applicableClasses[selectorId],
+            read: createPropertyValueDecoder(type),
           },
         ];
       }),
@@ -106,7 +123,7 @@ function decodeRow(props: {
   selectors?: Record<ValueSelector["id"], ValueSelector>;
   columnNames: SelectProjection["columnNames"];
   decoderTypes?: Record<string, ValueDescriptor>;
-  propertyApplicableClasses?: Record<string, Set<string>>;
+  propertyApplicableClasses?: Record<string, ReadonlySet<EC.FullClassNameDotNotation>>;
 }) {
   return createTestRowDecoder(props)(props.row);
 }
@@ -340,6 +357,33 @@ describe("RowDecoder", () => {
         columnNames,
       });
       expect([...values.keys()]).to.have.members(["Schema.A.Code", "Schema.A.Label"]);
+    });
+
+    it("reads only applicable selectors for properties present in the blob", () => {
+      const read = () => vi.fn((value: Value | null) => value ?? undefined);
+      const definitions = {
+        "Schema.A.Code": selectorDefinition("Schema.A", "Code", read()),
+        "Schema.B.Code": selectorDefinition("Schema.B", "Code", read()),
+        "Schema.A.Label": selectorDefinition("Schema.A", "Label", read()),
+      };
+      const decode = createRowDecoder({
+        columnNames: {
+          ...columnNames,
+          propertyBlobs: { "Schema.A.Code": "this", "Schema.B.Code": "this", "Schema.A.Label": "this" },
+          calculatedValues: {},
+        },
+        selectors: definitions,
+      });
+
+      const { selectorValues } = decode({
+        ["pres_primary_class_name"]: "Schema.A",
+        ["this"]: JSON.stringify({ ["Code"]: "A1" }),
+      });
+
+      expect(selectorValues).to.deep.equal(new Map([["Schema.A.Code", "A1"]]));
+      expect(definitions["Schema.A.Code"].read).toHaveBeenCalledWith("A1");
+      expect(definitions["Schema.B.Code"].read).not.toHaveBeenCalled();
+      expect(definitions["Schema.A.Label"].read).not.toHaveBeenCalled();
     });
 
     it("throws when a blob column is not a string", () => {
@@ -634,44 +678,73 @@ describe("RowDecoder", () => {
       },
     );
 
-    it.each([{ value: undefined }, { value: [] }, { value: [undefined] }])(
-      "preserves missing or empty to-many values: $value",
-      ({ value }) => {
-        const field = createPropertyField({
-          related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
-          primaryClassNames: ["Schema.A"],
-        });
-        const pathKey = serializeRelationshipPath({ path: relatedPath, includeInstanceFilters: true });
-        const contentValues = createContentValuesProjector({
-          descriptor: { sources: [], categories: {}, fields: { [field.id]: field } },
-          fieldSelectorIds: { [field.id]: field.id },
-        })({
-          primaryKey: { className: value === undefined ? "Schema.Unrelated" : "Schema.A", id: "0x1" },
-          values: {
-            selectorValues: value === undefined ? new Map() : new Map([[field.id, value]]),
-            relatedInstances: new Map([
-              [pathKey, value?.length ? [{ key: { className: "Schema.B", id: "0x2" } }] : []],
-            ]),
-          },
-        });
-        expect(contentValues.values).to.deep.equal(value === undefined ? {} : { [field.id]: value });
-      },
-    );
-
-    it("preserves an empty to-many value when the path has no related-instance entry", () => {
+    it.each([
+      { description: "no related instance", value: undefined, entryClassNames: [] },
+      { description: "an absent selector", value: undefined, entryClassNames: ["Schema.B"] },
+      { description: "only missing values", value: [undefined, undefined], entryClassNames: ["Schema.B", "Schema.B"] },
+      { description: "values of out-of-scope instances", value: ["x"], entryClassNames: ["Schema.Unrelated"] },
+    ])("omits a to-many field with $description, keeping its related instances", ({ value, entryClassNames }) => {
       const field = createPropertyField({
         related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
         primaryClassNames: ["Schema.A"],
       });
+      const pathKey = serializeRelationshipPath({ path: relatedPath, includeInstanceFilters: true });
+      const entries: RelatedInstanceEntry[] = entryClassNames.map((className, index) => ({
+        key: { className: className as EC.FullClassNameDotNotation, id: `0x${index + 2}` },
+      }));
       const contentValues = createContentValuesProjector({
         descriptor: { sources: [], categories: {}, fields: { [field.id]: field } },
         fieldSelectorIds: { [field.id]: field.id },
       })({
         primaryKey: { className: "Schema.A", id: "0x1" },
-        values: { selectorValues: new Map([[field.id, []]]), relatedInstances: new Map() },
+        values: {
+          selectorValues: value === undefined ? new Map() : new Map([[field.id, value]]),
+          relatedInstances: new Map([[pathKey, entries]]),
+        },
       });
-      expect(contentValues.values).to.deep.equal({ [field.id]: [] });
-      expect(contentValues.relatedInstances).to.deep.equal({});
+      expect(contentValues.values).to.deep.equal({});
+      expect(contentValues.relatedInstances).to.deep.equal({ [pathKey]: entries });
+    });
+
+    it("aligns sparse to-many values with every related instance", () => {
+      const field = createPropertyField({
+        related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
+        primaryClassNames: ["Schema.A"],
+      });
+      const pathKey = serializeRelationshipPath({ path: relatedPath, includeInstanceFilters: true });
+      // Stitching leaves holes and stops at the last instance with a value.
+      const stored: Value[] = [];
+      stored[1] = "second";
+      stored[3] = "fourth";
+      const contentValues = createContentValuesProjector({
+        descriptor: { sources: [], categories: {}, fields: { [field.id]: field } },
+        fieldSelectorIds: { [field.id]: field.id },
+      })({
+        primaryKey: { className: "Schema.A", id: "0x1" },
+        values: {
+          selectorValues: new Map([[field.id, stored]]),
+          relatedInstances: new Map([
+            [pathKey, [2, 3, 4, 5, 6].map((id) => ({ key: { className: "Schema.B", id: `0x${id}` } }))],
+          ]),
+        },
+      });
+      expect(contentValues.values[field.id]).to.deep.equal([undefined, "second", undefined, "fourth", undefined]);
+    });
+
+    it("rejects selector values that extend past the related instances", () => {
+      const field = createPropertyField({
+        related: { pathFromTarget: relatedPath, pathCardinality: "many", propertyClassKind: "target" },
+        primaryClassNames: ["Schema.A"],
+      });
+      expect(() =>
+        createContentValuesProjector({
+          descriptor: { sources: [], categories: {}, fields: { [field.id]: field } },
+          fieldSelectorIds: { [field.id]: field.id },
+        })({
+          primaryKey: { className: "Schema.A", id: "0x1" },
+          values: { selectorValues: new Map([[field.id, ["first"]]]), relatedInstances: new Map() },
+        }),
+      ).toThrow(/align with related instances/);
     });
 
     it("keeps an EC array property intact on a one-cardinality related path", () => {
@@ -696,20 +769,22 @@ describe("RowDecoder", () => {
     });
 
     it.each([
-      { description: "no instances", values: [], type: stringType },
-      { description: "one null property", values: [undefined], type: stringType },
-      { description: "one scalar property", values: ["first"], type: stringType },
+      { description: "no instances", values: [], type: stringType, expectedMany: undefined },
+      { description: "one null property", values: [undefined], type: stringType, expectedMany: undefined },
+      { description: "one scalar property", values: ["first"], type: stringType, expectedMany: ["first"] },
       {
         description: "one empty EC array property",
         values: [[]],
         type: { kind: "array", elementType: stringType } as const,
+        expectedMany: [[]],
       },
       {
         description: "one EC array property",
         values: [["first", "second"]],
         type: { kind: "array", elementType: stringType } as const,
+        expectedMany: [["first", "second"]],
       },
-    ])("projects one and many field shapes from shared loading with $description", ({ values, type }) => {
+    ])("projects one and many field shapes from shared loading with $description", ({ values, type, expectedMany }) => {
       const field = createPropertyField({
         related: { pathFromTarget: relatedPath, pathCardinality: "one", propertyClassKind: "target" },
         primaryClassNames: ["Schema.A"],
@@ -733,7 +808,7 @@ describe("RowDecoder", () => {
         },
       });
       expect(contentValues.values[field.id]).to.deep.equal(values[0]);
-      expect(contentValues.values[manyField.id]).to.deep.equal(values);
+      expect(contentValues.values[manyField.id]).to.deep.equal(expectedMany);
       expect(selectorValues.get(field.id)).to.equal(values);
     });
 
@@ -844,7 +919,7 @@ describe("RowDecoder", () => {
       ["t0_cls"]: related ? "Schema.B" : null,
     });
 
-    it("wraps direct and calculated values, keeping an undefined entry for a missing property", () => {
+    it("wraps direct and calculated values, omitting a missing property", () => {
       const byKey = decodeGroupRows({
         rows: [
           {
@@ -861,14 +936,13 @@ describe("RowDecoder", () => {
       expect(byKey.get("Schema.A:0x1")!.selectorValues).to.deep.equal(
         new Map<string, Value[]>([
           ["Schema.A.Code", ["code"]],
-          ["Schema.A.Label", [undefined]],
           ["calc:score", [42]],
         ]),
       );
     });
 
     it.each(["one", "many"] as const)(
-      "keeps EC arrays nested and missing property values aligned in a %s group",
+      "keeps EC arrays nested and omits missing property values in a %s group",
       (cardinality) => {
         const byKey = decodePreparedGroupRows({
           rows: [row("0x1", { id: "0x10", name: ["first", "second"] })],
@@ -882,14 +956,14 @@ describe("RowDecoder", () => {
         });
         const values = byKey.get("Schema.A:0x1")!;
         expect(values.selectorValues.get("Schema.B.Name")).to.deep.equal([["first", "second"]]);
-        expect(values.selectorValues.get("Schema.B.Code")).to.deep.equal([undefined]);
+        expect(values.selectorValues.has("Schema.B.Code")).to.equal(false);
         expect(values.relatedInstances.get("A-[Rel]->B")).to.deep.equal([
           { key: { className: "Schema.B", id: "0x10" } },
         ]);
       },
     );
 
-    it("decodes a `one` group to instance-aligned arrays, leaving empty arrays for an outer-join miss", () => {
+    it("decodes a `one` group to instance-aligned arrays, leaving no values for an outer-join miss", () => {
       const byKey = decodeGroupRows({
         rows: [row("0x1", { id: "0x10", name: "n", code: "c" }), row("0x2", null)],
         descriptor: relatedDescriptor,
@@ -900,17 +974,18 @@ describe("RowDecoder", () => {
       expect(byKey.get("Schema.A:0x1")!.relatedInstances.get("A-[Rel]->B")).to.deep.equal([
         { key: { className: "Schema.B", id: "0x10" } },
       ]);
-      expect(byKey.get("Schema.A:0x2")!.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
-      expect(byKey.get("Schema.A:0x2")!.selectorValues.get("Schema.B.Code")).to.deep.equal([]);
+      expect(byKey.get("Schema.A:0x2")!.selectorValues.size).to.equal(0);
       expect(byKey.get("Schema.A:0x2")!.relatedInstances.size).to.equal(0);
     });
 
-    it("decodes a `many` group to index-aligned arrays with `undefined` holes, seeding `[]` for keys without rows", () => {
+    it("decodes a `many` group to index-aligned sparse arrays, leaving no entry for keys without rows", () => {
       const byKey = decodeGroupRows({
         rows: [
-          row("0x1", { id: "0x10", name: "first", code: "c1" }),
-          row("0x1", { id: "0x11", name: undefined, code: "c2" }),
-          row("0x1", { id: "0x12", name: "third" }),
+          row("0x1", { id: "0x10", code: "c1" }),
+          row("0x1", { id: "0x11", name: "second", code: "c2" }),
+          row("0x1", { id: "0x12" }),
+          row("0x1", { id: "0x13", name: "fourth" }),
+          row("0x1", { id: "0x14" }),
         ],
         descriptor: relatedDescriptor,
         cardinality: "many",
@@ -921,17 +996,92 @@ describe("RowDecoder", () => {
         ],
       });
       const first = byKey.get("Schema.A:0x1")!;
-      expect(first.selectorValues.get("Schema.B.Name")).to.deep.equal(["first", undefined, "third"]);
-      expect(first.selectorValues.get("Schema.B.Code")).to.deep.equal(["c1", "c2", undefined]);
+      // Holes before, between and after values; arrays end at the last instance with a value.
+      const names = first.selectorValues.get("Schema.B.Name")!;
+      expect(names).to.have.lengthOf(4);
+      expect([0 in names, names[1], 2 in names, names[3]]).to.deep.equal([false, "second", false, "fourth"]);
+      expect(first.selectorValues.get("Schema.B.Code")).to.deep.equal(["c1", "c2"]);
       expect(first.relatedInstances.get("A-[Rel]->B")!.map((entry) => entry.key.id)).to.deep.equal([
         "0x10",
         "0x11",
         "0x12",
+        "0x13",
+        "0x14",
       ]);
-      const second = byKey.get("Schema.A:0x2")!;
-      expect(second.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
-      expect(second.selectorValues.get("Schema.B.Code")).to.deep.equal([]);
-      expect(second.relatedInstances.get("A-[Rel]->B")).to.deep.equal([]);
+      expect(
+        getRelatedSelectorValues({ values: first, selectorId: "Schema.B.Name", pathKey: "A-[Rel]->B" }),
+      ).to.deep.equal([undefined, "second", undefined, "fourth", undefined]);
+      expect(byKey.has("Schema.A:0x2")).to.equal(false);
+    });
+
+    it("stitches and projects the same values for a wide descriptor as for a narrow one", () => {
+      const unusedCount = 500;
+      const rows = [row("0x1", { id: "0x10", name: "first" }), row("0x1", { id: "0x11", code: "c2" })];
+      const project = (extraSelectorIds: string[]) => {
+        const definitions = Object.fromEntries(
+          ["Schema.B.Name", "Schema.B.Code", ...extraSelectorIds].map((id) => [
+            id,
+            selectorDefinition(
+              "Schema.B",
+              id.slice("Schema.B.".length),
+              vi.fn((value: Value | null) => value ?? undefined),
+            ),
+          ]),
+        );
+        const fields = Object.fromEntries(
+          Object.keys(definitions).map((id): [string, PropertyField] => [
+            id,
+            {
+              kind: "property",
+              id,
+              label: id,
+              category: { type: "category", id: "test" },
+              readOnly: false,
+              type: stringType,
+              propertyClassName: "Schema.B",
+              propertyName: definitions[id].propertyName,
+              valueClassNames: ["Schema.B"],
+              primaryClassNames: ["Schema.A"],
+              related: {
+                pathFromTarget: [
+                  { sourceClassName: "Schema.A", relationshipName: "Schema.Rel", targetClassName: "Schema.B" },
+                ],
+                pathCardinality: "many",
+                propertyClassKind: "target",
+              },
+            },
+          ]),
+        );
+        const wideColumnNames = {
+          ...relatedColumnNames,
+          relatedBlobs: { t0: { ...relatedColumnNames.relatedBlobs.t0, pathKey: "Schema.A-[Schema.Rel]->Schema.B" } },
+          propertyBlobs: Object.fromEntries(Object.keys(definitions).map((id) => [id, "t0"])),
+        };
+        const byKey = decodePreparedGroupRows({
+          rows,
+          rowDecoder: createRowDecoder({ columnNames: wideColumnNames, selectors: definitions }),
+          cardinality: "many",
+          columnNames: wideColumnNames,
+        });
+        const groupValues = byKey.get("Schema.A:0x1")!;
+        const contentValues = createContentValuesProjector({
+          descriptor: { sources: [], categories: {}, fields },
+          fieldSelectorIds: Object.fromEntries(Object.keys(fields).map((id) => [id, id])),
+        })({ primaryKey: { className: "Schema.A", id: "0x1" }, values: groupValues });
+        const unusedReads = extraSelectorIds.reduce((sum, id) => sum + definitions[id].read.mock.calls.length, 0);
+        return { groupValues, contentValues, unusedReads };
+      };
+
+      const narrow = project([]);
+      const wide = project(Array.from({ length: unusedCount }, (_, index) => `Schema.B.Unused${index}`));
+
+      expect(wide.contentValues).to.deep.equal(narrow.contentValues);
+      expect(wide.contentValues.values).to.deep.equal({
+        ["Schema.B.Name"]: ["first", undefined],
+        ["Schema.B.Code"]: [undefined, "c2"],
+      });
+      expect([...wide.groupValues.selectorValues.keys()]).to.have.members(["Schema.B.Name", "Schema.B.Code"]);
+      expect(wide.unusedReads).to.equal(0);
     });
 
     it("ignores rows for keys outside `keys` in both cardinalities", () => {
@@ -958,8 +1108,7 @@ describe("RowDecoder", () => {
         columnNames: relatedColumnNames,
         keys: [{ className: "Schema.Other", id: "0x1" }],
       });
-      expect(byKey.get("Schema.A:0x1")).to.equal(undefined);
-      expect(byKey.get("Schema.Other:0x1")!.selectorValues.get("Schema.B.Name")).to.deep.equal([]);
+      expect(byKey.size).to.equal(0);
     });
 
     it("accepts every row when `keys` is omitted", () => {

@@ -5,7 +5,7 @@
 
 import { assert, describe, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
-import { getPropertyFields, runContentTest } from "./ContentTestUtilities.js";
+import { getRelatedPropertyFields, runContentTest } from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
 
@@ -22,9 +22,9 @@ describe("Content items", () => {
       });
       const provider = createContentProvider({ imodelAccess, sources, config });
       const descriptor = await provider.getContentDescriptor();
-      const labelField = getPropertyFields({ descriptor, propertyName: "UserLabel" }).find(
+      const labelField = getRelatedPropertyFields({ descriptor, propertyName: "UserLabel" }).find(
         (field) =>
-          field.related?.pathFromTarget.length === 1 &&
+          field.related.pathFromTarget.length === 1 &&
           field.related.pathFromTarget[0].relationshipName === "BisCore.ElementGroupsMembers" &&
           field.related.pathFromTarget[0].relationshipReverse === true &&
           field.related.pathFromTarget[0].targetClassName === dataset.meta.groupClassName &&
@@ -41,7 +41,7 @@ describe("Content items", () => {
         const related = item.getRelatedInstances(labelField);
         if (related.length > 0) {
           expect(related.length).toBe(1);
-          expect(item.getValue(labelField)).toStrictEqual([dataset.meta.groupUserLabel]);
+          expect(related[0].getValue(labelField)).toBe(dataset.meta.groupUserLabel);
           groups.add(related[0].key.id);
           ++membersCount;
         }

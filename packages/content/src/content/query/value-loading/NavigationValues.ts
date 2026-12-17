@@ -56,13 +56,14 @@ export function createNavigationValuePopulator(props: {
   labelsFactory: IInstanceLabelSelectClauseFactory;
 }): NavigationValuePopulator | undefined {
   const { imodelAccess, selectors, labelsFactory } = props;
-  const mappers = Object.values(selectors)
-    .map((selector) => ({
-      selectorId: selector.id,
-      mapValue: selector.kind === "property" ? createNavigationValueMapper(selector.type) : undefined,
-    }))
-    .filter((entry): entry is { selectorId: string; mapValue: NavigationValueMapper } => !!entry.mapValue);
-  if (mappers.length === 0) {
+  const mappers = new Map<string, NavigationValueMapper>();
+  for (const selector of Object.values(selectors)) {
+    const mapValue = selector.kind === "property" ? createNavigationValueMapper(selector.type) : undefined;
+    if (mapValue) {
+      mappers.set(selector.id, mapValue);
+    }
+  }
+  if (mappers.size === 0) {
     return undefined;
   }
 
@@ -74,10 +75,14 @@ export function createNavigationValuePopulator(props: {
         getOrCreate({ map: requestedIds, key: targetClassName, createFunc: () => new Set() }).add(id);
         return undefined;
       };
+      // Rows are sparse, so visit each row's own selectors rather than every navigation selector.
       for (const row of rows) {
-        for (const { selectorId, mapValue } of mappers) {
-          for (const value of row.get(selectorId) ?? []) {
-            mapValue(value, collect);
+        for (const [selectorId, values] of row) {
+          const mapValue = mappers.get(selectorId);
+          if (mapValue) {
+            for (const value of values) {
+              mapValue(value, collect);
+            }
           }
         }
       }
@@ -88,10 +93,10 @@ export function createNavigationValuePopulator(props: {
         map((targets) => {
           const resolve: MapNavigationValue = ({ id, targetClassName }) => targets.get(targetClassName)?.get(id);
           for (const row of rows) {
-            for (const { selectorId, mapValue } of mappers) {
-              const values = row.get(selectorId);
-              if (values) {
-                // `map` keeps the array length, so values stay aligned with the path's related instances.
+            for (const [selectorId, values] of row) {
+              const mapValue = mappers.get(selectorId);
+              if (mapValue) {
+                // `map` keeps the array length and holes, so values stay aligned with the path's related instances.
                 row.set(
                   selectorId,
                   values.map((value) => mapValue(value, resolve)),

@@ -10,6 +10,7 @@ import { createNavigationValuePopulator } from "../../../../content/query/value-
 import { createEntityClass, createMixinClass, createSchemaAccess } from "../../MetadataStubs.js";
 
 import type {
+  EC,
   ECSchemaProvider,
   ECSqlQueryDef,
   ECSqlQueryExecutor,
@@ -84,7 +85,8 @@ function selectorsOf(selectorTypes: Record<string, ValueDescriptor>): ContentDef
         propertyClassName: "Schema.A" as const,
         propertyName: id,
         type,
-        read: (_className: string, value: Value | null) => value ?? undefined,
+        applicableClassNames: new Set<EC.FullClassNameDotNotation>(["Schema.A"]),
+        read: (value: Value | null) => value ?? undefined,
       },
     ]),
   );

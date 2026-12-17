@@ -12,7 +12,12 @@ import type { InstanceKey } from "@itwin/presentation-shared";
 import type { NonEmptyRelationshipPath } from "../../../content/ContentTarget.js";
 import type { ContentDescriptor } from "../../../content/model/ContentDescriptor.js";
 import type { ContentValues } from "../../../content/model/ContentItem.js";
-import type { Field, RelatedPropertyFieldAttributes } from "../../../content/model/Field.js";
+import type {
+  DirectPropertyField,
+  Field,
+  RelatedPropertyField,
+  RelatedPropertyFieldAttributes,
+} from "../../../content/model/Field.js";
 
 function createTestDescriptor(fields: Field[]): ContentDescriptor {
   const fieldMap: Record<string, Field> = {};
@@ -22,7 +27,7 @@ function createTestDescriptor(fields: Field[]): ContentDescriptor {
   return { sources: [], fields: fieldMap, categories: {} };
 }
 
-function createTestPropertyField(id: string, overrides?: Partial<PropertyField>): PropertyField {
+function createTestPropertyField(id: string, overrides?: Partial<DirectPropertyField>): DirectPropertyField {
   return {
     category: { type: "target" },
     kind: "property",
@@ -35,6 +40,13 @@ function createTestPropertyField(id: string, overrides?: Partial<PropertyField>)
     primaryClassNames: ["BisCore.Element"],
     ...overrides,
   };
+}
+
+function createTestRelatedPropertyField(
+  id: string,
+  overrides: Partial<RelatedPropertyField> & Pick<RelatedPropertyField, "related">,
+): RelatedPropertyField {
+  return { ...createTestPropertyField(id), ...overrides };
 }
 
 const testPath: NonEmptyRelationshipPath = [
@@ -78,13 +90,13 @@ describe("createContentItem", () => {
 
   describe("getRelatedInstances", () => {
     it("aligns entries across multiple fields on the same many-cardinality path", () => {
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
         valueClassNames: ["BisCore.ElementAspect"],
       });
-      const statusField = createTestPropertyField("BisCore.ElementAspect.Status(path)", {
+      const statusField = createTestRelatedPropertyField("BisCore.ElementAspect.Status(path)", {
         propertyName: "Status",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
@@ -112,7 +124,7 @@ describe("createContentItem", () => {
     });
 
     it("returns undefined for a null property hole on one instance", () => {
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
@@ -137,7 +149,7 @@ describe("createContentItem", () => {
     });
 
     it("uses the inline value for a single-instance ('one') path", () => {
-      const nameField = createTestPropertyField("BisCore.UniqueAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.UniqueAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.UniqueAspect",
         related: { pathFromTarget: testPath, pathCardinality: "one", propertyClassKind: "target" },
@@ -158,7 +170,7 @@ describe("createContentItem", () => {
     });
 
     it("exposes the relationship instance key for a relationship-class field", () => {
-      const relField = createTestPropertyField("BisCore.ElementOwnsMultiAspects.Priority(path)", {
+      const relField = createTestRelatedPropertyField("BisCore.ElementOwnsMultiAspects.Priority(path)", {
         propertyName: "Priority",
         propertyClassName: "BisCore.ElementOwnsMultiAspects",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "relationship" },
@@ -180,7 +192,7 @@ describe("createContentItem", () => {
     });
 
     it("does not unwrap a genuine EC array property", () => {
-      const arrayField = createTestPropertyField("BisCore.ElementAspect.Tags(path)", {
+      const arrayField = createTestRelatedPropertyField("BisCore.ElementAspect.Tags(path)", {
         propertyName: "Tags",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "one", propertyClassKind: "target" },
@@ -200,7 +212,7 @@ describe("createContentItem", () => {
     });
 
     it("returns undefined when a many-cardinality field's stored value isn't array-shaped", () => {
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
@@ -226,7 +238,7 @@ describe("createContentItem", () => {
           relationshipName: "BisCore.ElementOwnsUniqueAspect",
         },
       ];
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
@@ -251,12 +263,12 @@ describe("createContentItem", () => {
           relationshipName: "BisCore.ElementOwnsUniqueAspect",
         },
       ];
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "many", propertyClassKind: "target" },
       });
-      const unrelatedField = createTestPropertyField("BisCore.ElementUniqueAspect.Note", {
+      const unrelatedField = createTestRelatedPropertyField("BisCore.ElementUniqueAspect.Note", {
         propertyName: "Note",
         propertyClassName: "BisCore.ElementUniqueAspect",
         related: { pathFromTarget: otherPath, pathCardinality: "one", propertyClassKind: "target" },
@@ -274,30 +286,13 @@ describe("createContentItem", () => {
       expect(entries[0].getValue(unrelatedField)).toBeUndefined();
     });
 
-    it("returns undefined for a direct field", () => {
-      const directField = createTestPropertyField("BisCore.Element.CodeValue");
-      const descriptor = createTestDescriptor([directField]);
-      const contentValues: ContentValues = {
-        primaryKey: { className: "BisCore.Element", id: "0x1" },
-        values: { [directField.id]: "Code" },
-        relatedInstances: { [testPathKey]: [{ key: { className: "BisCore.ElementAspect", id: "0x10" } }] },
-      };
-
-      const item = createContentItem({ descriptor, contentValues });
-      const entries = item.getRelatedInstances({ pathFromTarget: testPath });
-
-      expect(entries).to.have.lengthOf(1);
-      expect(entries[0].getValue(directField)).toBeUndefined();
-      expect(item.getRelatedInstances(directField)).to.deep.equal([]);
-    });
-
     it("resolves to the same entries via a property field and its equivalent path", () => {
       const related: RelatedPropertyFieldAttributes = {
         pathFromTarget: testPath,
         pathCardinality: "many",
         propertyClassKind: "target",
       };
-      const nameField = createTestPropertyField("BisCore.ElementAspect.Name(path)", {
+      const nameField = createTestRelatedPropertyField("BisCore.ElementAspect.Name(path)", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related,
@@ -329,7 +324,7 @@ describe("createContentItem", () => {
       ];
       const filteredPathAKey = serializeRelationshipPath({ path: filteredPathA, includeInstanceFilters: true });
       const filteredPathBKey = serializeRelationshipPath({ path: filteredPathB, includeInstanceFilters: true });
-      const nameFieldA = createTestPropertyField(
+      const nameFieldA = createTestRelatedPropertyField(
         PropertyField.computeId({
           propertyClassName: "BisCore.ElementAspect",
           propertyName: "Name",
@@ -341,7 +336,7 @@ describe("createContentItem", () => {
           related: { pathFromTarget: filteredPathA, pathCardinality: "many", propertyClassKind: "target" },
         },
       );
-      const nameFieldB = createTestPropertyField(
+      const nameFieldB = createTestRelatedPropertyField(
         PropertyField.computeId({
           propertyClassName: "BisCore.ElementAspect",
           propertyName: "Name",
@@ -383,7 +378,7 @@ describe("createContentItem", () => {
         values: {},
         relatedInstances: { [testPathKey]: [{ key: aspectKey }] },
       };
-      const unrelatedField = createTestPropertyField("BisCore.ElementAspect.Name", {
+      const unrelatedField = createTestRelatedPropertyField("BisCore.ElementAspect.Name", {
         propertyName: "Name",
         propertyClassName: "BisCore.ElementAspect",
         related: { pathFromTarget: testPath, pathCardinality: "one", propertyClassKind: "target" },

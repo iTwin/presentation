@@ -8,7 +8,7 @@ import { serializeRelationshipPath } from "./Utils.js";
 import type { DeepReadonly, InstanceKey, Value } from "@itwin/presentation-shared";
 import type { NonEmptyRelationshipPath } from "../ContentTarget.js";
 import type { ContentDescriptor, ReadonlyContentDescriptor } from "./ContentDescriptor.js";
-import type { Field, PropertyField, ReadonlyField, ReadonlyPropertyField } from "./Field.js";
+import type { Field, ReadonlyField, ReadonlyRelatedPropertyField } from "./Field.js";
 
 /**
  * One related instance reached over a relationship path.
@@ -24,8 +24,9 @@ export interface RelatedInstanceEntry {
  * Raw data for one row of the content result.
  * A plain data bag — serializable, no behavior, no reference to the descriptor.
  *
- * All fields (property, SQL calculated, and external) are populated by the pipeline.
- * Fields that don't apply to this instance's class have `undefined` values.
+ * All fields (property, SQL calculated, and external) are populated by the pipeline. `values` is sparse:
+ * a field that doesn't apply to this instance's class or has no value gets no entry. That includes a
+ * many-cardinality related field with no related instances or with no value on any of them.
  */
 export interface ContentValues {
   /** The primary instance this row represents. */
@@ -38,18 +39,18 @@ export interface ContentValues {
    * ({@link serializeRelationshipPath} with `includeInstanceFilters: true`).
    *
    * Alignment contract: for a field whose `related.pathFromTarget` serializes to the same path key and whose
-   * value is array-shaped due to path cardinality, `values[field.id]` has exactly as many elements as
-   * that key's entry array here — element `i` comes from entry `i`, with `undefined` holes where that
-   * instance's property is `null`. For single-instance (`"one"`) paths the entry array has length 0 or
+   * value is array-shaped due to path cardinality, `values[field.id]`, when present, has exactly as many
+   * elements as that key's entry array here — element `i` comes from entry `i`, with `undefined` holes
+   * where that instance has no value. For single-instance (`"one"`) paths the entry array has length 0 or
    * 1 and the field value is inlined.
    *
    * Order within an entry array is unspecified but consistent across this item's fields and
    * `relatedInstances` — index `i` always refers to the same related instance for every array-shaped
    * field on the same path and for the path's own entries.
    *
-   * Entries exist for every related path the item was loaded over — those read by a field and those
-   * declared only as an external fields provider input — so a path key may be present with no field
-   * aligned to it. Not exposed directly on the public `ContentItem` — see
+   * Entries exist for related paths that reached at least one instance, whether read by a field or
+   * declared only as an external fields provider input, so a path key may be present with no field
+   * aligned to it. A path that reached no instances may have no entry. Not exposed directly on the public `ContentItem` — see
    * {@link (ContentItem:interface).getRelatedInstances}, which reads this map scoped to one path.
    */
   relatedInstances: Record<string, RelatedInstanceEntry[]>;
@@ -68,25 +69,28 @@ export interface ContentItem {
   /** The primary instance this row represents. */
   readonly primaryKey: DeepReadonly<InstanceKey>;
 
-  /** Map of field ID → raw value. */
+  /** Sparse map of field ID → raw value. Fields without a value have no entry. */
   readonly values: DeepReadonly<Record<Field["id"], Value>>;
 
   /**
-   * Retrieve a value by field reference.
-   * Returns `undefined` if the field doesn't apply to this item's class.
+   * Retrieve a value of a field that isn't reached over a relationship path.
+   * Returns `undefined` if the field doesn't apply to this item's class or has no value.
+   *
+   * Values of related property fields belong to related instances, so read them through
+   * `getRelatedInstances` instead.
    */
-  getValue(field: ReadonlyField): DeepReadonly<Value>;
+  getValue(field: Exclude<ReadonlyField, ReadonlyRelatedPropertyField>): DeepReadonly<Value>;
 
   /**
-   * Retrieve the related instances reached by a property field or over an explicit relationship path, each paired with a scoped
-   * `getValue` that reads that instance's value for a field on the same path.
+   * Retrieve the related instances reached by a related property field or over an explicit relationship path, each paired with a
+   * scoped `getValue` that reads that instance's value for a field on the same path.
    *
-   * Returns an empty array for a direct property field or when no related instance was reached over the path. Order within the
+   * Returns an empty array when no related instance was reached over the path. Order within the
    * returned array is unspecified but consistent across this item's fields and across paths — index
    * `i` always refers to the same related instance for every array-shaped field on `path`.
    */
   getRelatedInstances(
-    props: ReadonlyPropertyField | { pathFromTarget: DeepReadonly<NonEmptyRelationshipPath> },
+    props: ReadonlyRelatedPropertyField | { pathFromTarget: DeepReadonly<NonEmptyRelationshipPath> },
   ): ReadonlyArray<{
     /** Key of the related instance. */
     key: DeepReadonly<InstanceKey>;
@@ -96,7 +100,7 @@ export interface ContentItem {
      * Retrieve this related instance's value for the given field.
      * Returns `undefined` if the field isn't reached over this same path.
      */
-    getValue(field: ReadonlyPropertyField): DeepReadonly<Value>;
+    getValue(field: ReadonlyRelatedPropertyField): DeepReadonly<Value>;
   }>;
 }
 
@@ -114,22 +118,18 @@ export function createContentItem({
     descriptor,
     primaryKey: contentValues.primaryKey,
     values: contentValues.values,
-    getValue(field: DeepReadonly<ReadonlyField>): DeepReadonly<Value> {
+    getValue(field) {
       return contentValues.values[field.id];
     },
     getRelatedInstances(props) {
-      const path = "kind" in props ? props.related?.pathFromTarget : props.pathFromTarget;
-      if (!path) {
-        return [];
-      }
+      const path = "kind" in props ? props.related.pathFromTarget : props.pathFromTarget;
       const pathKey = serializeRelationshipPath({ path, includeInstanceFilters: true });
       const entries = contentValues.relatedInstances[pathKey] ?? [];
       return entries.map((entry, index) => ({
         key: entry.key,
         relationshipKey: entry.relationshipKey,
-        getValue(field: DeepReadonly<PropertyField>): DeepReadonly<Value> {
+        getValue(field) {
           if (
-            !field.related ||
             serializeRelationshipPath({ path: field.related.pathFromTarget, includeInstanceFilters: true }) !== pathKey
           ) {
             return undefined;

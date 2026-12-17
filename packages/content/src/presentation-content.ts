@@ -12,6 +12,10 @@ export type {
   ExternalField,
   ReadonlyField,
   ReadonlyPropertyField,
+  DirectPropertyField,
+  RelatedPropertyField,
+  ReadonlyDirectPropertyField,
+  ReadonlyRelatedPropertyField,
   ReadonlyCalculatedField,
   ReadonlyExternalField,
 } from "./content/model/Field.js";

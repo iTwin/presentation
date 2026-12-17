@@ -211,6 +211,31 @@ describe("createExternalValuePopulator", () => {
     expect(result).to.deep.equal([{ "ext_v1:status": "B1,B2" }]);
   });
 
+  it("fills missing values of a sparse selector with `undefined` for each reached related instance", async () => {
+    const getValues = vi.fn(async ({ items }: { items: Array<{ inputValues: Record<string, Value> }> }) =>
+      items.map(() => ({ status: "ok" })),
+    );
+    const provider = createProvider({ localFieldIds: ["status"], getValues });
+    const populate = createExternalValuePopulator({
+      descriptor: createDescriptor(["ext_v1:status"]),
+      plans: [createStatusPlan(provider, [codeInput, { ...nameInput, cardinality: "many" }])],
+    });
+    // The stitched values omit the selector entirely, or end before the last related instance.
+    const absent = createRelatedRow({ code: "A1", names: [undefined, undefined] });
+    absent.selectorValues.delete(nameSelectorId);
+    const short = createRelatedRow({ code: "A2", names: ["B1", undefined, undefined] });
+    short.selectorValues.set(nameSelectorId, ["B1"]);
+
+    await firstValueFrom(populate!([absent, short]));
+
+    expect(getValues).toHaveBeenCalledWith({
+      items: [
+        { inputValues: { code: "A1", name: [undefined, undefined] } },
+        { inputValues: { code: "A2", name: ["B1", undefined, undefined] } },
+      ],
+    });
+  });
+
   it("passes an empty array for a many-valued input whose selector produced no value", async () => {
     const getValues = vi.fn(async (args: { items: Array<{ inputValues: { code: string; name: string[] } }> }) =>
       args.items.map((item) => ({ status: item.inputValues.name.join(",") })),

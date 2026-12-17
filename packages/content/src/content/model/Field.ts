@@ -42,30 +42,24 @@ interface BaseField {
 }
 
 /**
- * A field backed by a real EC property.
+ * Attributes shared by direct and related property fields.
  *
  * @public
  */
-// oxlint-disable-next-line no-redeclare
-export interface PropertyField extends BaseField {
+interface BasePropertyField extends BaseField {
   kind: "property";
   /**
    * Full class name of the class that *declares* this property (e.g., "BisCore.Element").
-   * Drives the SQL column / property metadata. Distinct from {@link (PropertyField:interface).valueClassNames},
+   * Drives the SQL column / property metadata. Distinct from `valueClassNames`,
    * which are the concrete *value-supplier* classes this field represents.
    */
   propertyClassName: EC.FullClassNameDotNotation;
   /** The EC property name within the property's class. */
   propertyName: string;
   /**
-   * Attributes that only apply to a related property, i.e. one reached from the content target over a
-   * relationship path. Undefined for a direct property of the content target class.
-   */
-  related?: RelatedPropertyFieldAttributes;
-  /**
    * Concrete classes of the instances that supply this field's value (the field's "value origin").
    *
-   * For a direct property (no {@link (PropertyField:interface).related} attributes) these are the
+   * For a direct property (no {@link RelatedPropertyField.related} attributes) these are the
    * primary (selected) classes; for a related property they are the concrete classes at the
    * relationship path's terminal end. For example, `["Stuff.Door", "Stuff.Window"]` for a
    * `Height` declared on `Stuff.Thing`, or `["BisCore.ExternalSourceAspectX",
@@ -73,7 +67,7 @@ export interface PropertyField extends BaseField {
    * `BisCore.ExternalSourceAspect` and loaded over a relationship.
    *
    * Do not confuse this with:
-   * - {@link (PropertyField:interface).propertyClassName} — the class that *declares* the property.
+   * - `propertyClassName` — the class that *declares* the property.
    * - The content *target* classes (the classes content was requested for). For a direct property the
    *   value classes coincide with the target classes, but for a related property they are the
    *   related-endpoint classes rather than the target.
@@ -84,11 +78,11 @@ export interface PropertyField extends BaseField {
   /**
    * Concrete primary (content target) classes whose instances have access to this field.
    *
-   * For a direct property (no {@link (PropertyField:interface).related} attributes) these coincide
-   * with {@link (PropertyField:interface).valueClassNames} — the primary class *is* the value
+   * For a direct property (no {@link RelatedPropertyField.related} attributes) these coincide
+   * with `valueClassNames` — the primary class *is* the value
    * origin. For a related property they are the concrete classes at the relationship path's
    * *first* step's source end — i.e. the primary-side classes that actually connect to this
-   * field's related value, as opposed to {@link (PropertyField:interface).valueClassNames}, which
+   * field's related value, as opposed to `valueClassNames`, which
    * are the classes at the path's terminal (related) end.
    *
    * For example, given primary classes `A1`/`A2` both related to `B` over the same relationship,
@@ -104,7 +98,39 @@ export interface PropertyField extends BaseField {
 }
 
 /**
- * Attributes of a {@link (PropertyField:interface)} that is reached from the content target over a relationship path.
+ * A field backed by a property of the content target class.
+ *
+ * @public
+ */
+export interface DirectPropertyField extends BasePropertyField {
+  /** Always undefined for a direct property. */
+  related?: undefined;
+}
+
+/**
+ * A field backed by a property reached from the content target over a relationship path.
+ *
+ * Read its values through `ContentItem.getRelatedInstances`, which pairs each value with the related instance it
+ * belongs to.
+ *
+ * @public
+ */
+export interface RelatedPropertyField extends BasePropertyField {
+  /** Attributes that only apply to a related property. */
+  related: RelatedPropertyFieldAttributes;
+}
+
+/**
+ * A field backed by a real EC property: either a {@link DirectPropertyField} or a {@link RelatedPropertyField}.
+ * Use the `related` attribute to tell them apart.
+ *
+ * @public
+ */
+// oxlint-disable-next-line no-redeclare
+export type PropertyField = DirectPropertyField | RelatedPropertyField;
+
+/**
+ * Attributes of a {@link RelatedPropertyField}, i.e. a property field reached from the content target over a relationship path.
  *
  * @public
  */
@@ -122,7 +148,7 @@ export interface RelatedPropertyFieldAttributes {
    * `pathFromTarget` (`"one"`) or possibly several (`"many"`).
    *
    * `"many"` means the field's stored value is an array carrying one
-   * {@link (PropertyField:interface).type}-shaped element per related instance. The type itself stays
+   * `type`-shaped element per related instance. The type itself stays
    * the property's own value shape, so an array-shaped `type` always means a genuine EC array property.
    *
    * Taken from the contributing declaration's `cardinalityHint` where given, else from schema
@@ -245,10 +271,20 @@ export interface ExternalField extends BaseField {
 export type Field = PropertyField | CalculatedField | ExternalField;
 
 /**
- * Readonly version of {@link (PropertyField:interface)}.
+ * Readonly version of {@link (PropertyField:type)}.
  * @public
  */
 export type ReadonlyPropertyField = DeepReadonly<PropertyField>;
+/**
+ * Readonly version of {@link DirectPropertyField}.
+ * @public
+ */
+export type ReadonlyDirectPropertyField = DeepReadonly<DirectPropertyField>;
+/**
+ * Readonly version of {@link RelatedPropertyField}.
+ * @public
+ */
+export type ReadonlyRelatedPropertyField = DeepReadonly<RelatedPropertyField>;
 /**
  * Readonly version of {@link CalculatedField}.
  * @public
