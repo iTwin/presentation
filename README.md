@@ -57,9 +57,10 @@ The new generation packages can be divided into the following groups:
 
 #### Content loading
 
-| Package                                                                                                       | Description                                                                                                                                                                                              | When to use                                                                                  |
-| ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| [`@itwin/presentation-content`](https://github.com/iTwin/presentation/tree/master/packages/content/README.md) | APIs for loading property content from iModels. Implements a modular pipeline for resolving EC schemas, building content descriptors, and loading property values — with extension points at each stage. | You want to load and display property data from iModel instances (e.g., in a property grid). |
+| Package                                                                                                                   | Description                                                                                                                                                                                              | When to use                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`@itwin/presentation-content`](https://github.com/iTwin/presentation/tree/master/packages/content/README.md)             | APIs for loading property content from iModels. Implements a modular pipeline for resolving EC schemas, building content descriptors, and loading property values — with extension points at each stage. | You want to load and display property data from iModel instances (e.g., in a property grid). |
+| [`@itwin/presentation-content-react`](https://github.com/iTwin/presentation/tree/master/packages/content-react/README.md) | React hooks and UI-neutral helpers for loading content and unique field values, including content from unified selection.                                                                                | You're building a React application that uses `@itwin/presentation-content`.                 |
 
 #### Utility
 
@@ -68,82 +69,73 @@ The new generation packages can be divided into the following groups:
 | [`@itwin/presentation-shared`](https://github.com/iTwin/presentation/tree/master/packages/shared/README.md)             | Shared APIs used throughout the _new generation_ Presentation packages. Includes some utilities that may be useful for external consumers too. | You need one of the utilities provided by the package. While most of them are used by the above packages, some might be useful when defining your hierarchies, getting instance labels, etc. |
 | [`@itwin/presentation-core-interop`](https://github.com/iTwin/presentation/tree/master/packages/core-interop/README.md) | Interop layer between [itwinjs-core](https://github.com/iTwin/itwinjs-core) and _new generation_ Presentation packages.                        | You're using the above packages within an iTwin.js-based application.                                                                                                                        |
 
-The below diagram shows the typical dependency structure of a React application or component that uses Presentation packages to create a tree component:
+### Package dependency structure
 
 ```mermaid
-%%{init: {"flowchart": {"htmlLabels": true, "curve": "linear", "nodeSpacing": 50, "rankSpacing": 70}}}%%
+---
+config:
+  layout: elk
+  flowchart:
+    htmlLabels: true
+    curve: linear
+  elk:
+    considerModelOrder: PREFER_NODES
+---
 flowchart TB
-  app["React application"]
-
-  subgraph tier1[ ]
+  subgraph main[" "]
     direction LR
-    pkgUnifiedSelection["<div style='text-align:center;white-space:nowrap;'><a href='./packages/unified-selection/README.md'>@itwin/unified-selection</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides APIs for maintaining a single source of truth for what's selected in the application.</div>"]
-    pkgUnifiedSelectionReact["<div style='text-align:center;white-space:nowrap;'><a href='./packages/unified-selection-react/README.md'>@itwin/unified-selection-react</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides APIs for making it easier to implement unified selection-driven React components.</div>"]
+    app["React application"]
     pkgHierarchiesReact["<div style='text-align:center;white-space:nowrap;'><a href='./packages/hierarchies-react/README.md'>@itwin/presentation-hierarchies-react</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides headless UI components for creating hierarchical React components as well as iTwinUI-based renderers.</div>"]
+    pkgUnifiedSelectionReact["<div style='text-align:center;white-space:nowrap;'><a href='./packages/unified-selection-react/README.md'>@itwin/unified-selection-react</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides APIs for making it easier to implement unified selection-driven React components.</div>"]
+    pkgContentReact["<div style='text-align:center;white-space:nowrap;'><a href='./packages/content-react/README.md'>@itwin/presentation-content-react</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides React hooks for loading property content and keeping it in sync with unified selection.</div>"]
+    pkgCoreInterop["<div style='text-align:center;white-space:nowrap;'><a href='./packages/core-interop/README.md'>@itwin/presentation-core-interop</a></div><br/><div style='text-align:left;font-weight:normal;'>This interop package allows avoiding peer dependencies on core packages.</div>"]
     pkgHierarchies["<div style='text-align:center;white-space:nowrap;'><a href='./packages/hierarchies/README.md'>@itwin/presentation-hierarchies</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides framework-agnostic APIs to create hierarchies. May be used on any frontend as well as backend.</div>"]
+    pkgUnifiedSelection["<div style='text-align:center;white-space:nowrap;'><a href='./packages/unified-selection/README.md'>@itwin/unified-selection</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides APIs for maintaining a single source of truth for what's selected in the application.</div>"]
     pkgContent["<div style='text-align:center;white-space:nowrap;'><a href='./packages/content/README.md'>@itwin/presentation-content</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides APIs for loading property content from iModels through a modular, extensible pipeline.</div>"]
-  end
-
-  pkgCoreInterop["<div style='text-align:center;white-space:nowrap;'><a href='./packages/core-interop/README.md'>@itwin/presentation-core-interop</a></div><br/><div style='text-align:left;font-weight:normal;'>This interop package allows avoiding peer dependencies on core packages.</div>"]
-
-  subgraph tier3[ ]
-    direction LR
     pkgShared["<div style='text-align:center;white-space:nowrap;'><a href='./packages/shared/README.md'>@itwin/presentation-shared</a></div><br/><div style='text-align:left;font-weight:normal;'>Provides types and utilities shared across multiple Presentation packages. Some of them may be useful for consumers as well.</div>"]
     pkgCoreLegacy["<div style='text-align:center;white-space:nowrap;'><a href='https://www.itwinjs.org/learning/'>@itwin/core-*</a><br/><a href='https://www.npmjs.com/package/@itwin/presentation-common'>@itwin/presentation-common</a></div>"]
+
+    app -->|uses to provide selection storage to tree components| pkgUnifiedSelection
+    app -->|may use to provide unified selection React context| pkgUnifiedSelectionReact
+    app -->|uses to create tree components| pkgHierarchiesReact
+    app -->|uses to define hierarchies for tree components| pkgHierarchies
+    app -->|uses to load property content| pkgContent
+    app -->|uses content hooks in React applications| pkgContentReact
+    app -->|uses to define hierarchies for tree components| pkgShared
+    app -->|uses to map itwinjs-core types to Presentation ones| pkgCoreInterop
+    app -->|uses| pkgCoreLegacy
+
+    pkgUnifiedSelectionReact -.->|uses| pkgUnifiedSelection
+    pkgHierarchiesReact -->|uses to manage tree selection| pkgUnifiedSelection
+    pkgHierarchiesReact -->|uses to create hierarchies| pkgHierarchies
+    pkgContentReact -->|uses| pkgUnifiedSelection
+    pkgContentReact -->|loads content through| pkgContent
+    pkgHierarchies -->|uses| pkgShared
+    pkgContent -->|uses| pkgShared
+    pkgCoreInterop -->|creates types for| pkgShared
+    pkgCoreInterop -.->|creates Presentation types from| pkgCoreLegacy
   end
-
-  app -->|uses to provide selection storage to tree components| pkgUnifiedSelection
-  app -->|may use to provide unified selection React context| pkgUnifiedSelectionReact
-  app -->|uses to create tree components| pkgHierarchiesReact
-  app -->|uses to define hierarchies for tree components| pkgHierarchies
-  app -->|uses to load property content| pkgContent
-  app -->|uses to define hierarchies for tree components| pkgShared
-  app -->|uses to map itwinjs-core types to Presentation ones| pkgCoreInterop
-  app -->|uses| pkgCoreLegacy
-
-  pkgUnifiedSelectionReact -.->|uses| pkgUnifiedSelection
-  pkgHierarchiesReact -->|uses to manage tree selection| pkgUnifiedSelection
-  pkgHierarchiesReact -->|uses to create hierarchies| pkgHierarchies
-  pkgHierarchies -->|uses| pkgShared
-  pkgContent -->|uses| pkgShared
-  pkgCoreInterop -->|creates types for| pkgShared
-  pkgCoreInterop -.->|creates Presentation types from| pkgCoreLegacy
-
-  subgraph Legend["<div style='font-weight: bold; padding: 10px'>Legend</div>"]
+  style main fill:none,stroke:none
+  subgraph Legend["<div style='font-weight: bold'>Legend</div>"]
     direction LR
     lGray["Platform-agnostic packages that can be used on the frontend with any UI components library as well as the backend"]:::clsPlatformAgnosticPackageNode
     lRed["React-based frontend package"]:::clsReactPackageNode
-    lYellow["Unreleased, in-development package"]:::clsUnreleasedPackageNode
-
-    subgraph legendRegular[ ]
-      direction LR
-      legendN1[ ] -->|regular dependency| legendN2[ ]
-    end
-
-    subgraph legendPeer[ ]
-      direction LR
-      legendN3[ ] -.->|peer dependency| legendN4[ ]
-    end
+    legendN1[ ] -->|regular dependency| legendN2[ ]
+    legendN3[ ] -.->|peer dependency| legendN4[ ]
+    lGray ~~~ lRed ~~~ legendN1
+    legendN2 ~~~ legendN3
   end
-
-  tier1 ~~~ Legend
-
-  style tier1 fill:none,stroke:none
-  style tier3 fill:none,stroke:none
-  style legendRegular fill:none,stroke:none
-  style legendPeer fill:none,stroke:none
   style legendN1 fill:none,stroke:none,color:none
   style legendN2 fill:none,stroke:none,color:none
   style legendN3 fill:none,stroke:none,color:none
   style legendN4 fill:none,stroke:none,color:none
+  main ~~~ Legend
 
   classDef clsReactPackageNode fill:#f8cecc,stroke:#b85450,color:#333333,stroke-width:1.2px;
   classDef clsPlatformAgnosticPackageNode fill:#f5f5f5,stroke:#666666,color:#333333,stroke-width:1.2px;
-  classDef clsUnreleasedPackageNode fill:#fff2cc,stroke:#d6ae00,color:#333333,stroke-width:1.2px,stroke-dasharray:5 5;
 
-  class app,pkgHierarchiesReact,pkgUnifiedSelectionReact clsReactPackageNode;
-  class pkgHierarchies,pkgUnifiedSelection,pkgCoreInterop,pkgShared,pkgCoreLegacy clsPlatformAgnosticPackageNode;
-  class pkgContent clsUnreleasedPackageNode;
+  class app,pkgUnifiedSelectionReact,pkgHierarchiesReact,pkgContentReact clsReactPackageNode;
+  class pkgUnifiedSelection,pkgHierarchies,pkgContent,pkgCoreInterop,pkgShared,pkgCoreLegacy clsPlatformAgnosticPackageNode;
 ```
 
 ## Contribution
