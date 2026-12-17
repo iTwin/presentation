@@ -76,7 +76,8 @@ jobs:
                 (run) =>
                   run.status !== 'completed' &&
                   run.run_number < context.runNumber &&
-                  run.head_repository?.full_name === pr.head.repo.full_name,
+                  run.head_repository?.full_name === pr.head.repo.full_name &&
+                  run.pull_requests?.some(({ number }) => number === pr.number),
               );
               for (const run of outdated) {
                 core.info(`Cancelling outdated run ${run.html_url}`);
