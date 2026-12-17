@@ -57,6 +57,8 @@ The [benchmark workflow](../../.github/workflows/benchmark.yml) runs on pull req
 
 Draft pull requests are skipped.
 
+Pushes to a pull request don't cancel benchmarks on their own. When the pushed changes (compared to the previous PR head) don't touch anything that selects a suite, e.g. only docs changed, the run skips benchmarks and runs in progress continue, so the existing comparison stays current. Otherwise the new run cancels earlier unfinished runs of the same pull request. Fork pull requests can't cancel runs, so their earlier runs finish.
+
 ### Publishing
 
 The publishing job uses its `GITHUB_TOKEN` with `contents: write` to push benchmark history to `gh-pages`. The branch allows GitHub Actions to push, but blocks force pushes and deletions.
