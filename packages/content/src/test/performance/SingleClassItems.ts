@@ -5,7 +5,7 @@
 
 import { assert, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
-import { getPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
+import { getDirectPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
 
@@ -26,12 +26,12 @@ export function runSingleClassItemsTest({ sorted, scope }: { sorted: boolean; sc
       });
       const provider = createContentProvider({ imodelAccess, sources, config });
       const descriptor = await provider.getContentDescriptor();
-      const ordinalField = getPropertyFields({ descriptor, propertyName: schema.ordinalPropertyName })[0];
+      const ordinalField = getDirectPropertyFields({ descriptor, propertyName: schema.ordinalPropertyName })[0];
       const modelField = descriptor.fields["BisCore.Element.Model"];
       const categoryField = descriptor.fields["BisCore.GeometricElement3d.Category"];
       assert(ordinalField);
-      assert(modelField);
-      assert(categoryField);
+      assert(modelField.kind === "property" && !modelField.related);
+      assert(categoryField.kind === "property" && !categoryField.related);
       return { provider, ordinalField, modelField, categoryField, dataset };
     },
     test: async ({ provider, ordinalField, modelField, categoryField, dataset }) => {

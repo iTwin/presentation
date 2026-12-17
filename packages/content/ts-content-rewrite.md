@@ -129,15 +129,15 @@ The content definition privately maps each SQL-backed field ID to its requiremen
 **Content values (`ContentValues`)** — the raw data for one row of the content result:
 
 - **`primaryKey`** — `{ className, id }` identifying which instance this row represents.
-- **`values`** — a map of field ID → raw value. All fields (property, SQL calculated, and external) are populated by the pipeline.
+- **`values`** — a sparse map of field ID → raw value. Fields with no value have no entry. Related property values are stored here internally, but consumers should access them through `getRelatedInstances`.
 - **`relatedInstances`** — related instances reached by this item, keyed by serialized relationship path (same serialization used in field IDs). For a field whose value is array-shaped due to path cardinality, `values[field.id]` aligns element-for-element with `relatedInstances[path]` (`undefined` holes where a given instance's property is `null`); for single-instance (`"one"`) paths the entry array has length 0 or 1 and the field value is inlined.
 
 This is a plain data bag — serializable, no behavior, no reference to the descriptor. `ContentValues` is formally `@internal` — consumers work with `ContentItem` instead.
 
 **Content item (`ContentItem`)** — an accessor that pairs a descriptor with a `ContentValues` instance, providing ergonomic access, e.g.:
 
-- `getValue(field: Field): unknown` — retrieve a value by field reference.
-- `getRelatedInstances(field)` retrieves the instances reached by a property field. A direct property field returns an empty array. To look up an explicit non-empty path, use `getRelatedInstances({ pathFromTarget })`. Each entry has a `key`, an optional `relationshipKey`, and a scoped `getValue(field)` for fields on the same path.
+- `getValue(field: Exclude<Field, RelatedPropertyField>): unknown` — retrieve a value by field reference when the field isn't reached over a relationship path.
+- `getRelatedInstances(field)` retrieves the instances reached by a related property field. To look up an explicit non-empty path, use `getRelatedInstances({ pathFromTarget })`. Each entry has a `key`, an optional `relationshipKey`, and a scoped `getValue(field)` for related fields on the same path.
 - Access to `primaryKey`, `relatedInstances` (the raw serialization-level bag), and the underlying `descriptor`.
 
 The pipeline's async iterator yields `ContentItem` instances. Consumers work with `ContentItem`; `ContentValues` is an internal/serialization-level concept (used by external fields providers' `resolve` function, export utilities, etc.).

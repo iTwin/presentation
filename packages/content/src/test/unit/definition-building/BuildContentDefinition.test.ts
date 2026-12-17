@@ -30,10 +30,10 @@ import type { ExternalFieldsProvider } from "../../../content/extensions/Externa
 import type { IModelFieldsProvider } from "../../../content/extensions/IModelFieldsProvider.js";
 import type { CalculatedField } from "../../../content/model/Field.js";
 
-function readerOf(selectors: ContentDefinition["selectors"], id: string) {
+function propertySelectorOf(selectors: ContentDefinition["selectors"], id: string) {
   const selector = selectors[id];
   assert(selector.kind === "property");
-  return selector.read;
+  return selector;
 }
 
 function createSource(
@@ -79,9 +79,10 @@ describe("buildContentDefinition", () => {
       fields: {},
     });
 
-    expect(readerOf(definitions, "TestSchema.D1.Prop")("TestSchema.D2", "d2")).to.equal(undefined);
-    expect(readerOf(definitions, "TestSchema.D1.Prop")("TestSchema.D1", "d1")).to.equal("d1");
-    expect(readerOf(definitions, "TestSchema.Base.Inherited")("TestSchema.D1", "base")).to.equal("base");
+    expect(propertySelectorOf(definitions, "TestSchema.D1.Prop").applicableClassNames).toEqual(new Set([d1.fullName]));
+    expect(propertySelectorOf(definitions, "TestSchema.Base.Inherited").applicableClassNames).toEqual(
+      new Set([base.fullName, d1.fullName, d2.fullName]),
+    );
   });
 
   it("takes a related selector's type from its backing related field", async () => {
@@ -737,9 +738,9 @@ describe("buildContentDefinition", () => {
     expect(fields).to.have.lengthOf(1);
     expect(fields[0].valueClassNames).to.deep.equal([a.fullName]);
     expect(Object.keys(definition.selectors)).to.deep.equal(["TestSchema.Base.Code"]);
-    const read = readerOf(definition.selectors, "TestSchema.Base.Code");
-    expect(read(a.fullName, "a")).to.equal("a");
-    expect(read(b.fullName, "b")).to.equal("b");
+    expect(propertySelectorOf(definition.selectors, "TestSchema.Base.Code").applicableClassNames).toEqual(
+      new Set([base.fullName, a.fullName, b.fullName]),
+    );
   });
 
   it("keeps only external providers with fields remaining in the descriptor", async () => {
@@ -807,7 +808,7 @@ describe("buildContentDefinition", () => {
     expect(definition.descriptor.fields).to.deep.equal({});
     expect(definition.externalProviders).to.deep.equal([]);
     expect(Object.keys(definition.selectors)).to.deep.equal(["TestSchema.A.Code"]);
-    expect(readerOf(definition.selectors, "TestSchema.A.Code")("TestSchema.A", "code")).to.equal("code");
+    expect(propertySelectorOf(definition.selectors, "TestSchema.A.Code").read("code")).to.equal("code");
   });
 
   it("validates related input properties even when no paths or output fields remain", async () => {
@@ -1097,8 +1098,8 @@ describe("buildContentDefinition", () => {
       { propertyClassName: "TestSchema.A", propertyName: "First", cardinality: "one" },
       { propertyClassName: "TestSchema.A", propertyName: "Second", cardinality: "one" },
     ]);
-    expect(readerOf(definition.selectors, "TestSchema.A.First")("TestSchema.A", "first")).to.equal("first");
-    expect(readerOf(definition.selectors, "TestSchema.A.Second")("TestSchema.A", "second")).to.equal("second");
+    expect(propertySelectorOf(definition.selectors, "TestSchema.A.First").read("first")).to.equal("first");
+    expect(propertySelectorOf(definition.selectors, "TestSchema.A.Second").read("second")).to.equal("second");
     expect(getSchema).toHaveBeenCalledOnce();
   });
 

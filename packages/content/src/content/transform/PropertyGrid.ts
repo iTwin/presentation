@@ -11,7 +11,7 @@ import { serializeRelationshipPath } from "../model/Utils.js";
 import type { DeepReadonly, Value } from "@itwin/presentation-shared";
 import type { ReadonlyContentDescriptor } from "../model/ContentDescriptor.js";
 import type { ContentItem } from "../model/ContentItem.js";
-import type { ReadonlyField, ReadonlyPropertyField } from "../model/Field.js";
+import type { ReadonlyField, ReadonlyRelatedPropertyField } from "../model/Field.js";
 
 /**
  * Content shaped by `transformContent` for a property grid. Holds one entry per displayed field (or group of fields),
@@ -69,7 +69,7 @@ interface PropertyGridRelatedInstancesEntry extends PropertyGridEntryBase {
    * Fields of the related instances, in display order. There's at least one field, and all fields share the same
    * `related.pathFromTarget` - the relationship path from content target to the related instances - and `category`.
    */
-  fields: Array<ReadonlyPropertyField & Required<Pick<ReadonlyPropertyField, "related">>>;
+  fields: ReadonlyRelatedPropertyField[];
   /**
    * Related instances of each transformed content item, as returned by `ContentItem.getRelatedInstances`:
    * `values[i]` belongs to `items[i]`. Use `getValue` of a related instance to get its value of one of `fields`.
@@ -120,11 +120,14 @@ export function transformForPropertyGrid({
   return { entries: identifyVaryingEntries(collapseRelatedInstances(keptFields, items), items) };
 }
 
-/** A field and its values of every content item, before it's known whether the values vary. */
-export type FieldValues = Omit<PropertyGridFieldEntry, "varies">;
+/** A field's values, before they are compared across items. */
+type ResolvedFieldValues = Omit<PropertyGridFieldEntry, "varies">;
+
+/** Related fields have no values until after filtering. */
+type FieldValues = ResolvedFieldValues | { kind: "field"; field: ReadonlyRelatedPropertyField; values: undefined };
 
 /** Related instances of every content item, before it's known whether they vary. */
-export type RelatedInstancesValues = Omit<PropertyGridRelatedInstancesEntry, "varies">;
+type RelatedInstancesValues = Omit<PropertyGridRelatedInstancesEntry, "varies">;
 
 /**
  * Checks whether the field applies to the item, based on whether the item's primary class is in the field's
@@ -134,58 +137,59 @@ function isFieldApplicable(field: ReadonlyField, item: ContentItem): boolean {
   return field.kind === "external" || field.primaryClassNames.includes(item.primaryKey.className);
 }
 
-/** Pairs every descriptor field, in descriptor order, with its raw values of every content item. */
-export function createFieldValues({
+/**
+ * Pairs fields with item values in descriptor order. Related fields start with undefined values so
+ * `collapseRelatedInstances` only looks up instances for fields that survive filtering.
+ */
+function createFieldValues({
   descriptor,
   items,
 }: {
   descriptor: ReadonlyContentDescriptor;
   items: ContentItem[];
 }): FieldValues[] {
-  return Object.values(descriptor.fields).map((field) => ({
-    kind: "field",
-    field,
-    values: items.map((item) => item.getValue(field)),
-  }));
+  return Object.values(descriptor.fields).map((field): FieldValues =>
+    field.kind === "property" && field.related
+      ? { kind: "field", field, values: undefined }
+      : { kind: "field", field, values: items.map((item) => item.getValue(field)) },
+  );
 }
 
 /** Drops fields marked as `hidden`. */
-export function removeHiddenFields(fields: FieldValues[]): FieldValues[] {
+function removeHiddenFields(fields: FieldValues[]): FieldValues[] {
   return fields.filter(({ field }) => !field.hidden);
 }
 
 /** Keeps only fields applicable to every content item (see `isFieldApplicable`). */
-export function keepCommonFields(fields: FieldValues[], items: ContentItem[]): FieldValues[] {
+function keepCommonFields(fields: FieldValues[], items: ContentItem[]): FieldValues[] {
   return fields.filter(({ field }) => items.every((item) => isFieldApplicable(field, item)));
 }
 
-type RelatedFieldValues = FieldValues & { field: RelatedInstancesValues["fields"][number] };
 type RelatedInstancesPerItem = RelatedInstancesValues["values"];
 
 /**
- * Reshapes values of fields reached over many-cardinality relationship paths (`related.pathCardinality: "many"`), which are
- * loaded as arrays with one value per related instance:
+ * Resolves related fields after filtering:
  *
- * - When every item reaches at most one related instance over the path, values are unwrapped: an empty array
- *   becomes `undefined` and a single-element array becomes its element.
+ * - When every item reaches at most one related instance, the field gets that instance's value or `undefined`.
  * - Otherwise, fields of the path within the same category are grouped into a single `RelatedInstancesValues`,
  *   positioned where the first of them was, holding related instances of every item.
  *
  * Related instances of an item are looked up by the field's `related.pathFromTarget`.
  */
-export function collapseRelatedInstances(
+function collapseRelatedInstances(
   fields: FieldValues[],
   items: ContentItem[],
-): Array<FieldValues | RelatedInstancesValues> {
+): Array<ResolvedFieldValues | RelatedInstancesValues> {
   const instancesByPath = new Map<string, RelatedInstancesPerItem>();
   const groups = new Map<string, RelatedInstancesValues>();
-  const result: Array<FieldValues | RelatedInstancesValues> = [];
+  const result: Array<ResolvedFieldValues | RelatedInstancesValues> = [];
   for (const fieldValues of fields) {
-    if (!isManyFieldValues(fieldValues)) {
+    if (fieldValues.values !== undefined) {
       result.push(fieldValues);
       continue;
     }
-    const { related, category } = fieldValues.field;
+    const { field } = fieldValues;
+    const { related, category } = field;
     const { pathFromTarget } = related;
     const pathKey = serializeRelationshipPath({ path: pathFromTarget });
     const instances = getOrCreate({
@@ -193,8 +197,8 @@ export function collapseRelatedInstances(
       key: pathKey,
       createFunc: () => items.map((item) => item.getRelatedInstances({ pathFromTarget })),
     });
-    if (instances.every((itemInstances) => itemInstances.length <= 1)) {
-      result.push({ ...fieldValues, values: fieldValues.values.map((value) => getElement(value, 0)) });
+    if (related.pathCardinality === "one" || instances.every((itemInstances) => itemInstances.length <= 1)) {
+      result.push({ ...fieldValues, values: instances.map((itemInstances) => itemInstances.at(0)?.getValue(field)) });
       continue;
     }
     const group = getOrCreate({
@@ -207,17 +211,9 @@ export function collapseRelatedInstances(
         return newGroup;
       },
     });
-    group.fields.push(fieldValues.field);
+    group.fields.push(field);
   }
   return result;
-}
-
-function isManyFieldValues(fieldValues: FieldValues): fieldValues is RelatedFieldValues {
-  return fieldValues.field.kind === "property" && fieldValues.field.related?.pathCardinality === "many";
-}
-
-function getElement(value: DeepReadonly<Value>, index: number): DeepReadonly<Value> {
-  return Array.isArray(value) ? (value as ReadonlyArray<DeepReadonly<Value>>)[index] : undefined;
 }
 
 /**
@@ -228,8 +224,8 @@ function getElement(value: DeepReadonly<Value>, index: number): DeepReadonly<Val
  * instance keys. As the order of related instances is unspecified, they're sorted by instance key before comparing,
  * so that the same related instances in different order don't vary.
  */
-export function identifyVaryingEntries(
-  entries: Array<FieldValues | RelatedInstancesValues>,
+function identifyVaryingEntries(
+  entries: Array<ResolvedFieldValues | RelatedInstancesValues>,
   items: ContentItem[],
 ): PropertyGridEntry[] {
   return entries.map((entry) => {
@@ -246,7 +242,10 @@ export function identifyVaryingEntries(
   });
 }
 
-function getSortedInstanceValues(instances: RelatedInstancesValues["values"][number], fields: ReadonlyPropertyField[]) {
+function getSortedInstanceValues(
+  instances: RelatedInstancesValues["values"][number],
+  fields: ReadonlyRelatedPropertyField[],
+) {
   return [...instances]
     .sort((lhs, rhs) => InstanceKey.compare(lhs.key, rhs.key))
     .map((instance) => fields.map((field) => instance.getValue(field)));

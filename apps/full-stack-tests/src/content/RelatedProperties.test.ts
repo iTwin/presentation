@@ -13,6 +13,7 @@ import {
   buildDescriptor,
   createContentIModelAccess,
   getPropertyFieldByName,
+  getRelatedPropertyFieldByName,
   getPropertyFieldsByName,
   getPropertyFieldsByPath,
   getRelatedPropertyFields,
@@ -969,13 +970,13 @@ describe("Content", () => {
       const propBFields = getPropertyFieldsByPath(descriptor, shortPath);
       expect(propBFields).toHaveLength(1);
       expect(propBFields[0].propertyName).toBe("PropB");
-      expect(propBFields[0].related?.pathFromTarget).toEqual(shortPath);
+      expect(propBFields[0].related.pathFromTarget).toEqual(shortPath);
       expect(propBFields[0].primaryClassNames).toEqual([setup.schema.items.A.fullName]);
 
       const propCFields = getPropertyFieldsByPath(descriptor, longPath);
       expect(propCFields).toHaveLength(1);
       expect(propCFields[0].propertyName).toBe("PropC");
-      expect(propCFields[0].related?.pathFromTarget).toEqual(longPath);
+      expect(propCFields[0].related.pathFromTarget).toEqual(longPath);
       expect(propCFields[0].primaryClassNames).toEqual([setup.schema.items.A.fullName]);
 
       expect(propBFields[0].id).not.toBe(propCFields[0].id);
@@ -1348,12 +1349,16 @@ describe("Content", () => {
       async function loadValuesBySourceClass(props: { targets: ContentTarget[]; config: ContentConfiguration }) {
         const sources = await resolveContentSources({ imodelAccess, ...props });
         const provider = createContentProvider({ imodelAccess, sources, config: props.config });
-        const fields = getPropertyFieldsByName(await provider.getContentDescriptor(), "PropC");
+        const fields = getRelatedPropertyFields(await provider.getContentDescriptor()).filter(
+          (field) => field.propertyName === "PropC",
+        );
         const items = await collect(provider.getItems());
         return Object.fromEntries(
           fields.map((field) => [
-            field.related?.pathFromTarget[0].sourceClassName,
-            Object.fromEntries(items.map((item) => [item.primaryKey.id, item.getValue(field)])),
+            field.related.pathFromTarget[0].sourceClassName,
+            Object.fromEntries(
+              items.map((item) => [item.primaryKey.id, item.getRelatedInstances(field).at(0)?.getValue(field)]),
+            ),
           ]),
         );
       }
@@ -1378,17 +1383,16 @@ describe("Content", () => {
         });
         const provider = createContentProvider({ imodelAccess, sources, config });
 
-        const field = getPropertyFieldByName(await provider.getContentDescriptor(), "PropC");
+        const field = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "PropC");
         const items = await collect(provider.getItems());
 
         expect(field.primaryClassNames).toEqual([schema.items.A1.fullName, schema.items.A2.fullName]);
-        expect(field.related?.pathFromTarget).toEqual([createStep(schema.items.Base.fullName)]);
-        expect(Object.fromEntries(items.map((item) => [item.primaryKey.id, item.getValue(field)]))).toEqual({
-          [instances.A1.id]: "c-a1",
-          [instances.A2.id]: "c-a2",
-        });
-        const a1Item = items.find((item) => item.primaryKey.id === instances.A1.id)!;
-        expect(a1Item.getRelatedInstances(field)).toHaveLength(1);
+        expect(field.related.pathFromTarget).toEqual([createStep(schema.items.Base.fullName)]);
+        const values = items.map((item) => [
+          item.primaryKey.id,
+          item.getRelatedInstances(field).map((entry) => entry.getValue(field)),
+        ]);
+        expect(Object.fromEntries(values)).toEqual({ [instances.A1.id]: ["c-a1"], [instances.A2.id]: ["c-a2"] });
       });
 
       it("keeps a separate field for a property declared for a subclass of the target's class", async () => {
@@ -1498,15 +1502,13 @@ describe("Content", () => {
       });
       const provider = createContentProvider({ imodelAccess, sources, config });
 
-      const field = getPropertyFieldByName(await provider.getContentDescriptor(), "PropC");
+      const field = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "PropC");
       const items = await collect(provider.getItems());
 
-      expect(field.related?.pathFromTarget).toEqual(path);
+      expect(field.related.pathFromTarget).toEqual(path);
       // `A2` implements the mixin too, but the declaration is for `A1` instances only.
-      expect(Object.fromEntries(items.map((item) => [item.primaryKey.id, item.getValue(field)]))).toEqual({
-        [a11.id]: "c-a11",
-        [a2.id]: undefined,
-      });
+      const values = items.map((item) => [item.primaryKey.id, item.getRelatedInstances(field).at(0)?.getValue(field)]);
+      expect(Object.fromEntries(values)).toEqual({ [a11.id]: "c-a11", [a2.id]: undefined });
     });
   });
 });

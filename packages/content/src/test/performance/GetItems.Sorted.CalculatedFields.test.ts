@@ -6,7 +6,7 @@
 import { assert, describe, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
 import { defineIModelFieldsProvider } from "../../content/extensions/IModelFieldsProvider.js";
-import { getPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
+import { getDirectPropertyFields, PAGE_SIZE, runContentTest } from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
 import type { ContentTarget } from "../../content/ContentTarget.js";
@@ -48,7 +48,7 @@ describe("Content items", () => {
       const calculatedField = Object.values(descriptor.fields).find(
         (field): field is CalculatedField => field.kind === "calculated",
       );
-      const ordinalField = getPropertyFields({ descriptor, propertyName: schema.ordinalPropertyName })[0];
+      const ordinalField = getDirectPropertyFields({ descriptor, propertyName: schema.ordinalPropertyName })[0];
       assert(calculatedField);
       assert(ordinalField);
       return { provider, calculatedField, ordinalField, bucketCount };

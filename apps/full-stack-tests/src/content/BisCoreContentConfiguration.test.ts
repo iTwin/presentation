@@ -986,8 +986,12 @@ describe("Content", () => {
 
       // Placement doesn't change which values are loaded.
       const [item] = await collect(provider.getItems());
-      const valueAt = (path: NonEmptyRelationshipPath, propertyName: string) =>
-        item.getValue(getPropertyFieldsByPath(descriptor, path).find((f) => f.propertyName === propertyName)!);
+      const valueAt = (path: NonEmptyRelationshipPath, propertyName: string) => {
+        const field = getPropertyFieldsByPath(descriptor, path).find((f) => f.propertyName === propertyName)!;
+        const instances = item.getRelatedInstances(field);
+        expect(instances).toHaveLength(1);
+        return instances[0].getValue(field);
+      };
       expect(valueAt(uniquePath, "Categorized")).toBe(`unique ${elementClassName}`);
       expect(valueAt(uniquePath, "Uncategorized")).toBe("unique uncategorized");
       expect(valueAt(nestedPath, "Categorized")).toBe("unique Generic.PhysicalType");
