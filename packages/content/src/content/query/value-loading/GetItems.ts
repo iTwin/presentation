@@ -189,8 +189,6 @@ async function createValuePlan(props: {
     cardinalityHints: collectPathCardinalities(descriptor, externalInputs),
     propertySelectorPaths,
   });
-  // [anchor, ...additional] order matters: it is the tie-break order `assignPathOwnership` uses for a
-  // key resolvable in more than one group's alias map but not a leaf path of any of them.
   const ownedPathKeys = assignPathOwnership(anchor, additional);
   const [anchorProjection, additionalProjections] = await Promise.all([
     buildSelectProjection({
@@ -223,11 +221,9 @@ async function createValuePlan(props: {
 }
 
 /**
- * Assigns every join-path key resolvable by any of `anchor`'s or `additional`'s alias maps to exactly
- * one owner, so `buildSelectProjection` projects a selector from a single group. The group whose own
- * `paths` lists the key as a leaf path wins; a key that is nobody's leaf path (a prefix shared with a
- * longer, differently-grouped path) goes to the first group that can resolve it — `anchor`, then
- * `additional` in order — so the anchor wins ties.
+ * Assigns every join-path key a selector reads to the group listing it as a leaf path, so
+ * `buildSelectProjection` projects each selector from a single group. `collectGroupPaths` makes every
+ * selected path some group's leaf path, so prefix keys in the alias maps that no selector reads need no owner.
  */
 function assignPathOwnership(
   anchor: BaseQueryGroup,
@@ -247,14 +243,6 @@ function assignPathOwnership(
       assert(!claimed.has(key), `Join-path key "${key}" is a leaf path of more than one group.`);
       owned[index].add(key);
       claimed.add(key);
-    }
-  }
-  for (const [index, group] of groups.entries()) {
-    for (const key of group.parts.relatedClassAliases.keys()) {
-      if (!claimed.has(key)) {
-        owned[index].add(key);
-        claimed.add(key);
-      }
     }
   }
   return { anchor: owned[0], additional: owned.slice(1) };
@@ -573,7 +561,8 @@ function stitchPlans(props: {
   for (const plan of plans) {
     // Decode additional groups against the anchor keys so a `"many"` group reports `[]` for a primary
     // that reached no related instance.
-    const anchorRows = rowsByGroup.get(plan.anchor) ?? [];
+    // `pageAnchor` sets the anchor's rows, and key batches query the anchor of every plan they load.
+    const anchorRows = rowsByGroup.get(plan.anchor)!;
     const anchorKeys = anchorRows.map((row) =>
       decodePrimaryKey({ row, columnNames: plan.anchor.projection.columnNames }),
     );

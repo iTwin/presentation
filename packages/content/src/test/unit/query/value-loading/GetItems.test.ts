@@ -1156,6 +1156,19 @@ describe("getItems", () => {
     expect(items[0].getValue(relNameField)).to.deep.equal(["name-1"]);
   });
 
+  it("doesn't query a related group when the anchor page is empty", async () => {
+    const { imodelAccess, queries } = createRelationalIModelAccess(() => []);
+    const items = await collect(
+      getItems({
+        imodelAccess,
+        getContentDefinition: async () => createTestDefinition(relDescriptor, relatedRequirements),
+        sources: [createRelationalSource("TestSchema.Primary", true)],
+      }),
+    );
+    expect(items).to.have.lengthOf(0);
+    expect(queries).to.have.lengthOf(1);
+  });
+
   it("loads the same related property separately through differently filtered paths", async () => {
     const filteredManyPathA: NonEmptyRelationshipPath = [
       { ...manyPath[0], instanceFilter: { expression: "this.Kind = 1" } },
