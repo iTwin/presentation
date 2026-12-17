@@ -6,6 +6,9 @@
 import { initialize, terminate } from "../src/backend/Environment.js";
 import { Datasets } from "../src/datasets/Datasets.js";
 
-await initialize();
-await Datasets.initialize();
-await terminate();
+try {
+  await initialize();
+  await Datasets.initialize();
+} finally {
+  await terminate();
+}
