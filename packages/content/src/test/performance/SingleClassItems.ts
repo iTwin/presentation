@@ -13,9 +13,20 @@ import type { Id64String } from "@itwin/core-bentley";
  * Measures loading items of the 50k single-class iModel. Reverse-inserted ordinals make the sorted order differ from
  * insertion order.
  */
-export function runSingleClassItemsTest({ sorted, scope }: { sorted: boolean; scope: "first page" | "all items" }) {
+export function runSingleClassItemsTest({
+  sorted,
+  scope,
+  filtered,
+}: {
+  sorted: boolean;
+  scope: "first page" | "all items";
+  filtered?: boolean;
+}) {
+  const scopeDescription = scope === "first page" ? "first page of" : "all";
+  const sortDescription = sorted ? "sorted" : "unsorted";
+  const filterDescription = filtered ? " with a filter matching all items" : "";
   runContentTest({
-    testName: `${scope === "first page" ? "first page of" : "all"} 50k items, ${sorted ? "sorted" : "unsorted"}`,
+    testName: `${scopeDescription} 50k items, ${sortDescription}${filterDescription}`,
     imodelName: "50k single-class elements",
     setup: async ({ imodelAccess, config, dataset }) => {
       const { schema } = dataset.meta;
@@ -38,7 +49,8 @@ export function runSingleClassItemsTest({ sorted, scope }: { sorted: boolean; sc
       const ids = new Set<Id64String>();
       const ordinals: number[] = [];
       const sorting = sorted ? [{ field: ordinalField, direction: "asc" as const }] : undefined;
-      for await (const item of provider.getItems({ sorting })) {
+      const filters = filtered ? [{ field: ordinalField, operator: "is-not-null" as const }] : undefined;
+      for await (const item of provider.getItems({ sorting, filters })) {
         const value = item.getValue(ordinalField);
         assert(typeof value === "number");
         if (ordinals.length === 0) {
