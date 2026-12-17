@@ -6,7 +6,7 @@
 import { collect } from "presentation-test-utilities";
 import { assert, describe, expect } from "vitest";
 import { createContentProvider, resolveContentSources } from "../../content/Content.js";
-import { getPropertyFields, runContentTest } from "./ContentTestUtilities.js";
+import { getDirectPropertyFields, runContentTest } from "./ContentTestUtilities.js";
 
 import type { Id64String } from "@itwin/core-bentley";
 
@@ -30,7 +30,7 @@ describe("Content items", () => {
       expect(sources[0].resolvedPrimaryClasses).toHaveLength(dataset.meta.classCount);
       const provider = createContentProvider({ imodelAccess, sources, config });
       const descriptor = await provider.getContentDescriptor();
-      const propertyField = getPropertyFields({ descriptor, propertyName: schema.propertyName })[0];
+      const propertyField = getDirectPropertyFields({ descriptor, propertyName: schema.propertyName })[0];
       assert(propertyField);
       return { provider, ids, propertyField, dataset };
     },

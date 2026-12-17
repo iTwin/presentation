@@ -17,8 +17,11 @@ import { importSchema } from "../SchemaUtils.js";
 import {
   createContentIModelAccess,
   getCalculatedFieldByLabel,
+  getDirectPropertyFieldByName,
+  getDirectPropertyFieldsByName,
   getExternalFields,
   getPropertyFieldByName,
+  getRelatedPropertyFieldByName,
   getPropertyFieldsByName,
 } from "./Utils.js";
 
@@ -96,8 +99,8 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
         const descriptor = await provider.getContentDescriptor();
-        const nameField = getPropertyFieldByName(descriptor, "Name");
-        const scoreField = getPropertyFieldByName(descriptor, "Score");
+        const nameField = getDirectPropertyFieldByName(descriptor, "Name");
+        const scoreField = getDirectPropertyFieldByName(descriptor, "Score");
 
         const items = await collect(provider.getItems());
         expectKeys(
@@ -189,19 +192,19 @@ describe("Content", () => {
         const descriptor = await provider.getContentDescriptor();
 
         const [item] = await collect(provider.getItems());
-        expect(item.getValue(getPropertyFieldByName(descriptor, "StringProp"))).toBe("hello");
-        expect(item.getValue(getPropertyFieldByName(descriptor, "IntProp"))).toBe(42);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "DoubleProp"))).toBe(3.5);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "BoolProp"))).toBe(true);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "LongProp"))).toBe(12345);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "DateTimeProp"))).toEqual(
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "StringProp"))).toBe("hello");
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "IntProp"))).toBe(42);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "DoubleProp"))).toBe(3.5);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "BoolProp"))).toBe(true);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "LongProp"))).toBe(12345);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "DateTimeProp"))).toEqual(
           new Date("2021-01-01T00:00:00.000Z"),
         );
-        expect(item.getValue(getPropertyFieldByName(descriptor, "Point2dProp"))).toEqual({ x: 1, y: 2 });
-        expect(item.getValue(getPropertyFieldByName(descriptor, "Point3dProp"))).toEqual({ x: 1, y: 2, z: 3 });
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "Point2dProp"))).toEqual({ x: 1, y: 2 });
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "Point3dProp"))).toEqual({ x: 1, y: 2, z: 3 });
         // Enumerations decode to their raw backing value.
-        expect(item.getValue(getPropertyFieldByName(descriptor, "IntEnumProp"))).toBe(2);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "StrEnumProp"))).toBe("b");
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "IntEnumProp"))).toBe(2);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "StrEnumProp"))).toBe("b");
       });
 
       it("decodes DateTime values to `Date` objects as UTC", async () => {
@@ -291,18 +294,17 @@ describe("Content", () => {
         const [item] = await collect(provider.getItems());
 
         const expectedDateTimeProp = new Date("2021-11-08T10:18:23.317Z");
-        expect(item.getValue(getPropertyFieldByName(descriptor, "DateTimeProp"))).toEqual(expectedDateTimeProp);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "AbsentDateProp"))).toBeUndefined();
-        expect(item.getValue(getPropertyFieldByName(descriptor, "DateArrayProp"))).toEqual([
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "DateTimeProp"))).toEqual(expectedDateTimeProp);
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "AbsentDateProp"))).toBeUndefined();
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "DateArrayProp"))).toEqual([
           new Date("2021-01-01T00:00:00.000Z"),
           new Date("2022-02-02T12:30:00.000Z"),
         ]);
-        expect(item.getValue(getPropertyFieldByName(descriptor, "Stamps"))).toEqual([
+        expect(item.getValue(getDirectPropertyFieldByName(descriptor, "Stamps"))).toEqual([
           { ["At"]: new Date("2023-03-03T03:03:03.003Z") },
         ]);
 
-        const relatedField = getPropertyFieldByName(descriptor, "RelatedDateProp");
-        expect(item.getValue(relatedField)).toEqual(new Date("2024-04-04T04:04:04.004Z"));
+        const relatedField = getRelatedPropertyFieldByName(descriptor, "RelatedDateProp");
         expect(item.getRelatedInstances(relatedField)[0].getValue(relatedField)).toEqual(
           new Date("2024-04-04T04:04:04.004Z"),
         );
@@ -402,9 +404,9 @@ describe("Content", () => {
         if (externalOnly) {
           expect(Object.values(descriptor.fields).every((field) => field.kind === "external")).toBe(true);
         } else {
-          expect(item.getValue(getPropertyFieldByName(descriptor, "NavToB"))).toEqual(navValue);
-          expect(item.getValue(getPropertyFieldByName(descriptor, "Points"))).toEqual(setup.points);
-          expect(item.getValue(getPropertyFieldByName(descriptor, "Payloads"))).toEqual(setup.payloads);
+          expect(item.getValue(getDirectPropertyFieldByName(descriptor, "NavToB"))).toEqual(navValue);
+          expect(item.getValue(getDirectPropertyFieldByName(descriptor, "Points"))).toEqual(setup.points);
+          expect(item.getValue(getDirectPropertyFieldByName(descriptor, "Payloads"))).toEqual(setup.payloads);
         }
       });
 
@@ -455,8 +457,8 @@ describe("Content", () => {
         });
         const descriptor = await provider.getContentDescriptor();
         const items = await collect(provider.getItems());
-        const navField = getPropertyFieldByName(descriptor, "NavToB");
-        const codeField = getPropertyFieldByName(descriptor, "Code");
+        const navField = getDirectPropertyFieldByName(descriptor, "NavToB");
+        const codeField = getDirectPropertyFieldByName(descriptor, "Code");
 
         // The subclass target resolves through the polymorphic lookup, repeat references each get their
         // own value, and the missing reference stays `undefined`.
@@ -534,7 +536,8 @@ describe("Content", () => {
         const descriptor = await provider.getContentDescriptor();
         const [item] = await collect(provider.getItems());
 
-        expect(item.getValue(getPropertyFieldByName(descriptor, "NavToC"))).toEqual([
+        const navField = getRelatedPropertyFieldByName(descriptor, "NavToC");
+        expect(item.getRelatedInstances(navField).map((entry) => entry.getValue(navField))).toEqual([
           { key: { className: setup.schema.items.C.fullName, id: setup.cId }, label: "C label" },
         ]);
       });
@@ -560,8 +563,8 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
         const descriptor = await provider.getContentDescriptor();
-        const presentField = getPropertyFieldByName(descriptor, "Present");
-        const absentField = getPropertyFieldByName(descriptor, "Absent");
+        const presentField = getDirectPropertyFieldByName(descriptor, "Present");
+        const absentField = getDirectPropertyFieldByName(descriptor, "Absent");
 
         const [item] = await collect(provider.getItems());
         expect(item.getValue(presentField)).toBe("value");
@@ -598,8 +601,8 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.Base.fullName }],
         });
         const descriptor = await provider.getContentDescriptor();
-        const only1 = getPropertyFieldByName(descriptor, "Only1");
-        const only2 = getPropertyFieldByName(descriptor, "Only2");
+        const only1 = getDirectPropertyFieldByName(descriptor, "Only1");
+        const only2 = getDirectPropertyFieldByName(descriptor, "Only2");
 
         const items = await collect(provider.getItems());
         const byId = new Map(items.map((item) => [item.primaryKey.id, item]));
@@ -947,7 +950,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] }));
         expect(items.map((item) => item.getValue(scoreField))).toEqual([1, 2, 3]);
@@ -960,7 +963,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "desc" }] }));
         expect(items.map((item) => item.getValue(scoreField))).toEqual([3, 2, 1]);
@@ -987,7 +990,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] }));
         const sortedIds = setup.keys.map((k) => k.id).sort();
@@ -1017,8 +1020,8 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
         const descriptor = await provider.getContentDescriptor();
-        const groupField = getPropertyFieldByName(descriptor, "Bucket");
-        const nameField = getPropertyFieldByName(descriptor, "Name");
+        const groupField = getDirectPropertyFieldByName(descriptor, "Bucket");
+        const nameField = getDirectPropertyFieldByName(descriptor, "Name");
 
         const items = await collect(
           provider.getItems({
@@ -1150,7 +1153,7 @@ describe("Content", () => {
             primaryClass: setup.schema.items[`D${i}`].fullName,
           })),
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] }));
         expect(items.map((item) => item.getValue(scoreField))).toEqual(
@@ -1185,7 +1188,7 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }, { primaryClass: setup.schema.items.B.fullName }],
         });
         const descriptor = await provider.getContentDescriptor();
-        const scoreFields = getPropertyFieldsByName(descriptor, "Score");
+        const scoreFields = getDirectPropertyFieldsByName(descriptor, "Score");
         const aScoreField = scoreFields.find((field) => field.propertyClassName === setup.schema.items.A.fullName)!;
         const bScoreField = scoreFields.find((field) => field.propertyClassName === setup.schema.items.B.fullName)!;
 
@@ -1230,7 +1233,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }, { primaryClass: setup.schema.items.B.fullName }],
         });
-        const scoreFields = getPropertyFieldsByName(await provider.getContentDescriptor(), "Score");
+        const scoreFields = getDirectPropertyFieldsByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(
           provider.getItems({ sorting: scoreFields.map((field) => ({ field, direction: "asc" as const })) }),
@@ -1267,7 +1270,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const nameField = getPropertyFieldByName(await provider.getContentDescriptor(), "Name");
+        const nameField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Name");
 
         const items = await collect(provider.getItems({ sorting: [{ field: nameField, direction: "asc" }] }));
         expect(items.map((item) => item.getValue(nameField))).toEqual([undefined, "apple", "banana"]);
@@ -1302,7 +1305,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] }));
         expect(items).toHaveLength(nullCount + valuedScores.length);
@@ -1341,7 +1344,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "desc" }] }));
         expect(items).toHaveLength(nullCount + valuedScores.length);
@@ -1401,12 +1404,14 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
           config: { imodelFieldsProviders: [fieldsProvider] },
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] }));
         expect(items).toHaveLength(count);
         expect(new Set(items.map((item) => item.primaryKey.id)).size).toBe(count);
-        expect(items.map((item) => item.getValue(scoreField))).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+        expect(
+          items.map((item) => item.getRelatedInstances(scoreField).map((entry) => entry.getValue(scoreField))),
+        ).toEqual(Array.from({ length: count }, (_, i) => [i + 1]));
       });
 
       it("throws when sorting by a 1:many related property", async () => {
@@ -1455,7 +1460,7 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
           config: { imodelFieldsProviders: [fieldsProvider] },
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getRelatedPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         await expect(
           collect(provider.getItems({ sorting: [{ field: scoreField, direction: "asc" }] })),
@@ -1578,7 +1583,7 @@ describe("Content", () => {
           imodelAccess,
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
         });
-        const scoreField = getPropertyFieldByName(await provider.getContentDescriptor(), "Score");
+        const scoreField = getDirectPropertyFieldByName(await provider.getContentDescriptor(), "Score");
 
         const items = await collect(
           provider.getItems({
@@ -1796,7 +1801,7 @@ describe("Content", () => {
        * the same order, so ties are broken the same way on every run.
        */
       async function loadKeysSortedByScore(provider: Awaited<ReturnType<typeof createProvider>>) {
-        const scoreFields = getPropertyFieldsByName(await provider.getContentDescriptor(), "Score");
+        const scoreFields = getDirectPropertyFieldsByName(await provider.getContentDescriptor(), "Score");
         const loadKeys = async () =>
           collect(provider.getItems({ sorting: scoreFields.map((field) => ({ field, direction: "asc" as const })) }));
         const items = await loadKeys();
@@ -1922,11 +1927,10 @@ describe("Content", () => {
           config,
         });
         const descriptor = await provider.getContentDescriptor();
-        const relatedField = getPropertyFieldByName(descriptor, "PropB");
+        const relatedField = getRelatedPropertyFieldByName(descriptor, "PropB");
 
         const [item] = await collect(provider.getItems());
         expect(item.primaryKey.id).toBe(setup.a.id);
-        expect(item.getValue(relatedField)).toBe("related");
 
         const relatedInstances = item.getRelatedInstances(relatedField);
         expect(relatedInstances).toHaveLength(1);
@@ -1934,7 +1938,7 @@ describe("Content", () => {
         expect(relatedInstances[0].getValue(relatedField)).toBe("related");
       });
 
-      it("returns index-aligned array values and related-instance entries for a 1:many related property", async () => {
+      it("pairs each related instance with its value for a 1:many related property", async () => {
         using setup = await buildTestECDb(async (builder, testName) => {
           const schema = await importSchema(
             testName,
@@ -1986,19 +1990,19 @@ describe("Content", () => {
 
         // The anchor stays one row per primary even though the primary reaches many related instances.
         const descriptor = await provider.getContentDescriptor();
-        const relatedField = getPropertyFieldByName(descriptor, "PropC");
-        expect(relatedField.related?.pathCardinality).toEqual("many");
+        const relatedField = getRelatedPropertyFieldByName(descriptor, "PropC");
+        expect(relatedField.related.pathCardinality).toEqual("many");
 
         const [item] = await collect(provider.getItems());
         expect(item.primaryKey.id).toBe(setup.a.id);
 
-        expect([...(item.getValue(relatedField) as string[])].sort()).toEqual(["first", "second"]);
-
         const relatedInstances = [...item.getRelatedInstances({ pathFromTarget: path })].sort((a, b) =>
           a.key.id < b.key.id ? -1 : 1,
         );
-        expect(relatedInstances.map((entry) => entry.key)).toEqual([setup.c1, setup.c2]);
-        expect(relatedInstances.map((entry) => entry.getValue(relatedField)).sort()).toEqual(["first", "second"]);
+        expect(relatedInstances.map((entry) => [entry.key, entry.getValue(relatedField)])).toEqual([
+          [setup.c1, "first"],
+          [setup.c2, "second"],
+        ]);
       });
 
       it("returns an empty array for a primary with no related instances over a 1:many path", async () => {
@@ -2050,12 +2054,8 @@ describe("Content", () => {
           targets: [{ primaryClass: setup.schema.items.A.fullName }],
           config,
         });
-        const descriptor = await provider.getContentDescriptor();
-        const relatedField = getPropertyFieldByName(descriptor, "PropC");
-
         const items = await collect(provider.getItems());
         const item = items.find((i) => i.primaryKey.id === setup.a.id)!;
-        expect(item.getValue(relatedField)).toEqual([]);
         expect(item.getRelatedInstances({ pathFromTarget: path })).toEqual([]);
       });
 
@@ -2118,11 +2118,10 @@ describe("Content", () => {
           config,
         });
         const descriptor = await provider.getContentDescriptor();
-        const relPropField = getPropertyFieldByName(descriptor, "RelProp");
+        const relPropField = getRelatedPropertyFieldByName(descriptor, "RelProp");
 
         const [item] = await collect(provider.getItems());
         // The `AtoB` target is (0..*), so `RelProp` is a 1:many-path field — an array with one element per relationship instance.
-        expect(item.getValue(relPropField)).toEqual(["r"]);
 
         const relatedInstances = item.getRelatedInstances(relPropField);
         expect(relatedInstances).toHaveLength(1);
@@ -2205,16 +2204,15 @@ describe("Content", () => {
           config,
         });
         const descriptor = await provider.getContentDescriptor();
-        const propBField = getPropertyFieldByName(descriptor, "PropB");
-        const propCField = getPropertyFieldByName(descriptor, "PropC");
-        expect(propBField.related?.pathCardinality).toEqual("one");
-        expect(propCField.related?.pathCardinality).toEqual("many");
+        const propBField = getRelatedPropertyFieldByName(descriptor, "PropB");
+        const propCField = getRelatedPropertyFieldByName(descriptor, "PropC");
+        expect(propBField.related.pathCardinality).toEqual("one");
+        expect(propCField.related.pathCardinality).toEqual("many");
 
         const items = await collect(provider.getItems());
         const item = items.find((i) => i.primaryKey.id === setup.a.id)!;
-        expect(item.getValue(propBField)).toBe("b");
-        expect(item.getValue(propCField)).toEqual([]);
-        expect(item.getRelatedInstances({ pathFromTarget: pathToC })).toEqual([]);
+        expect(item.getRelatedInstances(propBField).map((entry) => entry.getValue(propBField))).toEqual(["b"]);
+        expect(item.getRelatedInstances(propCField)).toEqual([]);
       });
 
       it("returns a link-table relationship-property array with one entry per relationship instance", async () => {
@@ -2279,11 +2277,9 @@ describe("Content", () => {
           config,
         });
         const descriptor = await provider.getContentDescriptor();
-        const roleField = getPropertyFieldByName(descriptor, "Role");
+        const roleField = getRelatedPropertyFieldByName(descriptor, "Role");
 
         const [item] = await collect(provider.getItems());
-        expect([...(item.getValue(roleField) as string[])].sort()).toEqual(["primary", "secondary"]);
-
         const relatedInstances = [...item.getRelatedInstances({ pathFromTarget: path })].sort((x, y) =>
           x.key.id < y.key.id ? -1 : 1,
         );
@@ -2291,6 +2287,7 @@ describe("Content", () => {
         const expectedRelationshipKeys = [setup.rel1, setup.rel2].sort((x, y) => (x.id < y.id ? -1 : 1));
         expect(relatedInstances.map((entry) => entry.key)).toEqual(expectedKeys);
         expect(relatedInstances.map((entry) => entry.relationshipKey)).toEqual(expectedRelationshipKeys);
+        expect(relatedInstances.map((entry) => entry.getValue(roleField)).sort()).toEqual(["primary", "secondary"]);
       });
 
       it("keeps two same-path declarations with different step instance filters distinctly keyed", async () => {
@@ -2362,12 +2359,10 @@ describe("Content", () => {
           config,
         });
         const descriptor = await provider.getContentDescriptor();
-        const propB1Field = getPropertyFieldByName(descriptor, "PropB1");
-        const propB2Field = getPropertyFieldByName(descriptor, "PropB2");
+        const propB1Field = getRelatedPropertyFieldByName(descriptor, "PropB1");
+        const propB2Field = getRelatedPropertyFieldByName(descriptor, "PropB2");
 
         const [item] = await collect(provider.getItems());
-        expect(item.getValue(propB1Field)).toBe("one");
-        expect(item.getValue(propB2Field)).toBe("two");
 
         const b1Entries = item.getRelatedInstances(propB1Field);
         const b2Entries = item.getRelatedInstances(propB2Field);

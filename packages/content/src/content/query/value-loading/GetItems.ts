@@ -512,8 +512,7 @@ function stitchPlans(props: {
 
   for (const plan of plans) {
     // A plan's anchor rows say which of the page's primaries belong to it; each of its additional
-    // groups is then decoded against exactly those keys, so a `"many"` group reports `[]` for a primary
-    // of this plan that reached no related instance, and a row an additional group returned for another
+    // groups is then decoded against exactly those keys, so a row an additional group returned for another
     // plan's primary (possible when sources' targets overlap, or two classes share an id) is ignored.
     const anchorRows = rowsByGroup.get(plan.anchor) ?? [];
     const anchorKeys = anchorRows.map((row) =>

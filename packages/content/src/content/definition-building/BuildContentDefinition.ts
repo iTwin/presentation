@@ -27,7 +27,7 @@ import type { ContentConfiguration } from "../Content.js";
 import type { ContentSource } from "../ContentTarget.js";
 import type { ContentDescriptor } from "../model/ContentDescriptor.js";
 import type { Field, PropertyField } from "../model/Field.js";
-import type { PropertyValueReader } from "../query/value-loading/RowDecoder.js";
+import type { PropertyValueDecoder } from "../query/value-loading/RowDecoder.js";
 import type { ExternalInput, ExternalProviderPlan } from "./ExternalProviders.js";
 import type { CalculatedValueSelector, PropertyValueSelector, ValueSelector } from "./ValueSelector.js";
 
@@ -63,7 +63,8 @@ export type SelectorDefinition = PropertySelectorDefinition | CalculatedValueSel
  */
 export interface PropertySelectorDefinition extends PropertyValueSelector {
   type: ValueDescriptor;
-  read: PropertyValueReader;
+  applicableClassNames: ReadonlySet<EC.FullClassNameDotNotation>;
+  read: PropertyValueDecoder;
 }
 
 /**
@@ -222,13 +223,11 @@ export async function prepareSelectorDefinitions(props: {
       key: selector.propertyClassName,
       createFunc: async () => getClass(imodelAccess, selector.propertyClassName),
     });
-    const applicableClassNames = new Set<string>([declaringClass.fullName, ...declaringClass.getDerivedClassNames()]);
-    const decode = createPropertyValueDecoder(type);
-    definitions[selector.id] = {
-      ...selector,
-      type,
-      read: (className, value) => (applicableClassNames.has(className) ? decode(value) : undefined),
-    };
+    const applicableClassNames = new Set<EC.FullClassNameDotNotation>([
+      declaringClass.fullName,
+      ...declaringClass.getDerivedClassNames(),
+    ]);
+    definitions[selector.id] = { ...selector, type, applicableClassNames, read: createPropertyValueDecoder(type) };
   }
   return definitions;
 }

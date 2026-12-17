@@ -52,7 +52,7 @@ export function createItem(props: {
     values,
     getValue: (field) => values[field.id],
     getRelatedInstances: (fieldOrPath) => {
-      const path = "kind" in fieldOrPath ? fieldOrPath.related?.pathFromTarget : fieldOrPath.pathFromTarget;
+      const path = "kind" in fieldOrPath ? fieldOrPath.related.pathFromTarget : fieldOrPath.pathFromTarget;
       return (props.related?.find((entry) => deepEqual(entry.path, path))?.instances ?? []).map((instance) => ({
         key: instance.key,
         getValue: (field) => instance.values[field.id],

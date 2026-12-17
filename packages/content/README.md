@@ -43,7 +43,9 @@ A `Field` represents a single loadable value in the content. There are three kin
 
 ### Content item
 
-A `ContentItem` wraps the loaded values for a single instance together with a reference to the descriptor. Use `getValue(field)` to read a field value and `getRelatedInstances(field)` to retrieve the instances reached by a property field. A direct property field returns no related instances. You can also pass an explicit path as `getRelatedInstances({ pathFromTarget })`. Each returned entry provides a scoped `getValue(field)` for that instance's own values.
+A `ContentItem` wraps the loaded values for a single instance together with a reference to the descriptor. Use `getValue(field)` to read the value of a direct property field or any other non-related field. `getValue` doesn't accept a `RelatedPropertyField`, because an item can reach any number of related instances. Use `getRelatedInstances(field)` to get them, or pass an explicit path as `getRelatedInstances({ pathFromTarget })`. Each returned entry provides a scoped `getValue(field)` for that instance's own values.
+
+An item's `values` only has entries for fields with a value, so `getValue(field)` returns `undefined` for a field without one.
 
 ### Pipeline stages
 

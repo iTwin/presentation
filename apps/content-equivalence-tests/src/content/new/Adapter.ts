@@ -18,8 +18,8 @@ import type {
   ContentItem,
   ContentTarget,
   NonEmptyRelationshipPath,
-  PropertyField,
   ReadonlyContentDescriptor,
+  ReadonlyRelatedPropertyField,
 } from "@itwin/presentation-content";
 import type { ECSchemaProvider, ECSqlQueryExecutor, InstanceKey, RelationshipPath } from "@itwin/presentation-shared";
 import type {
@@ -72,9 +72,10 @@ function captureNewItem(item: ContentItem, descriptor: ReadonlyContentDescriptor
         values: Object.fromEntries(
           fields
             .filter(
-              (field): field is PropertyField =>
+              (field): field is ReadonlyRelatedPropertyField =>
                 field.kind === "property" &&
-                stableStringify(field.related?.pathFromTarget ?? []) === stableStringify(path),
+                !!field.related &&
+                stableStringify(field.related.pathFromTarget) === stableStringify(path),
             )
             .map((field) => [field.id, entry.getValue(field)]),
         ),

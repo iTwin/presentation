@@ -14,7 +14,7 @@ import type { RunOptions } from "presentation-performance-test-utilities/utils";
 import type { ECSchemaProvider, ECSqlQueryExecutor } from "@itwin/presentation-shared";
 import type { ContentConfiguration } from "../../content/Content.js";
 import type { ReadonlyContentDescriptor } from "../../content/model/ContentDescriptor.js";
-import type { PropertyField } from "../../content/model/Field.js";
+import type { DirectPropertyField, PropertyField, RelatedPropertyField } from "../../content/model/Field.js";
 
 /**
  * Returns the property fields of the given descriptor, optionally only those of the given property. They're typed as
@@ -31,6 +31,16 @@ export function getPropertyFields({
     (field): field is PropertyField =>
       field.kind === "property" && (propertyName === undefined || field.propertyName === propertyName),
   );
+}
+
+/** Returns property fields of the given descriptor that aren't reached over a relationship path. */
+export function getDirectPropertyFields(props: Parameters<typeof getPropertyFields>[0]): DirectPropertyField[] {
+  return getPropertyFields(props).filter((field): field is DirectPropertyField => !field.related);
+}
+
+/** Returns property fields of the given descriptor that are reached over a relationship path. */
+export function getRelatedPropertyFields(props: Parameters<typeof getPropertyFields>[0]): RelatedPropertyField[] {
+  return getPropertyFields(props).filter((field): field is RelatedPropertyField => !!field.related);
 }
 
 /** Number of items the content provider loads per page. Tests that load only the first page read this many items. */

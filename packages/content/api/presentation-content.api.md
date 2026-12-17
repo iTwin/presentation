@@ -37,6 +37,16 @@ interface BaseFieldsProvider {
 }
 
 // @public
+interface BasePropertyField extends BaseField {
+    // (undocumented)
+    kind: "property";
+    primaryClassNames: EC.FullClassNameDotNotation[];
+    propertyClassName: EC.FullClassNameDotNotation;
+    propertyName: string;
+    valueClassNames: EC.FullClassNameDotNotation[];
+}
+
+// @public
 export interface BisCoreLocalizedStrings {
     documentLink: string;
     modelSource: string;
@@ -124,14 +134,14 @@ export interface ContentDescriptor {
 // @public
 export interface ContentItem {
     readonly descriptor: ReadonlyContentDescriptor;
-    getRelatedInstances(props: ReadonlyPropertyField | {
+    getRelatedInstances(props: ReadonlyRelatedPropertyField | {
         pathFromTarget: DeepReadonly<NonEmptyRelationshipPath>;
     }): ReadonlyArray<{
         key: DeepReadonly<InstanceKey>;
         relationshipKey?: DeepReadonly<InstanceKey>;
-        getValue(field: ReadonlyPropertyField): DeepReadonly<Value>;
+        getValue(field: ReadonlyRelatedPropertyField): DeepReadonly<Value>;
     }>;
-    getValue(field: ReadonlyField): DeepReadonly<Value>;
+    getValue(field: Exclude<ReadonlyField, ReadonlyRelatedPropertyField>): DeepReadonly<Value>;
     readonly primaryKey: DeepReadonly<InstanceKey>;
     readonly values: DeepReadonly<Record<Field["id"], Value>>;
 }
@@ -257,6 +267,11 @@ interface DescriptorTransformer {
 }
 
 // @public
+export interface DirectPropertyField extends BasePropertyField {
+    related?: undefined;
+}
+
+// @public
 export interface ExternalField extends BaseField {
     // (undocumented)
     kind: "external";
@@ -359,15 +374,7 @@ type MutableFieldMetadata = "label" | "category" | "hidden" | "readOnly";
 export type NonEmptyRelationshipPath = NonEmptyArray<RelationshipPath[number]>;
 
 // @public
-export interface PropertyField extends BaseField {
-    // (undocumented)
-    kind: "property";
-    primaryClassNames: EC.FullClassNameDotNotation[];
-    propertyClassName: EC.FullClassNameDotNotation;
-    propertyName: string;
-    related?: RelatedPropertyFieldAttributes;
-    valueClassNames: EC.FullClassNameDotNotation[];
-}
+export type PropertyField = DirectPropertyField | RelatedPropertyField;
 
 // @public (undocumented)
 export namespace PropertyField {
@@ -406,7 +413,7 @@ interface PropertyGridFieldEntry extends PropertyGridEntryBase {
 
 // @public
 interface PropertyGridRelatedInstancesEntry extends PropertyGridEntryBase {
-    fields: Array<ReadonlyPropertyField & Required<Pick<ReadonlyPropertyField, "related">>>;
+    fields: ReadonlyRelatedPropertyField[];
     kind: "related-instances";
     values: Array<ReturnType<ContentItem["getRelatedInstances"]>>;
 }
@@ -443,6 +450,9 @@ export type ReadonlyCalculatedField = DeepReadonly<CalculatedField>;
 export type ReadonlyContentDescriptor = DeepReadonly<ContentDescriptor>;
 
 // @public
+export type ReadonlyDirectPropertyField = DeepReadonly<DirectPropertyField>;
+
+// @public
 export type ReadonlyExternalField = DeepReadonly<ExternalField>;
 
 // @public
@@ -450,6 +460,9 @@ export type ReadonlyField = ReadonlyPropertyField | ReadonlyCalculatedField | Re
 
 // @public
 export type ReadonlyPropertyField = DeepReadonly<PropertyField>;
+
+// @public
+export type ReadonlyRelatedPropertyField = DeepReadonly<RelatedPropertyField>;
 
 // @public
 export function reduceItems<TIn, TOut>(items: AsyncIterable<TIn>, reducer: (accumulator: TOut, item: TIn) => TOut | Promise<TOut>, initial: TOut): Promise<TOut>;
@@ -464,6 +477,11 @@ interface RelatedPropertiesDeclaration {
         imodelAccess: ECSqlQueryExecutor | ECSchemaProvider;
         target: ContentTarget;
     }): Promise<readonly ResolvedPath[]>;
+}
+
+// @public
+export interface RelatedPropertyField extends BasePropertyField {
+    related: RelatedPropertyFieldAttributes;
 }
 
 // @public
