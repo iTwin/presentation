@@ -6,7 +6,6 @@
 import { ECSql } from "@itwin/presentation-shared";
 import { ECSQL_PREFIX, mergeBindings, PRIMARY_CLASS_ALIAS, substituteExpressionAlias } from "../InternalUtils.js";
 
-import type { Id64String } from "@itwin/core-bentley";
 import type { EC, ECSqlBinding } from "@itwin/presentation-shared";
 import type { ContentTarget } from "../ContentTarget.js";
 
@@ -28,8 +27,8 @@ export interface TargetQuerySource {
   only: boolean;
   /** Alias of the primary class. */
   primaryClassAlias: string;
-  /** The `IdSet` binding the query starts from and its IDs, when the target has explicit instance IDs. */
-  instanceIds?: { binding: string; ids: ReadonlySet<Id64String> };
+  /** The `IdSet` binding the query starts from when the target has explicit instance IDs. */
+  instanceIdsBinding?: string;
 }
 
 /**
@@ -59,7 +58,7 @@ export function buildTargetQueryParts(
       primaryClassAlias === PRIMARY_CLASS_ALIAS
         ? TARGET_FILTER_JOIN_ALIAS
         : `${TARGET_FILTER_JOIN_ALIAS}_${primaryClassAlias}`;
-    source.instanceIds = { binding, ids: new Set(target.instanceIds) };
+    source.instanceIdsBinding = binding;
     mergeBindings(bindings, { [binding]: { type: "idset", value: target.instanceIds } });
   }
 
@@ -86,7 +85,7 @@ export function buildTargetQueryParts(
  */
 export function createTargetFromClause(
   source: TargetQuerySource,
-  idSetBinding: string | undefined = source.instanceIds?.binding,
+  idSetBinding: string | undefined = source.instanceIdsBinding,
 ): string {
   const primary = `${source.only ? "ONLY " : ""}${ECSql.createClassSelector(source.primaryClassName)} [${source.primaryClassAlias}]`;
   if (!idSetBinding) {

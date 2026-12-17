@@ -23,7 +23,7 @@ describe("buildTargetQueryParts", () => {
   it("returns the IdSet binding and its IDs for instance ids", () => {
     const target: ContentTarget = { primaryClass, instanceIds: ["0x1", "0x2"] };
     expect(buildTargetQueryParts(target)).to.deep.equal({
-      source: { ...defaultSource, instanceIds: { binding: TARGET_FILTER_JOIN_ALIAS, ids: new Set(["0x1", "0x2"]) } },
+      source: { ...defaultSource, instanceIdsBinding: TARGET_FILTER_JOIN_ALIAS },
       bindings: { [TARGET_FILTER_JOIN_ALIAS]: { type: "idset", value: ["0x1", "0x2"] } },
     });
   });
@@ -58,11 +58,7 @@ describe("buildTargetQueryParts", () => {
       instanceFilter: { expression: "this.Area > :minArea", bindings: { minArea: { type: "double", value: 100 } } },
     };
     expect(buildTargetQueryParts(target, { primaryAlias: "other" })).to.deep.equal({
-      source: {
-        ...defaultSource,
-        primaryClassAlias: "other",
-        instanceIds: { binding: `${TARGET_FILTER_JOIN_ALIAS}_other`, ids: new Set(["0x1"]) },
-      },
+      source: { ...defaultSource, primaryClassAlias: "other", instanceIdsBinding: `${TARGET_FILTER_JOIN_ALIAS}_other` },
       where: "[other].Area > :minArea",
       bindings: {
         [`${TARGET_FILTER_JOIN_ALIAS}_other`]: { type: "idset", value: ["0x1"] },
@@ -94,9 +90,7 @@ describe("createTargetFromClause", () => {
   });
 
   it("starts from the target's IdSet", () => {
-    expect(
-      createTargetFromClause({ ...defaultSource, instanceIds: { binding: "ids", ids: new Set(["0x1"]) } }),
-    ).to.equal(
+    expect(createTargetFromClause({ ...defaultSource, instanceIdsBinding: "ids" })).to.equal(
       "FROM IdSet(:ids) [ids] CROSS JOIN [TestSchema].[TestClass] [this] ON [this].[ECInstanceId] = [ids].[id]",
     );
   });

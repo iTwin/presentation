@@ -838,9 +838,15 @@ Distinct values (for filter dropdowns) are a specialized query that groups by on
 
 Applies to the final content items (after joins, after related content resolution). Does _not_ page at the source-instance level.
 
-The pipeline exposes an **async iterator** — consumers `for await` over content items without managing batches. Unsorted requests use keyset queries with SQL limits. Sorted requests fetch a limited first batch of keys, then keep an ordered query reader open for the remainder, using a keyset cursor to continue when the backend retains the query cursor. If that cursor expires, is evicted, or is disabled, the backend may fall back to `OFFSET` paging.
+The pipeline exposes an **async iterator** — consumers `for await` over content items without managing batches. How items are read depends on the request:
 
-The loader stitches and enriches items in bounded batches. It doesn't pause reading per item: for sorted requests, it reads the next batch of keys while loading values for the current batch. The async iterator preserves item order and hides these internal batches.
+- **Unsorted, with value filters or more than `PAGE_SIZE` explicit IDs on a source** — fetch up to one batch of matching keys without sorting. If the batch is full, stream all matches and skip the first batch's keys wherever they occur. Each value query binds only its batch of IDs.
+- **Other unsorted sources** — page keys and anchor values together using a keyset cursor and SQL limits.
+- **Sorted** — fetch a limited first batch of keys, then keep an ordered query reader open for the remainder, using a keyset cursor to continue when the backend retains the query cursor. If that cursor expires, is evicted, or is disabled, the backend may fall back to `OFFSET` paging. Values load for each batch of keys.
+
+Key queries have only the joins that filters and sorting need, and value queries don't repeat the filters. Each sorted key identifies its source. The loader builds a source's value plan on its first matching batch and reuses it for later batches. It queries each source only for its own IDs, then emits items in key order.
+
+The loader stitches and enriches items in bounded batches. When streaming keys, it reads the next batch while loading values for the current batch. The async iterator preserves item order and hides these internal batches.
 
 - Total count available via `getSize` (same descriptor + same filters, count query).
 - Paging is orthogonal to sorting — the consumer specifies both on the same request.
