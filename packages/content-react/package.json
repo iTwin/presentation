@@ -1,6 +1,6 @@
 {
   "name": "@itwin/presentation-content-react",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "React hooks for working with @itwin/presentation-content",
   "license": "MIT",
   "author": {

@@ -1,5 +1,14 @@
 # @itwin/presentation-tree-definitions
 
+## 0.3.7
+
+### Patch Changes
+
+- [#1782](https://github.com/iTwin/presentation/pull/1782): Bump iTwin.js dependencies to `^5.16.1`.
+- Updated dependencies:
+  - @itwin/presentation-shared@3.0.2
+  - @itwin/presentation-hierarchies@2.3.2
+
 ## 0.3.6
 
 ### Patch Changes
