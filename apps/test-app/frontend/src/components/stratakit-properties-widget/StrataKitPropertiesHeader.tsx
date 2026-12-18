@@ -265,6 +265,7 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
     currentKey ?? (navigationStack.length > 0 ? navigationStack[navigationStack.length - 1].key : undefined);
 
   const isCurrentSelectedInApp = isSoleLevel0Selection(activeIModel, displayedSingleKey);
+  const isDisplayedSelectedInApp = isCurrentSelectedInApp || (!isNavigated && activeScope.kind === "imodel");
 
   const isRootSelectedInApp = useMemo(() => {
     if (rootKey) {
@@ -609,6 +610,17 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
                 <Icon href={selectionListOpen ? svgChevronUp : svgChevronDown} />
               </IconButton>
             </StrataPopover>
+          ) : null}
+
+          {isDisplayedSelectedInApp ? (
+            <Badge
+              className="StrataKitPropertiesHeader-selectedBadge"
+              variant="inline"
+              size="small"
+              type="muted"
+              color="info"
+              badgeContent={selectedInAppLabel}
+            />
           ) : null}
         </div>
 

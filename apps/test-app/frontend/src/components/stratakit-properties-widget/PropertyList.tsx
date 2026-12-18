@@ -799,6 +799,10 @@ interface FlatRowItem extends FlatItemBase {
   row: PropertyRowModel;
   /** Number of rows the row is nested in, e.g. 1 for struct members, as opposed to `level` that counts categories too. */
   depth: number;
+  /** True on a top-level (`depth === 0`) expanded parent row (varies, struct, or array) with visible child rows. */
+  isGroupStart?: boolean;
+  /** True on the final visible descendant row of a top-level expanded group. */
+  isGroupEnd?: boolean;
 }
 type FlatItem = FlatCategoryItem | FlatRowItem;
 
@@ -1025,6 +1029,7 @@ function flattenCategories(props: {
   const addRows = (rows: PropertyRowModel[], level: number, setSize: number, offset = 0, depth = 0) => {
     rows.forEach((row, index) => {
       const expanded = row.children ? (expansion[row.id] ?? forceExpand) : undefined;
+      const hasExpandedChildren = Boolean(expanded && row.children && row.children.length > 0);
       result.push({
         type: "row",
         id: `row:${row.id}`,
@@ -1035,9 +1040,16 @@ function flattenCategories(props: {
         row,
         expanded,
         depth,
+        ...(depth === 0 && hasExpandedChildren ? { isGroupStart: true } : undefined),
       });
-      if (expanded && row.children) {
+      if (hasExpandedChildren && row.children) {
         addRows(row.children, level + 1, row.children.length, 0, depth + 1);
+        if (depth === 0) {
+          const lastItem = result[result.length - 1];
+          if (lastItem.type === "row") {
+            lastItem.isGroupEnd = true;
+          }
+        }
       }
     });
   };
@@ -1336,10 +1348,16 @@ const VirtualRow = memo(
     }
 
     const { row } = item;
+    const groupAttrs = {
+      "data-group-start": item.isGroupStart ? true : undefined,
+      "data-group-child": item.depth > 0 ? true : undefined,
+      "data-group-parent": item.expanded && row.children && row.children.length > 0 ? true : undefined,
+      "data-group-end": item.isGroupEnd ? true : undefined,
+    };
     if (row.addsItemTo) {
       const array = row.addsItemTo;
       return (
-        <div {...commonProps} className="StrataKitPropertyList-row StrataKitPropertyList-property">
+        <div {...commonProps} {...groupAttrs} className="StrataKitPropertyList-row StrataKitPropertyList-property">
           {/* Starts where labels of the items start, as it adds an item, rather than a value. */}
           <div
             role="gridcell"
@@ -1370,6 +1388,7 @@ const VirtualRow = memo(
     return (
       <div
         {...commonProps}
+        {...groupAttrs}
         className="StrataKitPropertyList-row StrataKitPropertyList-property"
         data-differing-value={instancesWithValue ? true : undefined}
         data-error={error ? true : undefined}
@@ -1405,20 +1424,7 @@ const VirtualRow = memo(
           className="StrataKitPropertyList-labelCell"
           title={instancesWithValue ? getInstanceLabels(instancesWithValue, instanceLabels) : rowLabel}
         >
-          {row.children ? (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={translate(item.expanded ? "collapse" : "expand")}
-              className="StrataKitPropertyList-expanderButton"
-              onClick={toggleExpanded}
-            >
-              <Icon
-                href={item.expanded ? svgChevronDown : svgChevronRight}
-                className="StrataKitPropertyList-expander"
-              />
-            </button>
-          ) : null}
+          {instancesWithValue ? <Icon href={svgBISElement} className="StrataKitPropertyList-differingIcon" /> : null}
           {fieldId ? (
             <label className="StrataKitPropertyList-label" htmlFor={fieldId}>
               {label}
@@ -1429,30 +1435,65 @@ const VirtualRow = memo(
         </div>
         <div role="gridcell" className="StrataKitPropertyList-valueCell">
           {editor && editSession && fieldId ? (
-            <ValueEditor
-              id={fieldId}
-              label={rowLabel}
-              editor={editor}
-              value={editValue}
-              placeholder={getFieldPlaceholder(row, editValue)}
-              emptyValue={editSession.getEmptyValue(row, editor)}
-              error={error}
-              onChange={(newValue) => editSession.setValue(row, editor, newValue)}
-              onCommit={() => editSession.commit(row, rowLabel)}
-            />
+            <>
+              <ValueEditor
+                id={fieldId}
+                label={rowLabel}
+                editor={editor}
+                value={editValue}
+                placeholder={getFieldPlaceholder(row, editValue)}
+                emptyValue={editSession.getEmptyValue(row, editor)}
+                error={error}
+                onChange={(newValue) => editSession.setValue(row, editor, newValue)}
+                onCommit={() => editSession.commit(row, rowLabel)}
+              />
+              {row.children ? (
+                <IconButton
+                  size="small"
+                  tabIndex={-1}
+                  className="StrataKitPropertyList-valueExpander"
+                  label={translate(item.expanded ? "collapse" : "expand")}
+                  aria-expanded={Boolean(item.expanded)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleExpanded();
+                  }}
+                >
+                  <Icon href={item.expanded ? svgChevronDown : svgChevronRight} />
+                </IconButton>
+              ) : null}
+            </>
           ) : instancesWithValue && row.value.kind === "empty" ? (
             <span className="StrataKitPropertyList-value StrataKitPropertyList-muted">{translate("empty-value")}</span>
           ) : (
-            <PropertyValue
-              value={row.value}
-              filter={filter}
-              instanceLabels={instanceLabels}
-              onShowProperties={onShowProperties}
-              instanceKey={row.instanceKey}
-              rowLabel={rowLabel}
-              expanded={item.expanded}
-              onToggleExpanded={row.children ? toggleExpanded : undefined}
-            />
+            <>
+              <PropertyValue
+                value={row.value}
+                filter={filter}
+                instanceLabels={instanceLabels}
+                onShowProperties={onShowProperties}
+                instanceKey={row.instanceKey}
+                rowLabel={rowLabel}
+                expanded={item.expanded}
+                onToggleExpanded={row.children ? toggleExpanded : undefined}
+              />
+              {row.children && row.value.kind !== "varies" ? (
+                <IconButton
+                  size="small"
+                  tabIndex={-1}
+                  className="StrataKitPropertyList-valueExpander"
+                  label={translate(item.expanded ? "collapse" : "expand")}
+                  aria-expanded={Boolean(item.expanded)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleExpanded();
+                  }}
+                >
+                  <Icon href={item.expanded ? svgChevronDown : svgChevronRight} />
+                </IconButton>
+              ) : null}
+            </>
           )}
           {hiddenError ? <NestedErrorIcon /> : null}
           <span className="StrataKitPropertyList-rowActions">
@@ -1658,6 +1699,9 @@ function NestedValue(props: {
         : preview
           ? translate("items-with-preview", { number: `${value.count}`, preview })
           : translate("items-count", { number: `${value.count}` });
+  if (!text) {
+    return null;
+  }
   return (
     <span className="StrataKitPropertyList-value StrataKitPropertyList-muted" title={text}>
       <Highlighted text={text} filter={filter} />
@@ -1718,14 +1762,15 @@ function VaryingValue(props: { values: string[]; expanded?: boolean; onClick?: (
       {onClick ? (
         <Link
           render={<button type="button" tabIndex={-1} aria-expanded={!!expanded} />}
-          className="StrataKitPropertyList-link StrataKitPropertyList-varies"
+          className="StrataKitPropertyList-link StrataKitPropertyList-varies StrataKitPropertyList-variesButton"
           aria-label={description}
           onClick={(e: MouseEvent) => {
             e.stopPropagation();
             onClick();
           }}
         >
-          {translate("varies", { number: `${values.length}` })}
+          <span>{translate("varies", { number: `${values.length}` })}</span>
+          <Icon href={expanded ? svgChevronDown : svgChevronRight} className="StrataKitPropertyList-expander" />
         </Link>
       ) : (
         <span className="StrataKitPropertyList-value StrataKitPropertyList-varies" aria-label={description}>

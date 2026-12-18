@@ -224,14 +224,8 @@
   color: var(--stratakit-color-icon-neutral-secondary);
 }
 
-.StrataKitPropertyList-expanderButton {
-  display: inline-flex;
+.StrataKitPropertyList-valueExpander {
   flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  cursor: pointer;
 }
 
 .StrataKitPropertyList-valueCell {
@@ -259,6 +253,12 @@
 
 .StrataKitPropertyList-varies {
   font-style: italic;
+}
+
+.StrataKitPropertyList-variesButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--stratakit-space-50);
 }
 
 .StrataKitPropertyList-match {
@@ -422,9 +422,38 @@
   color: var(--stratakit-color-icon-accent-base);
 }
 
+/* Expanded parent rows (varies, structs, arrays) and their nested child rows form a cohesive tinted group. */
+.StrataKitPropertyList-property[data-group-start],
+.StrataKitPropertyList-property[data-group-child] {
+  background: var(--stratakit-color-bg-page-depth);
+  box-shadow: inset 2px 0 0 var(--stratakit-color-border-accent-strong);
+}
+
+.StrataKitPropertyList-property[data-group-start] {
+  box-shadow:
+    inset 2px 0 0 var(--stratakit-color-border-accent-strong),
+    inset 0 1px 0 var(--stratakit-color-border-neutral-muted);
+}
+
+.StrataKitPropertyList-property[data-group-parent] > .StrataKitPropertyList-labelCell > .StrataKitPropertyList-label {
+  font-weight: 500;
+  color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitPropertyList-property[data-group-end] {
+  box-shadow:
+    inset 2px 0 0 var(--stratakit-color-border-accent-strong),
+    inset 0 -1px 0 var(--stratakit-color-border-neutral-muted);
+}
+
 /* Rows of differing values are labeled with element names, which are less prominent than property labels. */
 .StrataKitPropertyList-property[data-differing-value] .StrataKitPropertyList-label {
-  color: var(--stratakit-color-text-neutral-tertiary);
+  color: var(--stratakit-color-text-neutral-secondary);
+}
+
+.StrataKitPropertyList-differingIcon {
+  flex-shrink: 0;
+  color: var(--stratakit-color-icon-neutral-tertiary);
 }
 
 /* For multiple elements: how many properties differ, and a switch to show only those. */
@@ -908,6 +937,11 @@
   padding-inline: var(--stratakit-space-50);
 }
 
+.StrataKitPropertiesHeader-selectedBadge {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .StrataKitPropertiesHeader-staticTitle {
   margin: 0;
   flex: 1 1 auto;
@@ -1213,6 +1247,7 @@
   gap: var(--stratakit-space-100);
   flex: 1;
   min-width: 0;
+  height: 40px;
 }
 
 .StrataKitNavPicker-box {
@@ -1220,16 +1255,11 @@
   align-items: center;
   flex: 1;
   min-width: 0;
-  min-height: 36px;
+  height: 40px;
   border: 1px solid var(--stratakit-color-border-neutral-base);
   border-radius: var(--stratakit-radius-sm);
   background: var(--stratakit-color-bg-elevation-base);
   box-sizing: border-box;
-}
-
-.StrataKitNavPicker-box:has(.StrataKitNavPicker-searchField) {
-  border-color: transparent;
-  background: transparent;
 }
 
 .StrataKitNavPicker-box[data-disabled] {
@@ -1304,6 +1334,11 @@
 .StrataKitNavPicker-searchField {
   flex: 1;
   min-width: 0;
+
+  & .MuiInputBase-root {
+    height: 40px;
+    box-sizing: border-box;
+  }
 }
 
 .StrataKitNavPicker-go {
