@@ -6,7 +6,7 @@
 import { PropertyRecord, PropertyValueFormat, StandardTypeNames } from "@itwin/appui-abstract";
 import { transformContent } from "@itwin/presentation-content";
 import { createDefaultValueFormatter, formatConcatenatedValue, parseFullClassName } from "@itwin/presentation-shared";
-import { ELEMENT_LINK_RENDERER, matchPropertyLinks, TEXT_LINKS_RENDERER } from "./ElementLinkValueRenderer";
+import { ELEMENT_LINK_RENDERER, matchPropertyLinks, TEXT_LINKS_RENDERER } from "./PropertyLinks.js";
 
 import type { PropertyDescription, PropertyValue } from "@itwin/appui-abstract";
 import type { PropertyCategory, PropertyData } from "@itwin/components-react";

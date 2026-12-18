@@ -5,22 +5,13 @@
 
 import { Fragment } from "react";
 import { PropertyValueFormat } from "@itwin/appui-abstract";
-import { matchLinks } from "@itwin/components-react";
 import { Link, Tooltip } from "@mui/material";
 import { svgWindowPopout } from "@stratakit/icons/window-popout";
 import { Icon } from "@stratakit/mui";
+import { linkProtocols, matchPropertyLinks } from "./PropertyLinks";
 
 import type { CSSProperties, ReactNode } from "react";
 import type { IPropertyValueRenderer } from "@itwin/components-react";
-
-export const ELEMENT_LINK_RENDERER = "element-link";
-export const TEXT_LINKS_RENDERER = "content-properties-text-links";
-
-const linkProtocols = ["http:", "https:", "mailto:", "pw:"];
-
-export function matchPropertyLinks(text: string) {
-  return matchLinks(text).filter(({ schema }) => linkProtocols.includes(schema));
-}
 
 export const textLinksValueRenderer: IPropertyValueRenderer = {
   canRender: ({ value }) => value.valueFormat === PropertyValueFormat.Primitive && typeof value.value === "string",

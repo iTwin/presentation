@@ -111,6 +111,10 @@ export interface StrataKitPropertiesHeaderProps {
   relationshipsDisabled: boolean;
   activeTab: PropertiesTab;
   onTabChange: (tab: PropertiesTab) => void;
+  /** ID prefix used to link tabs with their `tabpanel` via `id` and `aria-controls`. */
+  tabIdPrefix: string;
+  /** ID of the controlled tab panel element. */
+  tabPanelId: string;
   relationshipsCount?: number;
   /** Whether Expand all / Collapse all buttons in the toolbar are enabled. */
   canExpandCollapse: boolean;
@@ -210,6 +214,8 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
     relationshipsDisabled,
     activeTab,
     onTabChange,
+    tabIdPrefix,
+    tabPanelId,
     relationshipsCount,
     canExpandCollapse,
     onExpandAll,
@@ -451,16 +457,15 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
                           <ListItemButton
                             selected={isWholeIModelActive}
                             aria-current={isWholeIModelActive ? "true" : undefined}
-                            aria-label={`Select all ${count} ${count === 1 ? "element" : "elements"} in ${group.info.name} (${roleLabel} iModel)`}
                             className="StrataKitPropertiesHeader-popoverIModelBtn"
-                            title={`Select all ${count} ${count === 1 ? "element" : "elements"} in ${group.info.name} (${roleLabel} iModel)`}
+                            title={`${group.info.name} (${roleLabel} iModel) — select all ${count} ${count === 1 ? "element" : "elements"}`}
                             onClick={() => {
                               handleSetSelectionListOpen(false);
                               onSelectIModelAll(group.info.key);
                             }}
                           >
                             <span className="StrataKitPropertiesHeader-popoverIModelName">
-                              <span className="StrataKitPropertiesHeader-provenanceIcon">
+                              <span className="StrataKitPropertiesHeader-provenanceIcon" aria-hidden="true">
                                 <Icon href={svgIModel} />
                               </span>
                               <Typography
@@ -471,7 +476,7 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
                                 {group.info.name}
                               </Typography>
                             </span>
-                            <span className="StrataKitPropertiesHeader-popoverIModelMeta" aria-hidden="true">
+                            <span className="StrataKitPropertiesHeader-popoverIModelMeta">
                               <IModelRoleBadge isLinked={isLinked} />
                               <Badge
                                 variant="inline"
@@ -480,7 +485,7 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
                                 type="outlined"
                                 badgeContent={count}
                               />
-                              {isWholeIModelActive ? <Icon href={svgCheckmark} /> : null}
+                              {isWholeIModelActive ? <Icon href={svgCheckmark} aria-hidden="true" /> : null}
                             </span>
                           </ListItemButton>
                         </div>
@@ -769,8 +774,10 @@ export function StrataKitPropertiesHeader(props: StrataKitPropertiesHeaderProps)
         value={relationshipsDisabled ? "properties" : activeTab}
         onChange={(_, value: PropertiesTab) => onTabChange(value)}
       >
-        <Tab value="properties" label="Properties" />
+        <Tab id={`${tabIdPrefix}-properties`} aria-controls={tabPanelId} value="properties" label="Properties" />
         <Tab
+          id={`${tabIdPrefix}-relationships`}
+          aria-controls={tabPanelId}
           value="relationships"
           disabled={relationshipsDisabled}
           label={

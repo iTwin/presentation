@@ -28,11 +28,10 @@ import { MyAppFrontend } from "./frontendApi/MyAppFrontend";
 import { App } from "./components/app/App";
 import { NavigationLinkValue } from "./components/content-properties-widget/BisCoreIcons";
 import {
-  ELEMENT_LINK_RENDERER,
   elementLinkValueRenderer,
-  TEXT_LINKS_RENDERER,
   textLinksValueRenderer,
 } from "./components/content-properties-widget/ElementLinkValueRenderer";
+import { ELEMENT_LINK_RENDERER, TEXT_LINKS_RENDERER } from "./components/content-properties-widget/PropertyLinks";
 import { NAVIGATION_LINK_RENDERER } from "./components/content-properties-widget/TransformToPropertyRecord";
 
 import type { IModelAppOptions } from "@itwin/core-frontend";

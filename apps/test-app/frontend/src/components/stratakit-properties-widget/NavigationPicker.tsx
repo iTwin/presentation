@@ -38,7 +38,7 @@ import {
   getInstanceClassLabel,
   InstanceTooltipContent,
 } from "../content-properties-widget/BisCoreIcons";
-import { matchPropertyLinks } from "../content-properties-widget/ElementLinkValueRenderer";
+import { matchPropertyLinks } from "../content-properties-widget/PropertyLinks";
 import { translate } from "./Translate";
 
 import type { KeyboardEvent, MouseEvent } from "react";
@@ -719,7 +719,6 @@ export function NavigationTargetPicker(props: {
           anchorEl={anchorEl}
           placement="bottom-start"
           className="StrataKitNavPicker-popper"
-          sx={{ zIndex: "modal" }}
           style={anchorWidth > 0 ? { minWidth: Math.max(anchorWidth, 260) } : undefined}
         >
           <Paper
@@ -739,7 +738,7 @@ export function NavigationTargetPicker(props: {
               ) : loadError !== undefined ? (
                 <div className="StrataKitNavPicker-status">
                   <Typography role="alert" variant="caption-md" color="error">
-                    {loadError instanceof Error ? loadError.message : "Failed to load targets"}
+                    Unable to load options.
                   </Typography>
                   <Button
                     ref={retryButtonRef}

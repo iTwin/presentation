@@ -6,7 +6,7 @@
 import "../content-properties-widget/ContentPropertiesWidget.css";
 import "./StrataKitPropertiesWidget.css";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { IModelApp } from "@itwin/core-frontend";
 import { InstanceKey } from "@itwin/presentation-shared";
 import { useUnifiedSelectionContext } from "@itwin/unified-selection-react";
@@ -66,6 +66,8 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
   }
   const selectionStorage = unifiedSelectionContext.storage;
 
+  const tabIdPrefix = useId();
+  const tabPanelId = `${tabIdPrefix}-panel`;
   const [showEmptyValues, setShowEmptyValues] = usePersistedState("show-empty-values", false);
   const [sampleNestedValues, setSampleNestedValues] = usePersistedState("sample-nested-values", false);
   const [isEditing, setIsEditing] = usePersistedState("editing", false);
@@ -624,8 +626,8 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
       case "error":
         return (
           <Message>
-            <Typography variant="body-sm" color="error">
-              {status.error instanceof Error ? status.error.message : String(status.error)}
+            <Typography role="alert" variant="body-sm" color="error">
+              Unable to load properties. Try reloading.
             </Typography>
             <Button size="small" onClick={status.reload}>
               {translate("reload")}
@@ -643,16 +645,10 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
       case "ready": {
         if (effectiveTab === "relationships") {
           if (related.error !== undefined) {
-            const errorMessage =
-              related.error instanceof Error
-                ? related.error.message
-                : typeof related.error === "string"
-                  ? related.error
-                  : translate("reload");
             return (
               <Message>
-                <Typography variant="body-sm" color="error">
-                  {errorMessage}
+                <Typography role="alert" variant="body-sm" color="error">
+                  Unable to load relationships. Try reloading.
                 </Typography>
                 <Button size="small" onClick={related.retry}>
                   {translate("reload")}
@@ -716,10 +712,12 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
     }
   };
 
+  const hasHeader = Boolean(activeIModel && activeScope);
+  const panelAriaLabel = title ? `${title} properties panel` : "Properties panel";
   return (
     <BisCoreIconProvider schemaProvider={data.loader.imodelAccess}>
-      <div className="StrataKitPropertiesWidget">
-        {activeIModel && activeScope ? (
+      <section className="StrataKitPropertiesWidget" aria-label={panelAriaLabel}>
+        {hasHeader && activeIModel && activeScope ? (
           <StrataKitPropertiesHeader
             title={title}
             classLabel={displayedClassLabel}
@@ -742,6 +740,8 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
             relationshipsDisabled={relationshipsDisabled}
             activeTab={effectiveTab}
             onTabChange={setActiveTab}
+            tabIdPrefix={tabIdPrefix}
+            tabPanelId={tabPanelId}
             relationshipsCount={related.count}
             canExpandCollapse={canExpandCollapse}
             onExpandAll={handleExpandAll}
@@ -760,8 +760,15 @@ export function StrataKitPropertiesWidget({ imodel: primaryIModel }: { imodel: I
             onSampleNestedValuesChange={setSampleNestedValues}
           />
         ) : null}
-        <div className="StrataKitPropertiesWidget-body">{renderBody()}</div>
-      </div>
+        <div
+          id={hasHeader ? tabPanelId : undefined}
+          role={hasHeader ? "tabpanel" : undefined}
+          aria-labelledby={hasHeader ? `${tabIdPrefix}-${effectiveTab}` : undefined}
+          className="StrataKitPropertiesWidget-body"
+        >
+          {renderBody()}
+        </div>
+      </section>
     </BisCoreIconProvider>
   );
 }

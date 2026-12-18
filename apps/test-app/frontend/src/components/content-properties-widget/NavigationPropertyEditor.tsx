@@ -33,7 +33,7 @@ import { svgSearch } from "@stratakit/icons/search";
 import { svgWindowPopout } from "@stratakit/icons/window-popout";
 import { Icon } from "@stratakit/mui";
 import { BisCoreInstanceIcon, getInstanceClassLabel, InstanceTooltipContent } from "./BisCoreIcons";
-import { matchPropertyLinks } from "./ElementLinkValueRenderer";
+import { matchPropertyLinks } from "./PropertyLinks";
 import { NAVIGATION_SELECTION_LEVEL } from "./SelectionHeader";
 
 import type { KeyboardEvent, MouseEvent } from "react";

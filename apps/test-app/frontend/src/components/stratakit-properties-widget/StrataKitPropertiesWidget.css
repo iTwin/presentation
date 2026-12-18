@@ -14,58 +14,6 @@
   line-height: var(--stratakit-line-height-body-sm);
 }
 
-.StrataKitPropertiesWidget-header {
-  display: flex;
-  align-items: center;
-  gap: var(--stratakit-space-200);
-  padding: var(--stratakit-space-200) var(--stratakit-space-200) var(--stratakit-space-100);
-}
-
-.StrataKitPropertiesWidget-headerIcon {
-  flex-shrink: 0;
-  color: var(--stratakit-color-icon-neutral-secondary);
-}
-
-.StrataKitPropertiesWidget-identity {
-  flex: 1;
-  min-width: 0;
-}
-
-.StrataKitPropertiesWidget-title {
-  margin: 0;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.StrataKitPropertiesWidget-subtitle {
-  display: flex;
-  align-items: center;
-  gap: var(--stratakit-space-200);
-  min-width: 0;
-}
-
-.StrataKitPropertiesWidget-source {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--stratakit-space-50);
-  min-width: 0;
-  color: var(--stratakit-color-icon-neutral-secondary);
-}
-
-.StrataKitPropertiesWidget-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.StrataKitPropertiesWidget-headerActions {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--stratakit-space-50);
-}
-
 .StrataKitPropertiesWidget-toolbar {
   display: flex;
   align-items: center;
@@ -259,6 +207,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--stratakit-space-50);
+  min-height: var(--stratakit-space-600);
 }
 
 .StrataKitPropertyList-match {
@@ -453,39 +402,7 @@
 
 .StrataKitPropertyList-differingIcon {
   flex-shrink: 0;
-  color: var(--stratakit-color-icon-neutral-tertiary);
-}
-
-/* For multiple elements: how many properties differ, and a switch to show only those. */
-.StrataKitPropertiesWidget-differences {
-  flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--stratakit-space-200);
-  padding: var(--stratakit-space-50) var(--stratakit-space-200);
-  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
-
-  & > .MuiToggleButtonGroup-root {
-    flex-shrink: 0;
-  }
-}
-
-.StrataKitPropertiesWidget-differencesSwitch {
-  flex-shrink: 0;
-  margin: 0 0 0 auto;
-  gap: var(--stratakit-space-100);
-}
-
-/* Switches of experiments, which aren't part of the widget's design. */
-.StrataKitPropertiesWidget-experimentBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--stratakit-space-400);
-  padding: var(--stratakit-space-100) var(--stratakit-space-200);
-  background: var(--stratakit-color-bg-page-depth);
-  border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
+  color: var(--stratakit-color-icon-neutral-secondary);
 }
 
 /* Sections above the property list: pinned properties and related elements. */
@@ -585,9 +502,7 @@
   /* Section headers, which have a 1px divider above them. */
   --properties-header-size: var(--stratakit-size-control-listitem-height-small);
 
-  & .StrataKitPropertiesWidget-header,
   & .StrataKitPropertiesWidget-toolbar,
-  & .StrataKitPropertiesWidget-differences,
   & .StrataKitPropertiesWidget-summarySection {
     padding-inline: var(--stratakit-space-400) var(--stratakit-space-300);
   }
@@ -768,7 +683,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .StrataKitPropertyList-categoryCell > .StrataKitPropertyList-expander {
+  .StrataKitPropertyList-categoryCell > .StrataKitPropertyList-expander,
+  .StrataKitNavPicker-chevron {
     transition: none;
   }
 }
@@ -826,7 +742,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--stratakit-space-100);
-  padding: var(--stratakit-space-200) var(--stratakit-space-300);
+  padding: var(--stratakit-space-200) var(--stratakit-space-300) var(--stratakit-space-200) var(--stratakit-space-400);
   border-block-end: 1px solid var(--stratakit-color-border-neutral-muted);
 }
 
@@ -899,7 +815,7 @@
 }
 
 .StrataKitPropertiesHeader-menuHeader {
-  line-height: 28px;
+  line-height: var(--stratakit-size-control-listitem-height-small);
   font-size: var(--stratakit-font-size-caption-md);
 }
 
@@ -1085,8 +1001,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--stratakit-space-50);
+  min-height: var(--stratakit-space-600);
+  min-width: var(--stratakit-space-600);
   padding: 0;
   border: none;
+  border-radius: var(--stratakit-radius-sm);
   background: none;
   color: var(--stratakit-color-text-neutral-secondary);
   font: inherit;
@@ -1097,6 +1016,11 @@
 
 .StrataKitPropertiesHeader-classTrigger:hover {
   color: var(--stratakit-color-text-neutral-primary);
+}
+
+.StrataKitPropertiesHeader-classTrigger:focus-visible {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 2px;
 }
 
 .StrataKitPropertiesHeader-classBreakdownPopover {
@@ -1119,9 +1043,9 @@
 
 .StrataKitPropertiesHeader-tabs {
   margin-block-start: var(--stratakit-space-100);
-  margin-inline: calc(-1 * var(--stratakit-space-300));
+  margin-inline: calc(-1 * var(--stratakit-space-400)) calc(-1 * var(--stratakit-space-300));
   padding-block-start: var(--stratakit-space-150);
-  padding-inline: var(--stratakit-space-300);
+  padding-inline: var(--stratakit-space-400) var(--stratakit-space-300);
   border-block-start: 1px solid var(--stratakit-color-border-neutral-muted);
 }
 
@@ -1142,7 +1066,7 @@
 
   & .ContentPropertiesWidget-related-scope,
   & .ContentPropertiesWidget-related-toolbar {
-    padding-inline: var(--stratakit-space-200);
+    padding-inline: var(--stratakit-space-400) var(--stratakit-space-300);
     margin-block: var(--stratakit-space-100) 0;
   }
 }
@@ -1155,6 +1079,7 @@
   gap: var(--stratakit-space-100);
   max-width: 100%;
   min-width: 0;
+  min-height: var(--stratakit-space-600);
   padding: var(--stratakit-space-50) 0;
   border: none;
   background: none;
@@ -1212,8 +1137,6 @@
 
 .StrataKitUrlLink-icon {
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
 }
 
 .StrataKitUrlLink-label {
@@ -1247,7 +1170,7 @@
   gap: var(--stratakit-space-100);
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: var(--stratakit-size-control-field-height-large);
 }
 
 .StrataKitNavPicker-box {
@@ -1255,11 +1178,20 @@
   align-items: center;
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: var(--stratakit-size-control-field-height-large);
   border: 1px solid var(--stratakit-color-border-neutral-base);
   border-radius: var(--stratakit-radius-sm);
   background: var(--stratakit-color-bg-elevation-base);
   box-sizing: border-box;
+}
+
+.StrataKitNavPicker-box:has(.StrataKitNavPicker-trigger:focus-visible) {
+  outline: 2px solid var(--stratakit-color-border-accent-strong);
+  outline-offset: 1px;
+}
+
+.StrataKitNavPicker-trigger:focus-visible {
+  outline: none;
 }
 
 .StrataKitNavPicker-box[data-disabled] {
@@ -1336,7 +1268,7 @@
   min-width: 0;
 
   & .MuiInputBase-root {
-    height: 40px;
+    height: var(--stratakit-size-control-field-height-large);
     box-sizing: border-box;
   }
 }
