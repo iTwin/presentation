@@ -97,6 +97,7 @@ export function createECSqlQueryExecutor(imodel: CoreECSqlReaderFactory): ECSqlQ
 
 class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQueryReader"]> {
   private _cancelTimer: ReturnType<typeof setTimeout> | undefined;
+  private _isDone = false;
 
   public constructor(
     private _coreReader: AsyncIterableIterator<QueryRowProxy>,
@@ -111,6 +112,7 @@ class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQuery
   public async next(): Promise<IteratorResult<ECSqlQueryRow>> {
     const res = await this._coreReader.next();
     if (res.done) {
+      this._isDone = true;
       if (this._cancelTimer) {
         clearTimeout(this._cancelTimer);
         this._cancelTimer = undefined;
@@ -123,7 +125,7 @@ class ECSqlQueryReaderImpl implements ReturnType<ECSqlQueryExecutor["createQuery
   public async return(): Promise<IteratorResult<ECSqlQueryRow>> {
     if (this._coreReader.return) {
       await this._coreReader.return();
-    } else {
+    } else if (!this._isDone) {
       this._cancelTimer = setTimeout(() => this._onCancel(), QUERY_CANCEL_DELAY_MS);
     }
     return { done: true, value: undefined };
