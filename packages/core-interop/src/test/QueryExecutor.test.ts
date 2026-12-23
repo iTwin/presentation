@@ -324,6 +324,25 @@ describe("createECSqlQueryExecutor", () => {
         expect(imodel.createQueryReader).toHaveBeenCalledOnce(); // no cancel call
       });
 
+      it("doesn't cancel when return() is called after the reader has completed", async () => {
+        vi.useFakeTimers();
+        const coreReader = createCoreECSqlReaderStub([{ x: 1 }], { withReturn: false });
+        const imodel = {
+          createQueryReader: vi.fn().mockReturnValueOnce(coreReader).mockReturnValue(createCoreECSqlReaderStub([])),
+        };
+
+        const executor = createECSqlQueryExecutor(imodel);
+        const reader = executor.createQueryReader({ ecsql: "ecsql" });
+        for await (const _ of reader) {
+          /* read to completion */
+        }
+        await reader.return!();
+
+        await vi.advanceTimersByTimeAsync(QUERY_CANCEL_DELAY_MS);
+
+        expect(imodel.createQueryReader).toHaveBeenCalledOnce(); // no cancel call
+      });
+
       it("break in for await triggers return() on the wrapper", async () => {
         const coreReader = createCoreECSqlReaderStub([{ x: 1 }, { y: 2 }], { withReturn: true });
         const imodel = { createQueryReader: vi.fn().mockReturnValue(coreReader) };
