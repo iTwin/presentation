@@ -1,5 +1,11 @@
 # @itwin/presentation-core-interop
 
+## 2.1.3
+
+### Patch Changes
+
+- [#1816](https://github.com/iTwin/presentation/pull/1816): `createECSqlQueryExecutor`: Calling `return()` on a query reader that has already completed no longer attempts to cancel the query.
+
 ## 2.1.2
 
 ### Patch Changes
