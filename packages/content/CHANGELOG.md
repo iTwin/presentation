@@ -1,5 +1,13 @@
 # @itwin/presentation-content
 
+## 0.2.0
+
+### Minor Changes
+
+- [#1806](https://github.com/iTwin/presentation/pull/1806): `ContentItem`: Improve performance and reduce memory use for wide descriptors by storing only fields with values.
+  
+  `ContentItem.getValue()` now accepts only non-related fields. For related fields, call `ContentItem.getRelatedInstances()` and read the value from each returned instance.
+
 ## 0.1.0
 
 ### Minor Changes
