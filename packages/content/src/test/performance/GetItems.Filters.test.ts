@@ -6,9 +6,11 @@
 import { assert, describe, expect } from "vitest";
 import { FILTER_SCENARIOS } from "./ContentSelectionScenarios.js";
 import { runContentTest } from "./ContentTestUtilities.js";
+import { runSingleClassItemsTest } from "./SingleClassItems.js";
 
 describe("Content items", () => {
-  // Filters are applied to every page query, so selective filters can be costly even when few items are returned.
+  runSingleClassItemsTest({ scope: "first page", sorted: false, filtered: true });
+
   for (const scenario of FILTER_SCENARIOS) {
     runContentTest({
       testName: `all items with ${scenario.name}`,
