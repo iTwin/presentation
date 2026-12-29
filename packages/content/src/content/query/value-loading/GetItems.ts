@@ -466,7 +466,7 @@ function fetchGroupRows(props: {
   return from(groups).pipe(
     mergeMap((group) => {
       // Sorted batches mix sources, so scope the page before replacing this group's target ID set.
-      const targetIds = group.baseQuery.parts.instanceIds?.ids;
+      const targetIds = group.baseQuery.parts.source.instanceIds?.ids;
       const pageIds = targetIds ? ids.filter((id) => targetIds.has(id)) : ids;
       if (pageIds.length === 0) {
         return EMPTY;
